@@ -1,5 +1,9 @@
 package org.olcbox.app.vpn.desktop
 
+import com.sun.jna.Native
+import com.sun.jna.platform.win32.Kernel32
+import com.sun.jna.platform.win32.Tlhelp32
+import com.sun.jna.platform.win32.WinNT
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
 import java.util.Locale
@@ -83,7 +87,11 @@ internal object ConflictingVpnDetector {
      * kernel and lists them all. ProcessHandle stays the fallback (and is what terminates).
      */
     private fun runningExecutables(): List<Pair<Long, String>> {
-        // Windows only: under WSL interop tasklist.exe exists too and lists the HOST's processes.
+        if (DesktopPaths.os == DesktopOs.Windows) {
+            val fromSnapshot = runCatching { enumerateWindowsProcessesWin32() }.getOrDefault(emptyList())
+            if (fromSnapshot.isNotEmpty()) return fromSnapshot
+        }
+        // Windows fallback (e.g. WSL interop or if snapshot returns empty).
         val fromTasklist = if (DesktopPaths.os != DesktopOs.Windows) emptyList() else runCatching {
             val process = ProcessBuilder("tasklist.exe", "/FO", "CSV", "/NH")
                 .redirectErrorStream(true)
@@ -108,6 +116,28 @@ internal object ConflictingVpnDetector {
                     .lowercase(Locale.ROOT)
             }
         }.getOrDefault(emptyList())
+    }
+
+    /** Enumerates every process image name via kernel32 CreateToolhelp32Snapshot (~1 ms, no subprocess). */
+    private fun enumerateWindowsProcessesWin32(): List<Pair<Long, String>> {
+        val snap = Kernel32.INSTANCE.CreateToolhelp32Snapshot(Tlhelp32.TH32CS_SNAPPROCESS, com.sun.jna.platform.win32.WinDef.DWORD(0))
+        if (snap == WinNT.INVALID_HANDLE_VALUE) return emptyList()
+        return try {
+            val out = ArrayList<Pair<Long, String>>(128)
+            val entry = Tlhelp32.PROCESSENTRY32.ByReference()
+            var ok = Kernel32.INSTANCE.Process32First(snap, entry)
+            while (ok) {
+                val exe = Native.toString(entry.szExeFile).trim().lowercase(Locale.ROOT)
+                val pid = entry.th32ProcessID.toLong()
+                if (exe.isNotEmpty() && pid > 0) {
+                    out.add(pid to exe)
+                }
+                ok = Kernel32.INSTANCE.Process32Next(snap, entry)
+            }
+            out
+        } finally {
+            Kernel32.INSTANCE.CloseHandle(snap)
+        }
     }
 
     /**

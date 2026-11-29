@@ -21,6 +21,7 @@ import org.olcbox.app.vpn.warp.WarpHelper
 import org.olcbox.app.vpn.warp.WarpRelay
 import org.olcbox.app.vpn.telegram.WarpConfigGenerator
 import org.olcbox.app.vpn.telegram.TelegramProxyStore
+import org.olcbox.app.vpn.zapret.ZapretSocksServer
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.InetSocketAddress
@@ -56,6 +57,7 @@ internal class DesktopEngineController(
     private val openFlux = DesktopOpenFlux(log)
     private val snolc = DesktopSnolc(log)
     private val csqtt = org.olcbox.app.vpn.csqtt.CsqttBridge(log)
+    private val zapretRoot = DesktopZapretRoot(log)
 
     val isSupported: Boolean get() = YpTunCore.isAvailable
 
@@ -126,6 +128,7 @@ internal class DesktopEngineController(
             EngineType.MasterDns -> startMasterDns(config, listenHost, listenPort, socksUsername, socksPassword)
             EngineType.OpenFlux -> startOpenFlux(config, listenHost, listenPort, socksUsername, socksPassword)
             EngineType.Snolc -> startSnolc(config, listenHost, listenPort, socksUsername, socksPassword)
+            EngineType.Zapret -> startZapret(config, listenHost, listenPort, socksUsername, socksPassword)
         }
         if (requestedTun && !tunHandledInCore) {
             log("Per-process split tunneling unavailable (core is ${activeProxyCore}); falling back to tun2socks for all apps")
@@ -162,6 +165,8 @@ internal class DesktopEngineController(
         trustTunnel.stop()
         openFlux.stop()
         snolc.stop()
+        zapretServer.stop()
+        zapretRoot.stop()
         csqtt.stop()
         roomPool?.stop()
         roomPool = null
@@ -189,6 +194,7 @@ internal class DesktopEngineController(
             if (openFluxProxyActive) proxyCoreRunning() else (!singBoxFrontActive || YpTunCore.sbRunning())
         // snolc: subprocess serving the session-login SOCKS itself (RFC 1929 patch, real UDP ASSOCIATE).
         EngineType.Snolc -> snolc.isRunning() && (!snolcProxyActive || proxyCoreRunning())
+        EngineType.Zapret -> zapretServer.isRunning && (!singBoxFrontActive || YpTunCore.sbRunning())
     }
 
     /** True when the active MasterDNS engine also fronts a proxy core (proxy-over-MasterDNS). */
@@ -417,18 +423,27 @@ internal class DesktopEngineController(
             if (skipReason != null) {
                 log("WARNING: WARP skipped: $skipReason")
             } else {
+                val clientAwg = awg && !serverSide
                 var ini = TelegramProxyStore.loadConfig()
                 if (!ini.isNullOrBlank() && !ini.contains("PrivateKey", ignoreCase = true)) ini = null
+                if (!clientAwg && !ini.isNullOrBlank() && !WarpHelper.isUsableCachedAccount(ini, requireI1 = false)) {
+                    log("WARP: cached config is missing valid Reserved, regenerating...")
+                    ini = null
+                }
+
                 if (ini.isNullOrBlank()) {
                     log("WARP: generating Cloudflare WARP config...")
-                    ini = runCatching { WarpConfigGenerator.generate(log, officialFirst = !awg) }
+                    ini = runCatching { WarpConfigGenerator.generate(log, officialFirst = !clientAwg) }
                         .onFailure { log("WARP: generation failed: ${it.message}") }.getOrNull()
-                    if (ini != null) runCatching { TelegramProxyStore.saveConfig(ini) }
+                    if (ini != null) {
+                        runCatching { TelegramProxyStore.saveConfig(ini) }
+                    }
                 }
                 if (ini == null) {
                     log("WARNING: failed to obtain a WARP config, proceeding WITHOUT WARP")
                 } else {
-                    val engineIni = WarpHelper.engineIni(ini, awg, initPackets = !serverSide)
+                    val engineIni = if (clientAwg) ini
+                        else WarpHelper.engineIni(ini, awg, initPackets = !serverSide, targetPort = 894)
                     if (serverSide) {
                         // An IP, never a domain: the core would resolve a domain through its own DNS, which is
                         // routed through this very tunnel.
@@ -445,11 +460,36 @@ internal class DesktopEngineController(
             }
         }
 
+        val isClientWarp = warpAwgIni != null && warpRelay == null && profile.rawXrayConfig.isNullOrBlank()
+        if (isClientWarp) secondProfile = profile
+
         requirePortFree(listenPort) { "SOCKS port $listenPort is still in use" }
 
         // WARP over AmneziaWG/WireGuard on the CLIENT side: raise awgproxy first - the main proxy dials through its
         // SOCKS. (On the SERVER side awgproxy starts AFTER the core, whose relay it sends its UDP to.)
-        if (warpAwgIni != null && warpRelay == null) startWarpAwg(warpAwgIni, listenPort)
+        if (warpAwgIni != null && warpRelay == null) {
+            val ini = if (config.warpProtocol == WarpProtocol.Awg) {
+                suspend fun probe(account: String): String? = WarpHelper.clientAwgCandidates(account).firstOrNull { candidate ->
+                    val (host, port) = WarpHelper.endpointOf(candidate)
+                    val reserved = WarpHelper.isUsableCachedAccount(candidate, requireI1 = false)
+                    log("WARP: probing AmneziaWG via $host:$port (Reserved=$reserved)")
+                    val delayMs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        YpTunCore.awgProbe(candidate)
+                    }
+                    log(if (delayMs >= 0) "WARP: tunnel passed traffic (${delayMs} ms)" else "WARP: tunnel probe failed")
+                    delayMs >= 0
+                }
+                log("WARP: AmneziaWG core ${YpTunCore.awgVersion()}")
+                probe(warpAwgIni) ?: run {
+                    log("WARP: current account failed the probe. Registering a new Cloudflare account.")
+                    val fresh = WarpConfigGenerator.registerClientAccount()
+                    val ready = probe(fresh) ?: error("WARP: the new Cloudflare account could not pass AmneziaWG traffic.")
+                    TelegramProxyStore.saveConfig(fresh)
+                    ready
+                }
+            } else warpAwgIni
+            startWarpAwg(ini, listenPort)
+        }
 
         if (chained) {
             applyTelemostCookies(config)
@@ -470,6 +510,7 @@ internal class DesktopEngineController(
         val isOpenVpn = profile.type == ProxyProfile.TYPE_OPENVPN
         val hasOpenVpn = isOpenVpn || secondProfile?.type == ProxyProfile.TYPE_OPENVPN
         val effectiveProfile = when {
+            isClientWarp -> localSocksProfile("WARP", awgLocalPort(listenPort))
             isAwg -> prepareAmneziaWgProxy(profile, listenPort)
             isTrustTunnel -> prepareTrustTunnelProxy(profile, listenPort)
             isHy2 -> profile
@@ -480,7 +521,7 @@ internal class DesktopEngineController(
             // (Telegram) survived. The host OS resolver does this once, reliably.
             else -> dialByServerIp(profile)
         }
-        val isLocalUdpTunnel = isAwg || isHy2 || isTrustTunnel || hasOpenVpn
+        val isLocalUdpTunnel = isAwg || isHy2 || isTrustTunnel || hasOpenVpn || isClientWarp
 
         val traffic = JvmVpnSettings.loadTraffic()
         val routing = loadRoutingExpandingAsn()
@@ -495,7 +536,12 @@ internal class DesktopEngineController(
         // The app-wide engine choice applies only when this server's own core is "Auto"; an explicit
         // per-server choice still wins (resolvedCore decides).
         val globalCore = JvmVpnSettings.loadAppBehavior().globalProxyCore
-        activeProxyCore = if (isLocalUdpTunnel) ProxyCore.SingBox else config.resolvedCore(globalCore)
+        activeProxyCore = when {
+            isAwg || isHy2 || isTrustTunnel || hasOpenVpn -> ProxyCore.SingBox
+            isClientWarp && profile.requiresXray() -> ProxyCore.Xray
+            isClientWarp -> config.copy(proxy = profile, proxy2 = null).resolvedCore(globalCore)
+            else -> config.resolvedCore(globalCore)
+        }
         val profileWantsXray = routingProfile != null && routingProfile.dnsHosts.isNotEmpty()
         if (!effectiveProfile.rawXrayConfig.isNullOrBlank()) {
             if (activeProxyCore != ProxyCore.Xray) log("Raw Xray config present → forcing Xray core")
@@ -512,7 +558,7 @@ internal class DesktopEngineController(
                 else "Switching to Xray core for RU-domain blocklist"
             )
         }
-        if (activeProxyCore == ProxyCore.Xray &&
+        if (!isClientWarp && activeProxyCore == ProxyCore.Xray &&
             routingProfile?.needsGeoFiles() == true &&
             effectiveProfile.rawXrayConfig.isNullOrBlank() &&
             !effectiveProfile.requiresXray() &&
@@ -553,7 +599,8 @@ internal class DesktopEngineController(
             val frontXray = requestedTun
             val xrayPort = if (frontXray) singBoxFrontPort(listenPort) else listenPort
             val xrayHost = if (frontXray) "127.0.0.1" else listenHost
-            val rawXray = effectiveProfile.rawXrayConfig
+            val xrayProfile = if (isClientWarp) profile else effectiveProfile
+            val rawXray = xrayProfile.rawXrayConfig
             var assetPath = ""
             val json = if (!rawXray.isNullOrBlank()) {
                 // A full user Xray config (JSON subscription) runs VERBATIM and its OWN routing wins —
@@ -600,7 +647,7 @@ internal class DesktopEngineController(
             } else {
                 assetPath = ensureGeoAssetPath(routingProfile)
                 XrayConfig.build(
-                    profile = effectiveProfile,
+                    profile = xrayProfile,
                     listenPort = xrayPort,
                     listenHost = xrayHost,
                     socksUsername = socksUsername,
@@ -622,7 +669,7 @@ internal class DesktopEngineController(
                     keepFlowOnChain = warpChainPort != null,
                     warpRelay = warpRelay,
                     routingProfile = xrayRoutingProfile(routingProfile, assetPath),
-                    secondProfile = secondProfile,
+                    secondProfile = if (isClientWarp) configuredSecondProfile else secondProfile,
                     // The "Обход LAN" toggle. Android passes it; desktop did not, so on the Xray core
                     // LAN bypass silently ran on the default no matter what the user set.
                     bypassLan = routing.bypassLan,
@@ -633,7 +680,7 @@ internal class DesktopEngineController(
             if (config.fakeDns != null && rawXray.isNullOrBlank()) {
                 log("FakeDNS spec present -> enabling Xray fakedns (pool ${config.fakeDns!!.inet4Range}, ${config.fakeDns!!.blockRegex.size} block rules)")
             }
-            log("Starting Xray engine=${config.engine}, server=${effectiveProfile.server}:${effectiveProfile.serverPort}")
+            log("Starting Xray engine=${config.engine}, server=${xrayProfile.server}:${xrayProfile.serverPort}")
             if (assetPath.isNotEmpty()) YpTunCore.xraySetAssetPath(assetPath)
             YpTunCore.xrayStart(json)
             if (frontXray) {
@@ -653,58 +700,61 @@ internal class DesktopEngineController(
             if (isAwg) log("AmneziaWG outbound: QUIC allowed + sniff-override→IPv4")
             if (isHy2) log("Hysteria2 outbound: QUIC allowed + sniff-override→IPv4")
             if (hasOpenVpn) log("OpenVPN endpoint: native sing-box 1.14 (TCP/UDP allowed)")
-            val json = SingBoxConfig.build(
-                profile = effectiveProfile,
-                listenPort = listenPort,
-                listenHost = listenHost,
-                socksUsername = socksUsername,
-                socksPassword = socksPassword,
-                olcrtcChainPort = if (chained) chainPort else warpChainPort,
-                olcrtcChainUser = if (chained) socksUsername else "",
-                olcrtcChainPass = if (chained) socksPassword else "",
-                warpRelay = warpRelay,
-                autoDetectInterface = true,
-                routing = routing,
-                matchAppsByProcess = true,
-                traffic = traffic,
-                advanced = config.advanced,
-                routingProfile = routingProfile,
-                singboxGeositeBase = profilesState.singboxGeositeBase,
-                singboxGeoipBase = profilesState.singboxGeoipBase,
-                blockQuic = !isLocalUdpTunnel,
-                sniffOverrideDestination = isLocalUdpTunnel,
-                secondProfile = secondProfile,
-                fakeDnsSpec = config.fakeDns,
-                tunMode = requestedTun,
-                splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
-                splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
-                tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
-                // Desktop always fronts sing-box with a TUN (in-core or external tun2socks); the OS
-                // funnels all DNS into it, so sing-box must hijack & resolve DNS itself (see param doc).
-                hijackDns = true,
-                // Plain UDP remote DNS (like the working Android path): with packet_encoding=xudp the
-                // vless tunnel carries UDP, so DNS is fast stateless packets instead of one long-lived
-                // DoH/TCP connection that periodically froze for 5-6s and blocked all resolution.
-                remoteDnsOverHttps = false,
-                // Trust Tunnel's SOCKS listener doesn't carry UDP-ASSOCIATE DNS ("Failed to send UDP ...
-                // -> 8.8.8.8:53: handler returned -1" in its log → every lookup stalls → page loads crawl).
-                // Resolve over TCP (SOCKS CONNECT) like Android does for local UDP tunnels.
-                preferTcpRemoteDns = isTrustTunnel && secondProfile == null,
-                // Let the exit server resolve destination domains instead of forcing a client-side
-                // re-resolve per connection (which made every web connection wait on the single, flaky
-                // DoH-over-proxy channel → 30s stalls). No routing profile here = no geoip rules need a
-                // local IP, so domains pass straight through the vless tunnel. The server (IPv4) picks
-                // the address, so there's no user IPv6 leak. Keep family enforcement only for the local
-                // UDP tunnels that genuinely carry every family themselves.
-                forceFamilyResolve = false,
-                // SOCKS+HTTP inbound so desktop proxy mode can point the Windows system HTTP-proxy at it.
-                mixedInbound = true,
-                logFilePath = singBoxLogPath(),
-                cacheFilePath = singBoxCachePath(),
-            )
             log("Starting sing-box engine=${config.engine} via ${effectiveProfile.server}:${effectiveProfile.serverPort}" +
                 if (requestedTun) " (in-core TUN + per-process rules)" else "")
-            YpTunCore.sbStart(json)
+            startSingBoxTunWithRetry(tunRequested = requestedTun) { tunIpv6 ->
+                SingBoxConfig.build(
+                    profile = effectiveProfile,
+                    listenPort = listenPort,
+                    listenHost = listenHost,
+                    socksUsername = socksUsername,
+                    socksPassword = socksPassword,
+                    olcrtcChainPort = if (chained) chainPort else warpChainPort.takeUnless { isClientWarp },
+                    olcrtcChainUser = if (chained) socksUsername else "",
+                    olcrtcChainPass = if (chained) socksPassword else "",
+                    warpRelay = warpRelay,
+                    autoDetectInterface = true,
+                    routing = routing,
+                    matchAppsByProcess = true,
+                    traffic = traffic,
+                    advanced = config.advanced,
+                    routingProfile = routingProfile,
+                    singboxGeositeBase = profilesState.singboxGeositeBase,
+                    singboxGeoipBase = profilesState.singboxGeoipBase,
+                    blockQuic = !isLocalUdpTunnel,
+                    sniffOverrideDestination = isLocalUdpTunnel,
+                    secondProfile = secondProfile,
+                    fakeDnsSpec = config.fakeDns,
+                    tunMode = requestedTun,
+                    tunIpv6 = tunIpv6,
+                    dnsStrategyOverride = if (requestedTun && !tunIpv6) "ipv4_only" else null,
+                    splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
+                    splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
+                    tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
+                    // Desktop always fronts sing-box with a TUN (in-core or external tun2socks); the OS
+                    // funnels all DNS into it, so sing-box must hijack & resolve DNS itself (see param doc).
+                    hijackDns = true,
+                    // Plain UDP remote DNS (like the working Android path): with packet_encoding=xudp the
+                    // vless tunnel carries UDP, so DNS is fast stateless packets instead of one long-lived
+                    // DoH/TCP connection that periodically froze for 5-6s and blocked all resolution.
+                    remoteDnsOverHttps = false,
+                    // Trust Tunnel's SOCKS listener doesn't carry UDP-ASSOCIATE DNS ("Failed to send UDP ...
+                    // -> 8.8.8.8:53: handler returned -1" in its log → every lookup stalls → page loads crawl).
+                    // Resolve over TCP (SOCKS CONNECT) like Android does for local UDP tunnels.
+                    preferTcpRemoteDns = isTrustTunnel && secondProfile == null,
+                    // Let the exit server resolve destination domains instead of forcing a client-side
+                    // re-resolve per connection (which made every web connection wait on the single, flaky
+                    // DoH-over-proxy channel → 30s stalls). No routing profile here = no geoip rules need a
+                    // local IP, so domains pass straight through the vless tunnel. The server (IPv4) picks
+                    // the address, so there's no user IPv6 leak. Keep family enforcement only for the local
+                    // UDP tunnels that genuinely carry every family themselves.
+                    forceFamilyResolve = false,
+                    // SOCKS+HTTP inbound so desktop proxy mode can point the Windows system HTTP-proxy at it.
+                    mixedInbound = true,
+                    logFilePath = singBoxLogPath(),
+                    cacheFilePath = singBoxCachePath(),
+                )
+            }
             tunHandledInCore = requestedTun
         }
 
@@ -760,6 +810,8 @@ internal class DesktopEngineController(
         routing: org.olcbox.app.data.model.RoutingRules,
         traffic: org.olcbox.app.data.model.TrafficSettings,
         blockQuic: Boolean,
+        remoteDnsOverHttps: Boolean = false,
+        extraBypassProcesses: List<String> = emptyList(),
     ) {
         if (!awaitSocksPortOpen(xrayPort, MOBILE_READY_TIMEOUT_MS)) {
             throw IllegalStateException("Xray SOCKS port $xrayPort did not open")
@@ -777,35 +829,197 @@ internal class DesktopEngineController(
             rawOutbound = "{\"type\":\"socks\",\"server\":\"127.0.0.1\"," +
                 "\"server_port\":$xrayPort,\"version\":\"5\"$credentials}",
         )
-        val json = SingBoxConfig.build(
-            profile = frontProfile,
-            listenPort = listenPort,
-            listenHost = listenHost,
-            socksUsername = socksUsername,
-            socksPassword = socksPassword,
-            autoDetectInterface = true,
-            routing = routing,
-            matchAppsByProcess = true,
-            // Everything policy-shaped is Xray's job here — see the doc above.
-            traffic = traffic.copy(fakeDnsEnabled = false, blockRuDomains = false),
-            routingProfile = null,
-            blockQuic = blockQuic,
-            forceFamilyResolve = false,
-            // DNS goes to Xray as a plain SOCKS5 CONNECT instead of a UDP ASSOCIATE — the associate
-            // path is exactly what died on the tun2socks bridge.
-            preferTcpRemoteDns = true,
-            tunMode = true,
-            splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
-            splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
-            tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
-            mixedInbound = true,
-            logFilePath = singBoxLogPath(),
-            cacheFilePath = singBoxCachePath(),
-        )
         log("Fronting Xray with sing-box: in-core TUN on $listenHost:$listenPort → 127.0.0.1:$xrayPort")
-        YpTunCore.sbStart(json)
+        startSingBoxTunWithRetry(tunRequested = true) { tunIpv6 ->
+            SingBoxConfig.build(
+                profile = frontProfile,
+                listenPort = listenPort,
+                listenHost = listenHost,
+                socksUsername = socksUsername,
+                socksPassword = socksPassword,
+                autoDetectInterface = true,
+                routing = routing,
+                matchAppsByProcess = true,
+                // Everything policy-shaped is Xray's job here — see the doc above.
+                traffic = traffic.copy(fakeDnsEnabled = false, blockRuDomains = false),
+                routingProfile = null,
+                blockQuic = blockQuic,
+                forceFamilyResolve = false,
+                remoteDnsOverHttps = remoteDnsOverHttps,
+                // DNS goes to Xray as a plain SOCKS5 CONNECT instead of a UDP ASSOCIATE — the associate
+                // path is exactly what died on the tun2socks bridge.
+                preferTcpRemoteDns = true,
+                tunMode = true,
+                tunIpv6 = tunIpv6,
+                dnsStrategyOverride = if (!tunIpv6) "ipv4_only" else null,
+                splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
+                splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
+                extraBypassProcesses = extraBypassProcesses,
+                tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
+                mixedInbound = true,
+                logFilePath = singBoxLogPath(),
+                cacheFilePath = singBoxCachePath(),
+            )
+        }
         tunHandledInCore = true
         singBoxFrontActive = true
+    }
+
+    /**
+     * Starts sing-box and, when in-core TUN fails to assign an IPv6 address (`set ipv6 address:
+     * Element not found` on Windows hosts with IPv6 disabled or unbound on Wintun), tears down the
+     * half-started instance and immediately retries with an IPv4-only TUN interface.
+     */
+    private fun startSingBoxTunWithRetry(
+        tunRequested: Boolean,
+        buildConfig: (tunIpv6: Boolean) -> String,
+    ) {
+        val initialIpv6 = !tunRequested || isHostIpv6AvailableForTun()
+        try {
+            YpTunCore.sbStart(buildConfig(initialIpv6))
+        } catch (e: Throwable) {
+            val msg = e.message.orEmpty()
+            val isIpv6TunError = tunRequested && initialIpv6 && (
+                msg.contains("set ipv6 address", ignoreCase = true) ||
+                    (msg.contains("configure tun interface", ignoreCase = true) && msg.contains("ipv6", ignoreCase = true))
+                )
+            if (!isIpv6TunError) throw e
+            log("IPv6 TUN address unavailable ($msg); retrying sing-box TUN in IPv4-only mode")
+            runCatching { YpTunCore.sbStop() }
+            YpTunCore.sbStart(buildConfig(false))
+        }
+    }
+
+    private fun isHostIpv6AvailableForTun(): Boolean {
+        if (org.olcbox.app.desktop.DesktopPaths.os != org.olcbox.app.desktop.DesktopOs.Windows) return true
+        // HKLM\...\Tcpip6\Parameters\DisabledComponents bit 0xFF (or bit 0x10/0x01) disables IPv6 on non-tunnel/all interfaces.
+        val disabled = runCatching {
+            com.sun.jna.platform.win32.Advapi32Util.registryGetIntValue(
+                com.sun.jna.platform.win32.WinReg.HKEY_LOCAL_MACHINE,
+                "SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters",
+                "DisabledComponents",
+            )
+        }.getOrNull()
+        if (disabled != null && ((disabled and 0xFF) == 0xFF || (disabled and 0x11) != 0)) {
+            return false
+        }
+        return runCatching {
+            java.nio.channels.DatagramChannel.open(java.net.StandardProtocolFamily.INET6).use { }
+            true
+        }.getOrDefault(false)
+    }
+
+    private val zapretServer = ZapretSocksServer()
+
+    private fun currentProcessNames(): List<String> {
+        val cmd = ProcessHandle.current().info().command().orElse("")
+        val exe = cmd.substringAfterLast('\\').substringAfterLast('/').trim()
+        return buildList {
+            if (exe.isNotEmpty()) {
+                add(exe)
+                add(exe.lowercase())
+            }
+            add("YPtun.exe")
+            add("yptun.exe")
+            add("java.exe")
+            add("javaw.exe")
+        }.distinct()
+    }
+
+    private suspend fun startZapret(
+        config: LocationConfig,
+        listenHost: String,
+        listenPort: Int,
+        socksUsername: String,
+        socksPassword: String,
+    ) {
+        zapretRoot.stop()
+        val front = requestedTun
+        val physIndex = if (front) PhysicalInterface.index() else 0
+        val protectTcp: (Socket) -> Unit = if (front && physIndex > 0) {
+            { sock -> org.olcbox.app.vpn.zapret.bindZapretSocketToInterface(sock, physIndex, sock.localAddress is java.net.Inet6Address) }
+        } else {
+            {}
+        }
+        val protectUdp: (java.net.DatagramSocket) -> Unit = if (front && physIndex > 0) {
+            { ds -> org.olcbox.app.vpn.zapret.bindZapretDatagramToInterface(ds, physIndex, ds.localAddress is java.net.Inet6Address) }
+        } else {
+            {}
+        }
+        val zapret = (config.zapret ?: org.olcbox.app.data.model.ZapretConfig()).normalized()
+        val rootActive = if (zapret.rootMode) {
+            zapretRoot.start(zapret)
+        } else {
+            false
+        }
+        val effectiveZapret = if (rootActive && zapret.rootSplitSni) {
+            // Keep ClientHello unsplit up to MTU in userspace so the WinDivert helper sees the full SNI
+            // and injects Fake badsum/badseq + 1+midsld disorder cleanly in one pass; oversized Post-Quantum
+            // ClientHellos (>1250B) are split into <=1150B TLS records in ZapretSocksServer so SNI is never pushed past MSS.
+            zapret.copy(
+                rootMode = true,
+                rootSplitSni = true,
+                tlsRecSplit = false,
+                tcpSplit = false,
+                oob = false,
+                disorder = false,
+                httpHostTricks = false,
+            )
+        } else if (rootActive) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ZapretSocksServer.resolveRuntimeConfig(
+                    config = zapret.copy(rootMode = true),
+                    protectSocket = protectTcp,
+                    protectDatagram = protectUdp,
+                    forceRefresh = false,
+                    log = log,
+                )
+            }.copy(rootMode = true)
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ZapretSocksServer.resolveRuntimeConfig(
+                    config = zapret.copy(rootMode = false),
+                    protectSocket = protectTcp,
+                    protectDatagram = protectUdp,
+                    forceRefresh = false,
+                    log = log,
+                )
+            }.copy(rootMode = false)
+        }
+        val port = if (front) singBoxFrontPort(listenPort) else listenPort
+        val host = if (front) "127.0.0.1" else listenHost
+        requirePortFree(port) { "Zapret port $port is still in use" }
+        zapretServer.start(
+            config = effectiveZapret,
+            listenHost = host,
+            listenPort = port,
+            socksUsername = if (front) "" else socksUsername,
+            socksPassword = if (front) "" else socksPassword,
+            protectSocket = protectTcp,
+            protectDatagram = protectUdp,
+            log = log,
+        )
+        if (!awaitSocksPortOpen(port, MOBILE_READY_TIMEOUT_MS)) {
+            throw IllegalStateException("Zapret SOCKS port $port did not open")
+        }
+        log("Zapret ready on $host:$port (${effectiveZapret.summary()})")
+        if (front) {
+            val baseTraffic = JvmVpnSettings.loadTraffic()
+            val zapretDns = effectiveZapret.dnsServer.takeIf { it.startsWith("https://", ignoreCase = true) }
+                ?: org.olcbox.app.data.model.ZapretConfig.DEFAULT_DNS_SERVER
+            startSingBoxFront(
+                xrayPort = port,
+                listenHost = listenHost,
+                listenPort = listenPort,
+                socksUsername = socksUsername,
+                socksPassword = socksPassword,
+                routing = loadRoutingExpandingAsn(),
+                traffic = baseTraffic.copy(remoteDns = zapretDns),
+                blockQuic = effectiveZapret.blockQuic,
+                remoteDnsOverHttps = true,
+                extraBypassProcesses = currentProcessNames(),
+            )
+        }
     }
 
     // ---------------------------------------------------------------------------------------

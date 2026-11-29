@@ -175,6 +175,40 @@ internal object DesktopNativeAssets {
         return resolveBinary(fileName = fileName, resourceName = "native/$fileName", candidates = emptyList())
     }
 
+    /**
+     * Native Root/Admin DPI-bypass helper:
+     * - Windows: `zapret-root-windows-<arch>.exe` + `WinDivert.dll` + `WinDivert64.sys`
+     * - Linux: `zapret-root-linux-<arch>`
+     *
+     * Returns null when no root helper is bundled for the host OS/arch (e.g. macOS or Windows ARM64),
+     * letting callers fall back cleanly to userspace Zapret.
+     */
+    fun resolveZapretRootBinary(): Path? = runCatching {
+        when (DesktopPaths.os) {
+            DesktopOs.Windows -> {
+                val arch = desktopArch()
+                if (arch != "amd64") return@runCatching null
+                val fileName = "zapret-root-windows-$arch.exe"
+                copyRuntimeAsset("WinDivert.dll")
+                copyRuntimeAsset("WinDivert64.sys")
+                resolveBinary(
+                    fileName = fileName,
+                    resourceName = "native/$fileName",
+                    candidates = desktopNativeResourceCandidates(fileName)
+                )
+            }
+            DesktopOs.Linux -> {
+                val fileName = "zapret-root-linux-${desktopArch()}"
+                resolveBinary(
+                    fileName = fileName,
+                    resourceName = "native/$fileName",
+                    candidates = desktopNativeResourceCandidates(fileName)
+                )
+            }
+            else -> null
+        }
+    }.getOrNull()
+
     private fun trustTunnelFileName(kind: String): String {
         return when (DesktopPaths.os) {
             DesktopOs.Linux -> "trusttunnel-$kind-linux-${desktopArch()}"
@@ -194,44 +228,97 @@ internal object DesktopNativeAssets {
         val target = DesktopPaths.appDataDir().resolve("bin").resolve(fileName)
         Files.createDirectories(target.parent)
 
-        // Windows refuses to replace an .exe that is already running (another ping/connection holds it);
-        // that copy is the same bundled file, so the existing one is good to use.
-        fun copyOrKeep(source: () -> java.io.InputStream) {
+        fun copyOrKeep(source: () -> java.io.InputStream, fingerprint: String?, expectedSize: Long?) {
+            if (isUpToDate(target, fileName, fingerprint, expectedSize)) {
+                makeExecutable(target)
+                return
+            }
             try {
-                source().use { Files.copy(it, target, StandardCopyOption.REPLACE_EXISTING) }
+                copyStreamAtomic(source, target)
+                writeStamp(target.parent, fileName, fingerprint)
             } catch (e: java.io.IOException) {
                 if (!Files.isRegularFile(target)) throw e
             }
             makeExecutable(target)
         }
 
-        val resource = javaClass.classLoader.getResourceAsStream(resourceName)
-        if (resource != null) {
-            copyOrKeep { resource }
+        val resourceUrl = javaClass.classLoader.getResource(resourceName)
+        if (resourceUrl != null) {
+            val meta = resourceMeta(resourceUrl)
+            copyOrKeep({ openResourceStream(resourceUrl, resourceName) }, meta.fingerprint, meta.size)
             return@synchronized target
         }
 
         candidates.firstOrNull { it.exists() }?.let { candidate ->
-            copyOrKeep { Files.newInputStream(candidate) }
+            val meta = fileMeta(candidate)
+            copyOrKeep({ Files.newInputStream(candidate) }, meta.fingerprint, meta.size)
             return@synchronized target
         }
 
         error("Bundled native binary is missing: $resourceName")
     }
 
+    /**
+     * Unpacks a native library (e.g. `yptuncore` / `libolcrtc`) once into `%APPDATA%\YPtun\bin\` and
+     * reuses that cached copy across launches as long as its bundled JAR CRC/size matches. Falls back
+     * to a stamp-suffixed copy in `bin/` only if the default filename is locked by another process.
+     */
+    fun ensureCachedNativeLibrary(fileName: String, resourceName: String = "native/$fileName"): Path? =
+        synchronized(resolveLock) {
+            val resourceUrl = javaClass.classLoader.getResource(resourceName) ?: return@synchronized null
+            val binDir = DesktopPaths.appDataDir().resolve("bin")
+            Files.createDirectories(binDir)
+            val meta = resourceMeta(resourceUrl)
+            val primary = binDir.resolve(fileName)
+            if (isUpToDate(primary, fileName, meta.fingerprint, meta.size)) {
+                makeExecutable(primary)
+                return@synchronized primary
+            }
+            val copiedPrimary = runCatching {
+                copyStreamAtomic({ openResourceStream(resourceUrl, resourceName) }, primary)
+                writeStamp(binDir, fileName, meta.fingerprint)
+                makeExecutable(primary)
+            }.isSuccess
+            if (copiedPrimary) return@synchronized primary
+
+            // If primary DLL is locked by another running YPtun copy during an upgrade, keep a
+            // content-stamped copy inside bin/ rather than creating orphaned temp files every launch.
+            val suffix = meta.fingerprint?.replace(":", "-") ?: "alt"
+            val dot = fileName.lastIndexOf('.')
+            val versionedName = if (dot > 0) {
+                "${fileName.substring(0, dot)}-$suffix${fileName.substring(dot)}"
+            } else {
+                "$fileName-$suffix"
+            }
+            val fallback = binDir.resolve(versionedName)
+            if (isUpToDate(fallback, versionedName, meta.fingerprint, meta.size)) {
+                makeExecutable(fallback)
+                return@synchronized fallback
+            }
+            copyStreamAtomic({ openResourceStream(resourceUrl, resourceName) }, fallback)
+            writeStamp(binDir, versionedName, meta.fingerprint)
+            makeExecutable(fallback)
+            fallback
+        }
+
     private fun copyDataFile(fileName: String, targetDir: Path) {
         val target = targetDir.resolve(fileName)
         val resourceName = "olcrtc-data/$fileName"
-        val resource = javaClass.classLoader.getResourceAsStream(resourceName)
-        if (resource != null) {
-            resource.use {
-                Files.copy(it, target, StandardCopyOption.REPLACE_EXISTING)
-            }
+        val stampName = "data-$fileName"
+        val resourceUrl = javaClass.classLoader.getResource(resourceName)
+        if (resourceUrl != null) {
+            val meta = resourceMeta(resourceUrl)
+            if (isUpToDate(target, stampName, meta.fingerprint, meta.size, targetDir)) return
+            copyStreamAtomic({ openResourceStream(resourceUrl, resourceName) }, target)
+            writeStamp(targetDir, stampName, meta.fingerprint)
             return
         }
 
-        olcRtcDataSourceCandidates(fileName).firstOrNull { it.exists() }?.let {
-            Files.copy(it, target, StandardCopyOption.REPLACE_EXISTING)
+        olcRtcDataSourceCandidates(fileName).firstOrNull { it.exists() }?.let { candidate ->
+            val meta = fileMeta(candidate)
+            if (isUpToDate(target, stampName, meta.fingerprint, meta.size, targetDir)) return
+            copyStreamAtomic({ Files.newInputStream(candidate) }, target)
+            writeStamp(targetDir, stampName, meta.fingerprint)
             return
         }
 
@@ -313,26 +400,107 @@ internal object DesktopNativeAssets {
         return listOfNotNull(explicitBinary) + desktopNativeResourceCandidates(fileName)
     }
 
-    private fun copyRuntimeAsset(fileName: String): Path {
+    private fun copyRuntimeAsset(fileName: String): Path = synchronized(resolveLock) {
         val target = DesktopPaths.appDataDir().resolve("bin").resolve(fileName)
         Files.createDirectories(target.parent)
         val resourceName = "native/$fileName"
-        val resource = javaClass.classLoader.getResourceAsStream(resourceName)
-        if (resource != null) {
-            resource.use {
-                Files.copy(it, target, StandardCopyOption.REPLACE_EXISTING)
+        fun copyAssetStream(source: () -> java.io.InputStream, fingerprint: String?, expectedSize: Long?) {
+            if (isUpToDate(target, fileName, fingerprint, expectedSize)) return
+            try {
+                copyStreamAtomic(source, target)
+                writeStamp(target.parent, fileName, fingerprint)
+            } catch (e: java.io.IOException) {
+                if (!Files.isRegularFile(target)) throw e
             }
-            return target
+        }
+        val resourceUrl = javaClass.classLoader.getResource(resourceName)
+        if (resourceUrl != null) {
+            val meta = resourceMeta(resourceUrl)
+            copyAssetStream({ openResourceStream(resourceUrl, resourceName) }, meta.fingerprint, meta.size)
+            return@synchronized target
         }
 
         desktopNativeResourceCandidates(fileName)
             .firstOrNull { it.exists() }
-            ?.let {
-                Files.copy(it, target, StandardCopyOption.REPLACE_EXISTING)
-                return target
+            ?.let { candidate ->
+                val meta = fileMeta(candidate)
+                copyAssetStream({ Files.newInputStream(candidate) }, meta.fingerprint, meta.size)
+                return@synchronized target
             }
 
         error("Bundled runtime asset is missing: $resourceName")
+    }
+
+    private data class AssetMeta(val fingerprint: String?, val size: Long?)
+
+    private fun resourceMeta(url: java.net.URL): AssetMeta {
+        if (url.protocol == "jar") {
+            runCatching {
+                val conn = url.openConnection() as? java.net.JarURLConnection
+                val entry = conn?.jarEntry
+                if (entry != null && entry.size >= 0) {
+                    return AssetMeta("${entry.size}:${entry.crc}", entry.size)
+                }
+            }
+        } else if (url.protocol == "file") {
+            runCatching {
+                return fileMeta(Path.of(url.toURI()))
+            }
+        }
+        return runCatching {
+            val conn = url.openConnection()
+            val len = conn.contentLengthLong.takeIf { it > 0 }
+            val mod = conn.lastModified.takeIf { it > 0 } ?: 0L
+            AssetMeta(len?.let { "$it:$mod" }, len)
+        }.getOrDefault(AssetMeta(null, null))
+    }
+
+    private fun fileMeta(path: Path): AssetMeta = runCatching {
+        val size = Files.size(path)
+        val mtime = Files.getLastModifiedTime(path).toMillis()
+        AssetMeta("$size:$mtime", size)
+    }.getOrDefault(AssetMeta(null, null))
+
+    private fun openResourceStream(url: java.net.URL, resourceName: String): java.io.InputStream =
+        javaClass.classLoader.getResourceAsStream(resourceName) ?: url.openStream()
+
+    private fun isUpToDate(
+        target: Path,
+        stampKey: String,
+        fingerprint: String?,
+        expectedSize: Long?,
+        stampDirBase: Path = target.parent,
+    ): Boolean {
+        if (fingerprint == null || !Files.isRegularFile(target)) return false
+        if (expectedSize != null && runCatching { Files.size(target) != expectedSize }.getOrDefault(true)) {
+            return false
+        }
+        val stampFile = stampDirBase.resolve(".stamps").resolve("$stampKey.stamp")
+        return runCatching { Files.isRegularFile(stampFile) && Files.readString(stampFile) == fingerprint }
+            .getOrDefault(false)
+    }
+
+    private fun writeStamp(stampDirBase: Path, stampKey: String, fingerprint: String?) {
+        if (fingerprint == null) return
+        runCatching {
+            val dir = stampDirBase.resolve(".stamps")
+            Files.createDirectories(dir)
+            Files.writeString(dir.resolve("$stampKey.stamp"), fingerprint)
+        }
+    }
+
+    private fun copyStreamAtomic(source: () -> java.io.InputStream, target: Path) {
+        val tmp = Files.createTempFile(target.parent, target.fileName.toString(), ".tmp")
+        try {
+            source().use { Files.copy(it, tmp, StandardCopyOption.REPLACE_EXISTING) }
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.io.IOException) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            runCatching { Files.deleteIfExists(tmp) }
+        }
     }
 
     private fun makeExecutable(path: Path) {

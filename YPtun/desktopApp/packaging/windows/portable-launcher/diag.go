@@ -137,7 +137,8 @@ func watchStartup(pid int, appDir string) string {
 	}
 	defer closeHandle.Call(handle)
 
-	deadline := time.Now().Add(watchTimeout)
+	startedAt := time.Now()
+	deadline := startedAt.Add(watchTimeout)
 	for {
 		if code, exited := exitCodeOf(handle); exited {
 			if code != 0 {
@@ -156,7 +157,11 @@ func watchStartup(pid int, appDir string) string {
 		if time.Now().After(deadline) {
 			return ""
 		}
-		time.Sleep(200 * time.Millisecond)
+		if time.Since(startedAt) < 3*time.Second {
+			time.Sleep(25 * time.Millisecond)
+		} else {
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 }
 

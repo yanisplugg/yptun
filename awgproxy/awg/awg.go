@@ -38,14 +38,16 @@ func (b logBridge) Write(p []byte) (int, error) { b.w.WriteLog(string(p)); retur
 
 //nolint:gochecknoglobals // package singleton mirrors freeturn/olcrtc.
 var (
-	mu       sync.Mutex
-	running  atomic.Bool
-	dev      *device.Device
-	listener net.Listener
-	logSink  io.Writer = io.Discard
-	debug    atomic.Bool
+	mu             sync.Mutex
+	running        atomic.Bool
+	dev            *device.Device
+	listener       net.Listener
+	logSink        io.Writer = io.Discard
+	debug          atomic.Bool
 	// statsStop закрывается в Stop и глушит репортёр счётчиков (см. reportTransfer).
-	statsStop chan struct{}
+	statsStop      chan struct{}
+	activeBind     conn.Bind
+	activeEndpoint string
 )
 
 // Как часто докладывать rx/tx туннеля. Раз в 10 секунд: этого хватает, чтобы отличить "трафик до нас
@@ -79,29 +81,74 @@ func SetProtector(p Protector) {
 	}
 }
 
+func isLoopbackHost(hostPort string) bool {
+	host, _, err := net.SplitHostPort(hostPort)
+	if err != nil {
+		host = hostPort
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // protectBind protects the UDP socket(s) the WireGuard bind has just opened (after device Up), so
 // outbound WG packets leave via the underlying network rather than the system VPN tun. No-op when
-// no protector is set or the bind doesn't expose its fd (non-Android builds).
-func protectBind(bind conn.Bind) {
+// no protector is set, the bind doesn't expose its fd (non-Android builds), or the endpoint is
+// loopback (e.g. server-side WARP relay on 127.0.0.1).
+func protectBind(bind conn.Bind, endpoint string) {
+	sink := logSink
+	if isLoopbackHost(endpoint) {
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: endpoint %s is loopback -> skip protect", endpoint)
+		}
+		return
+	}
 	protectorMu.Lock()
 	p := protector
 	protectorMu.Unlock()
 	if p == nil {
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: protector is nil")
+		}
 		return
 	}
+	defer func() { _ = recover() }()
 	type fdPeeker interface {
 		PeekLookAtSocketFd4() (int, error)
 		PeekLookAtSocketFd6() (int, error)
 	}
 	b, ok := bind.(fdPeeker)
 	if !ok {
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: bind does not implement fdPeeker")
+		}
 		return
 	}
-	if fd, err := b.PeekLookAtSocketFd4(); err == nil && fd >= 0 {
-		p.Protect(fd)
+	if fd, err := b.PeekLookAtSocketFd4(); err == nil && fd > 0 && fd <= 65535 {
+		ok := p.Protect(fd)
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: protect fd4=%d -> %v", fd, ok)
+		}
 	}
-	if fd, err := b.PeekLookAtSocketFd6(); err == nil && fd >= 0 {
-		p.Protect(fd)
+	if fd, err := b.PeekLookAtSocketFd6(); err == nil && fd > 0 && fd <= 65535 {
+		ok := p.Protect(fd)
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: protect fd6=%d -> %v", fd, ok)
+		}
+	}
+}
+
+// ProtectSockets re-protects the active WireGuard UDP socket(s) through the protector.
+// Useful on Android when the VPN TUN comes up AFTER the awgproxy engine was started.
+func ProtectSockets() {
+	mu.Lock()
+	bind := activeBind
+	endpoint := activeEndpoint
+	mu.Unlock()
+	if bind != nil {
+		protectBind(bind, endpoint)
 	}
 }
 
@@ -169,7 +216,7 @@ func Start(iniConfig, listenAddr string) error {
 		d.Close()
 		return fmt.Errorf("awg up: %w", err)
 	}
-	protectBind(bind)
+	protectBind(bind, cfg.endpoint)
 
 	ln, err := net.Listen("tcp", listenAddr)
 	if err != nil {
@@ -179,6 +226,8 @@ func Start(iniConfig, listenAddr string) error {
 
 	dev = d
 	listener = ln
+	activeBind = bind
+	activeEndpoint = cfg.endpoint
 	running.Store(true)
 	statsStop = make(chan struct{})
 	go serveSocks(ln, tnet)
@@ -271,7 +320,7 @@ func Probe(iniConfig string) int64 {
 	if err := d.Up(); err != nil {
 		return -1
 	}
-	protectBind(bind)
+	protectBind(bind, cfg.endpoint)
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
@@ -309,7 +358,7 @@ func MeasureDelay(iniConfig, url, method string, timeoutMs int) int64 {
 	if err := d.Up(); err != nil {
 		return -1
 	}
-	protectBind(bind)
+	protectBind(bind, cfg.endpoint)
 
 	timeout := time.Duration(timeoutMs) * time.Millisecond
 	if timeout <= 0 {
@@ -357,6 +406,8 @@ func Stop() {
 		dev.Close()
 		dev = nil
 	}
+	activeBind = nil
+	activeEndpoint = ""
 	running.Store(false)
 }
 
@@ -486,8 +537,8 @@ func parseConfig(ini string) (*wgConfig, error) {
 			if m, err := strconv.Atoi(val); err == nil && m > 0 {
 				c.mtu = m
 			}
-		case "reserved":
-			// "b0, b1, b2" — three decimal bytes (Cloudflare WARP client_id). Anything else is ignored.
+		case "reserved", "client_id", "clientid":
+			// "b0, b1, b2" — three decimal bytes, or base64 3-byte client_id (Cloudflare WARP client_id).
 			parts := strings.Split(val, ",")
 			if len(parts) == 3 {
 				ok := true
@@ -501,6 +552,13 @@ func parseConfig(ini string) (*wgConfig, error) {
 					r[i] = byte(n)
 				}
 				if ok && r != ([3]byte{}) {
+					c.reserved = r
+					c.hasReserved = true
+				}
+			} else if data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(val)); err == nil && len(data) >= 3 {
+				var r [3]byte
+				copy(r[:], data[:3])
+				if r != ([3]byte{}) {
 					c.reserved = r
 					c.hasReserved = true
 				}

@@ -680,15 +680,15 @@ data class OpenFluxConfig(
         if (isSession()) return secret.isNotBlank() && carriers.all { it.isComplete() }
         return when (transport) {
             TRANSPORT_MAX -> maxToken.isNotBlank() && maxUid.trim().toLongOrNull() != null
-            // Room carriers are also given the room list their exit printed (base64url), not only a link.
-            TRANSPORT_CUPS, TRANSPORT_AVITO -> docUrl.trim().let { it.startsWith("http", ignoreCase = true) || ROOM_LIST.matches(it) }
-            else -> docUrl.trim().startsWith("http", ignoreCase = true)
+            // Single or comma-separated multi-room links / room lists:
+            else -> isValidCoordinate(transport, docUrl) // room lists & multi-room URLs
+            // other transports also validated by isValidCoordinate above
         }
     }
 
     fun normalized(): OpenFluxConfig = copy(
         transport = transport.takeIf { it in TRANSPORTS } ?: TRANSPORT_YANDEX,
-        docUrl = docUrl.trim(),
+        docUrl = normalizeCoordinateList(docUrl),
         maxToken = maxToken.trim(),
         maxUid = maxUid.trim(),
         dnsServer = dnsServer.trim(),
@@ -736,6 +736,31 @@ data class OpenFluxConfig(
         const val DEFAULT_DNS = "1.1.1.1:53"
         const val DEFAULT_PRIORITY = 50
         private val ROOM_LIST = Regex("[A-Za-z0-9_-]{16,}")
+        private val COORD_SPLIT = Regex("[\\s|]+|,(?=https?://|[A-Za-z0-9_-]{16,}(?:,|\\s|$))")
+
+        /** Splits multi-room/multi-link coordinates separated by newlines, spaces, `|`, or commas between entries. */
+        fun splitCoordinates(raw: String): List<String> = raw.trim()
+            .split(COORD_SPLIT)
+            .map { it.trim().trimEnd(',') }
+            .filter { it.isNotEmpty() }
+
+        /** Normalizes one or several links/rooms into OpenFlux's comma-separated `--url` format. */
+        fun normalizeCoordinateList(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return ""
+            val parts = splitCoordinates(trimmed)
+            return if (parts.size > 1) parts.joinToString(",") else trimmed
+        }
+
+        /** Checks whether [raw] holds one or more valid coordinates for OpenFlux carrier [type]. */
+        fun isValidCoordinate(type: String, raw: String): Boolean {
+            val items = splitCoordinates(raw)
+            if (items.isEmpty()) return false
+            return when (type) {
+                TRANSPORT_CUPS, TRANSPORT_AVITO -> items.all { it.startsWith("http", ignoreCase = true) || ROOM_LIST.matches(it) }
+                else -> items.all { it.startsWith("http", ignoreCase = true) }
+            }
+        }
 
         fun carrierLabel(type: String): String = when (type) {
             TRANSPORT_DIRECT -> "Напрямую"
@@ -766,11 +791,11 @@ data class OpenFluxCarrier(
 ) {
     fun isComplete(): Boolean = when (type) {
         OpenFluxConfig.TRANSPORT_DIRECT -> dial.substringAfterLast(':', "").toIntOrNull() in 1..65535 && dial.substringBeforeLast(':').isNotBlank()
-        OpenFluxConfig.TRANSPORT_CUPS, OpenFluxConfig.TRANSPORT_AVITO -> url.startsWith("http", ignoreCase = true) || url.length >= 16
-        else -> url.startsWith("http", ignoreCase = true)
+        else -> OpenFluxConfig.isValidCoordinate(type, url)
+        // handled by else above
     }
 
-    fun normalized(): OpenFluxCarrier = copy(url = url.trim(), dial = dial.trim(), priority = priority.coerceIn(1, 1000))
+    fun normalized(): OpenFluxCarrier = copy(url = OpenFluxConfig.normalizeCoordinateList(url), dial = dial.trim(), priority = priority.coerceIn(1, 1000))
 }
 
 /**
@@ -836,6 +861,264 @@ data class SnolcConfig(
             }
             return SnolcConfig(host = host, port = port, publicKey = key).normalized().takeIf { it.isComplete() }?.let { it to name }
         }
+    }
+}
+
+/**
+ * Local userspace DPI-bypass engine ([EngineType.Zapret]): requires no remote server or root.
+ * Serves a local SOCKS5 proxy supporting ALT preset profiles, automatic live strategy selection
+ * ([STRATEGY_AUTO]), TLS Record multi-splitting, SNI-aware TCP segmentation, OOB urgent-byte
+ * desync, HTTP `Host:` evasion, QUIC blocking/UDP dummy packets, and DoH resolution.
+ */
+@Serializable
+data class ZapretConfig(
+    /** Preset strategy: [STRATEGY_AUTO], `alt1`..`alt7`, or [STRATEGY_CUSTOM]. */
+    val strategy: String = STRATEGY_AUTO,
+    /** Fixed TCP chunk size (1..64 bytes) when [splitMode] is [SPLIT_MODE_FIXED]. */
+    @SerialName("split_size")
+    val splitSize: Int = DEFAULT_SPLIT_SIZE,
+    /** Split TLS ClientHello into multiple valid TLS records (`0x16 0x03 ...`). */
+    @SerialName("tls_rec_split")
+    val tlsRecSplit: Boolean = true,
+    /** Number of TLS records when [tlsRecSplit] is enabled (2 or 3). */
+    @SerialName("tls_rec_count")
+    val tlsRecCount: Int = DEFAULT_TLS_REC_COUNT,
+    /** Split initial TLS/HTTP payload into separate TCP segments (`TCP_NODELAY`). */
+    @SerialName("tcp_split")
+    val tcpSplit: Boolean = true,
+    /** Where to slice TCP segments: [SPLIT_MODE_ONE_PLUS_MIDSLD], [SPLIT_MODE_MIDSLD], [SPLIT_MODE_MULTI_SNI], or [SPLIT_MODE_FIXED]. */
+    @SerialName("split_mode")
+    val splitMode: String = SPLIT_MODE_ONE_PLUS_MIDSLD,
+    /** Maximum initial TCP segments when [splitMode] is [SPLIT_MODE_FIXED]. */
+    @SerialName("split_count")
+    val splitCount: Int = DEFAULT_SPLIT_COUNT,
+    /** Inter-segment delay in milliseconds (0..25 ms). */
+    @SerialName("split_delay_ms")
+    val splitDelayMs: Int = DEFAULT_SPLIT_DELAY_MS,
+    /** Inject a TCP OOB urgent byte (`MSG_OOB`) between split segments inside SNI. */
+    val oob: Boolean = false,
+    /** Send the first split TCP segment with low IP TTL ([disorderTtl]) so it expires before DPI and retransmits out-of-order. */
+    val disorder: Boolean = false,
+    /** Hop limit / IP TTL used for the initial segment when [disorder] is enabled (1..8). */
+    @SerialName("disorder_ttl")
+    val disorderTtl: Int = DEFAULT_DISORDER_TTL,
+    /** Apply mixed-case `Host:` header evasion for plain HTTP. */
+    @SerialName("http_host_tricks")
+    val httpHostTricks: Boolean = true,
+    /** Drop UDP/443 (QUIC) so browsers/apps use TCP TLS-desynced HTTP/2 instead. */
+    @SerialName("block_quic")
+    val blockQuic: Boolean = true,
+    /** Dummy UDP packets sent before a non-DNS UDP flow when QUIC is not blocked (0..6). */
+    @SerialName("udp_fake_count")
+    val udpFakeCount: Int = 0,
+    /** Clean DoH or plain DNS resolver used by Zapret (`https://...` or IP[:port]). */
+    @SerialName("dns_server")
+    val dnsServer: String = DEFAULT_DNS_SERVER,
+    /** Optional newline/comma-separated domain suffixes to bypass (blank = all TLS/HTTP traffic). */
+    val targets: String = "",
+    /** Probe domains used by [STRATEGY_AUTO] to pick the best working ALT config. */
+    @SerialName("probe_targets")
+    val probeTargets: String = DEFAULT_PROBE_TARGETS,
+    /** Android Root mode (`su`): runs native NFQUEUE + SOCK_RAW fake-TTL/badsum injector alongside Zapret. */
+    @SerialName("root_mode")
+    val rootMode: Boolean = false,
+    /** Low IP TTL used for decoy fake TLS ClientHello packets in root mode (1..16). */
+    @SerialName("root_fake_ttl")
+    val rootFakeTtl: Int = DEFAULT_ROOT_FAKE_TTL,
+    /** Decoy whitelisted SNI placed inside fake ClientHello packets (e.g. `ozon.ru`, `ya.ru`). */
+    @SerialName("root_decoy_sni")
+    val rootDecoySni: String = DEFAULT_ROOT_DECOY_SNI,
+    /** Number of decoy fake packets injected before each real ClientHello (1..5). */
+    @SerialName("root_fake_count")
+    val rootFakeCount: Int = DEFAULT_ROOT_FAKE_COUNT,
+    /** Intentionally corrupt TCP checksum on fake packets so target servers ignore them while DPI parses them. */
+    @SerialName("root_bad_sum")
+    val rootBadSum: Boolean = true,
+    /** Split intercepted real TLS ClientHello at midsld out-of-order inside the NFQUEUE daemon. */
+    @SerialName("root_split_sni")
+    val rootSplitSni: Boolean = true,
+) {
+    fun normalized(): ZapretConfig {
+        val rawStrategy = strategy.trim().lowercase()
+        val mappedStrategy = when (rawStrategy) {
+            STRATEGY_LEGACY_TLSREC -> STRATEGY_ALT1
+            STRATEGY_LEGACY_SPLIT -> STRATEGY_ALT3
+            in STRATEGIES -> rawStrategy
+            else -> STRATEGY_AUTO
+        }
+        val cleanDns = dnsServer.trim().ifBlank { DEFAULT_DNS_SERVER }
+        val cleanTargets = targets.trim()
+        val cleanProbes = probeTargets.trim().ifBlank { DEFAULT_PROBE_TARGETS }
+        val cleanSplitMode = splitMode.trim().lowercase().takeIf { it in SPLIT_MODES } ?: SPLIT_MODE_ONE_PLUS_MIDSLD
+        return when (mappedStrategy) {
+            STRATEGY_AUTO -> applyPresetFields(STRATEGY_AUTO, DEFAULT_SPLIT_SIZE, true, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 4, false, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
+            STRATEGY_ALT1 -> applyPresetFields(STRATEGY_ALT1, 2, true, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 4, false, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
+            STRATEGY_ALT2 -> applyPresetFields(STRATEGY_ALT2, 2, false, 2, true, SPLIT_MODE_MIDSLD, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
+            STRATEGY_ALT3 -> applyPresetFields(STRATEGY_ALT3, 2, false, 2, true, SPLIT_MODE_SNI_HOLE, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
+            STRATEGY_ALT4 -> applyPresetFields(STRATEGY_ALT4, 2, true, 3, true, SPLIT_MODE_SNI_HOLE, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
+            STRATEGY_ALT5 -> applyPresetFields(STRATEGY_ALT5, 2, false, 2, true, SPLIT_MODE_MIDSLD, 4, 3, true, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
+            STRATEGY_ALT6 -> applyPresetFields(STRATEGY_ALT6, 2, false, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 3, true, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
+            STRATEGY_ALT7 -> applyPresetFields(STRATEGY_ALT7, 2, true, 2, true, SPLIT_MODE_MIDSLD, 4, 3, false, true, 1, true, false, 3, cleanDns, cleanTargets, cleanProbes)
+            else -> applyPresetFields(
+                STRATEGY_CUSTOM,
+                splitSize.coerceIn(1, 64),
+                tlsRecSplit,
+                tlsRecCount.coerceIn(2, 3),
+                tcpSplit,
+                cleanSplitMode,
+                splitCount.coerceIn(1, 16),
+                splitDelayMs.coerceIn(0, 25),
+                oob,
+                disorder,
+                disorderTtl.coerceIn(1, 8),
+                httpHostTricks,
+                blockQuic,
+                udpFakeCount.coerceIn(0, 6),
+                cleanDns,
+                cleanTargets,
+                cleanProbes,
+            )
+        }
+    }
+
+    private fun applyPresetFields(
+        strategy: String,
+        splitSize: Int,
+        tlsRecSplit: Boolean,
+        tlsRecCount: Int,
+        tcpSplit: Boolean,
+        splitMode: String,
+        splitCount: Int,
+        splitDelayMs: Int,
+        oob: Boolean,
+        disorder: Boolean,
+        disorderTtl: Int,
+        httpHostTricks: Boolean,
+        blockQuic: Boolean,
+        udpFakeCount: Int,
+        dns: String,
+        targets: String,
+        probes: String,
+    ) = copy(
+        strategy = strategy,
+        splitSize = splitSize,
+        tlsRecSplit = tlsRecSplit,
+        tlsRecCount = tlsRecCount,
+        tcpSplit = tcpSplit,
+        splitMode = splitMode,
+        splitCount = splitCount,
+        splitDelayMs = splitDelayMs,
+        oob = oob,
+        disorder = disorder,
+        disorderTtl = disorderTtl,
+        httpHostTricks = httpHostTricks,
+        blockQuic = blockQuic,
+        udpFakeCount = udpFakeCount,
+        dnsServer = dns,
+        targets = targets,
+        probeTargets = probes,
+        rootMode = rootMode,
+        rootFakeTtl = rootFakeTtl.coerceIn(1, 16),
+        rootDecoySni = rootDecoySni.trim().ifBlank { DEFAULT_ROOT_DECOY_SNI },
+        rootFakeCount = rootFakeCount.coerceIn(1, 5),
+        rootBadSum = rootBadSum,
+        rootSplitSni = rootSplitSni,
+    )
+
+    fun withPreset(preset: String): ZapretConfig = copy(strategy = preset).normalized()
+
+    fun isComplete(): Boolean = true
+
+    fun summary(): String {
+        val n = normalized()
+        val rootSuffix = if (n.rootMode) " + Root" else ""
+        PRESETS.firstOrNull { it.key == n.strategy }?.let { return it.shortLabel + rootSuffix }
+        return buildList {
+            if (n.tlsRecSplit) add("TLSRec×${n.tlsRecCount}")
+            if (n.tcpSplit) add(
+                when (n.splitMode) {
+                    SPLIT_MODE_ONE -> "Split(1)"
+                    SPLIT_MODE_MIDSLD -> "Split(midsld)"
+                    SPLIT_MODE_MULTI_SNI -> "Multisplit(SNI)"
+                    SPLIT_MODE_SNI_HOLE -> "SNI-Hole"
+                    SPLIT_MODE_FIXED -> "Split(${n.splitSize}B)"
+                    else -> "Split(1+midsld)"
+                }
+            )
+            if (n.disorder) add("Disorder(TTL=${n.disorderTtl})")
+            if (n.oob) add("OOB")
+            if (n.blockQuic) add("No-QUIC") else if (n.udpFakeCount > 0) add("UDP-Fake×${n.udpFakeCount}")
+            if (n.rootMode) add("Root(TTL=${n.rootFakeTtl})")
+        }.ifEmpty { listOf("Direct") }.joinToString(" + ")
+    }
+
+    fun targetSuffixes(): List<String> = parseDomainList(targets)
+
+    fun probeHosts(): List<String> = parseDomainList(probeTargets).ifEmpty { listOf("www.youtube.com", "discord.com") }
+
+    private fun parseDomainList(raw: String): List<String> = raw
+        .split('\n', '\r', ',', ';', ' ')
+        .map { it.trim().trimStart('.').lowercase() }
+        .filter { it.isNotEmpty() }
+
+    data class PresetInfo(
+        val key: String,
+        val label: String,
+        val shortLabel: String,
+        val description: String,
+    )
+
+    companion object {
+        const val STRATEGY_AUTO = "auto"
+        const val STRATEGY_ALT1 = "alt1"
+        const val STRATEGY_ALT2 = "alt2"
+        const val STRATEGY_ALT3 = "alt3"
+        const val STRATEGY_ALT4 = "alt4"
+        const val STRATEGY_ALT5 = "alt5"
+        const val STRATEGY_ALT6 = "alt6"
+        const val STRATEGY_ALT7 = "alt7"
+        const val STRATEGY_CUSTOM = "custom"
+        // Legacy keys from earlier Zapret builds, automatically migrated in normalized().
+        const val STRATEGY_LEGACY_TLSREC = "tlsrec"
+        const val STRATEGY_LEGACY_SPLIT = "split"
+
+        const val SPLIT_MODE_ONE = "1"
+        const val SPLIT_MODE_ONE_PLUS_MIDSLD = "1+midsld"
+        const val SPLIT_MODE_MIDSLD = "midsld"
+        const val SPLIT_MODE_MULTI_SNI = "multi_sni"
+        const val SPLIT_MODE_SNI_HOLE = "sni_hole"
+        const val SPLIT_MODE_FIXED = "fixed"
+        val SPLIT_MODES = listOf(SPLIT_MODE_ONE, SPLIT_MODE_ONE_PLUS_MIDSLD, SPLIT_MODE_MIDSLD, SPLIT_MODE_MULTI_SNI, SPLIT_MODE_SNI_HOLE, SPLIT_MODE_FIXED)
+
+        val ALT_PRESETS: List<PresetInfo> = listOf(
+            PresetInfo(STRATEGY_ALT1, "ALT 1 · TLSRec + Split SNI", "ALT 1 (TLSRec + Split)", "2 TLS-записи + резка в 1 и середине SNI, QUIC выкл."),
+            PresetInfo(STRATEGY_ALT2, "ALT 2 · Disorder (TTL=1, SNI)", "ALT 2 (Disorder SNI)", "Out-of-order TCP: 1-й кусок до SNI с TTL=1, затем 2-й"),
+            PresetInfo(STRATEGY_ALT3, "ALT 3 · SNI-Hole Disorder (TTL=1)", "ALT 3 (SNI-Hole)", "Домен целиком (SNI) отправляется с TTL=1 (исчезает для ТСПУ) и пересылается позже"),
+            PresetInfo(STRATEGY_ALT4, "ALT 4 · TLSRec + SNI-Hole", "ALT 4 (TLSRec + Hole)", "3 TLS-записи + SNI-сегмент с TTL=1, QUIC выкл."),
+            PresetInfo(STRATEGY_ALT5, "ALT 5 · Disorder + OOB", "ALT 5 (Disorder + OOB)", "Комбо: Disorder TTL=1 по SNI + Urgent OOB-байт"),
+            PresetInfo(STRATEGY_ALT6, "ALT 6 · OOB (URG + Split)", "ALT 6 (OOB + Split)", "TCP-сегмент до SNI + Urgent OOB-байт (ByeDPI -o), QUIC выкл."),
+            PresetInfo(STRATEGY_ALT7, "ALT 7 · TLSRec + Disorder + UDP", "ALT 7 (Disorder + UDP)", "TLS Record + Disorder TTL=1 с разрешённым QUIC и UDP-фейками"),
+        )
+
+        val PRESETS: List<PresetInfo> = listOf(
+            PresetInfo(STRATEGY_AUTO, "Авто (автоподбор ALT)", "Авто (подбор ALT)", "При подключении сам проверяет ALT 1–7 и выбирает рабочий"),
+        ) + ALT_PRESETS + listOf(
+            PresetInfo(STRATEGY_CUSTOM, "Свой (ручной)", "Свой", "Ручная настройка TLSRec, Disorder TTL, Split, OOB, QUIC и пауз"),
+        )
+
+        val STRATEGIES = PRESETS.map { it.key }
+
+        const val DEFAULT_SPLIT_SIZE = 2
+        const val DEFAULT_TLS_REC_COUNT = 2
+        const val DEFAULT_SPLIT_COUNT = 4
+        const val DEFAULT_SPLIT_DELAY_MS = 4
+        const val DEFAULT_DISORDER_TTL = 1
+        const val DEFAULT_DNS_SERVER = "https://1.1.1.1/dns-query"
+        const val DEFAULT_PROBE_TARGETS = "www.youtube.com, discord.com"
+        const val DEFAULT_LOCATION_NAME = "Zapret (DPI)"
+        const val DEFAULT_ROOT_FAKE_TTL = 5
+        const val DEFAULT_ROOT_DECOY_SNI = "ozon.ru"
+        const val DEFAULT_ROOT_FAKE_COUNT = 2
     }
 }
 
@@ -926,6 +1209,9 @@ data class LocationConfig(
     /** snolc tunnel for the [EngineType.Snolc] engine. Null for other engines. */
     @SerialName("snolc")
     val snolc: SnolcConfig? = null,
+    /** Zapret DPI-bypass settings for [EngineType.Zapret]. Null for other engines. */
+    @SerialName("zapret")
+    val zapret: ZapretConfig? = null,
     /** Per-location advanced core options, surfaced only when [core] is not Auto. Null = defaults. */
     val advanced: AdvancedCoreConfig? = null,
     /**
@@ -1004,6 +1290,7 @@ data class LocationConfig(
             masterDns = masterDns?.normalized(),
             openFlux = openFlux?.normalized(),
             snolc = snolc?.normalized(),
+            zapret = if (engine == EngineType.Zapret) (zapret ?: ZapretConfig()).normalized() else zapret?.normalized(),
             routingProfileId = routingProfileId.trim(),
             fakeDns = fakeDns,
         )
@@ -1084,6 +1371,7 @@ data class LocationConfig(
         // OpenFlux needs the carrier's coordinates: the Yandex Docs URL, or the MAX token + callee id.
         EngineType.OpenFlux -> openFlux?.isComplete() == true
         EngineType.Snolc -> snolc?.isComplete() == true
+        EngineType.Zapret -> true
     }
 
     /**
@@ -1644,6 +1932,9 @@ data class LocationEntry(
     val openFlux: OpenFluxConfig? = null,
     @SerialName("snolc")
     val snolc: SnolcConfig? = null,
+    /** Zapret DPI-bypass settings for [EngineType.Zapret]. Null for other engines. */
+    @SerialName("zapret")
+    val zapret: ZapretConfig? = null,
     val advanced: AdvancedCoreConfig? = null,
     @SerialName("fake_dns")
     val fakeDns: FakeDnsSpec? = null,
@@ -1733,6 +2024,7 @@ data class LocationEntry(
                 masterDns = masterDns,
                 openFlux = openFlux,
                 snolc = snolc,
+                zapret = zapret,
                 advanced = advanced,
                 fakeDns = fakeDns,
                 routingProfileId = routingProfileId.orEmpty(),
@@ -1769,6 +2061,7 @@ data class LocationEntry(
             masterDns = config.masterDns,
             openFlux = config.openFlux,
             snolc = config.snolc,
+            zapret = config.zapret,
             advanced = config.advanced,
             fakeDns = config.fakeDns,
             routingProfileId = config.routingProfileId.ifBlank { null },
@@ -1813,6 +2106,7 @@ data class LocationEntry(
                 masterDns = config.masterDns,
                 openFlux = config.openFlux,
                 snolc = config.snolc,
+            zapret = config.zapret,
                 advanced = config.advanced,
                 fakeDns = config.fakeDns,
                 routingProfileId = config.routingProfileId.ifBlank { null },

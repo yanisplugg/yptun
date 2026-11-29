@@ -56,6 +56,7 @@ import org.olcbox.app.data.model.EngineType
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.ProxyProfile
 import org.olcbox.app.ui.features.locations.LocationItem
+import org.olcbox.app.ui.theme.ThemeState
 import org.olcbox.app.util.parseEmojiAndName
 
 /**
@@ -114,12 +115,17 @@ val LocalConnectedSpeed = staticCompositionLocalOf<SpeedSample?> { null }
 
 /** Fixed "success green" for the ping tick — theme-independent so it's always clearly green. */
 private val PingOkGreen = Color(0xFF22C55E)
+private val PingWarnYellow = Color(0xFFEAB308)
+private val PingBadOrange = Color(0xFFF97316)
 
-/** Latency colour: green for fast (<150ms), amber for moderate (150-350ms), red for slow (>350ms). */
-private fun pingLatencyColor(ms: Int): Color = when {
-    ms < 150 -> PingOkGreen
-    ms < 350 -> Color(0xFFF59E0B)
-    else -> Color(0xFFEF4444)
+/** Latency colour: uniform green by default, or color-coded if coloredPingByLatency is enabled. */
+private fun pingLatencyColor(ms: Int): Color {
+    if (!ThemeState.coloredPingByLatency) return PingOkGreen
+    return when {
+        ms < 150 -> PingOkGreen
+        ms < 300 -> PingWarnYellow
+        else -> PingBadOrange
+    }
 }
 
 /** Download / upload accent colours for the Home speed line (match the notification's green/blue). */
@@ -279,14 +285,14 @@ fun LocationRow(
             }
         }
         
-        // VK-TURN has no meaningful latency probe (traffic is bonded over VK calls),
-        // so show a neutral question mark instead of a ms value or a false "Offline".
+        // VK-TURN, MasterDNS, and Mieru (when unprobed) show a neutral question mark instead of a false "Offline".
         val isVkTurn = location.config?.engine == org.olcbox.app.data.model.EngineType.VkTurn
-        // MasterDNS (DNS tunnel) can't be probed directly either: a NULL ping = "not measurable", not
-        // "offline". Show "?" instead of a red fail when there's no ms; a live end-to-end RTT still shows.
         val isMasterDns = location.config?.engine == org.olcbox.app.data.model.EngineType.MasterDns ||
             location.config?.engine == org.olcbox.app.data.model.EngineType.OpenFlux ||
-            location.config?.engine == org.olcbox.app.data.model.EngineType.Snolc
+            location.config?.engine == org.olcbox.app.data.model.EngineType.Snolc ||
+            location.config?.engine == org.olcbox.app.data.model.EngineType.Zapret
+        val isMieru = location.config?.proxy?.type == org.olcbox.app.data.model.ProxyProfile.TYPE_MIERU
+        val isUnprobed = isVkTurn || isMasterDns || isMieru
         // "Значок" mode shows a check/cross instead of the raw latency (per user setting).
         val iconResult = LocalPingResultDisplay.current != AppBehaviorSettings.PING_RESULT_TIME
 
@@ -315,7 +321,7 @@ fun LocationRow(
                 }
             }
 
-            isVkTurn || isMasterDns -> {
+            isUnprobed -> {
                 Text(
                     text = "?",
                     fontSize = 14.sp,
@@ -416,6 +422,8 @@ private fun locationSubtitle(location: LocationItem): String {
 
         EngineType.Snolc -> listOfNotNull("Snolc", config.snolc?.summary())
 
+        EngineType.Zapret -> listOfNotNull("Zapret", config.zapret?.summary())
+
         else -> listOf(
             config?.providerName()
                 ?: LocationConfig.providerDisplayName(LocationConfig.DEFAULT_BYPASS_PROVIDER),
@@ -436,6 +444,11 @@ private fun protocolLabel(type: String?): String = when (type) {
     ProxyProfile.TYPE_VMESS -> "VMess"
     ProxyProfile.TYPE_TROJAN -> "Trojan"
     ProxyProfile.TYPE_SHADOWSOCKS -> "Shadowsocks"
+    ProxyProfile.TYPE_MIERU -> "Mieru"
+    ProxyProfile.TYPE_NAIVE -> "Naive"
+    ProxyProfile.TYPE_HYSTERIA2 -> "Hysteria2"
+    ProxyProfile.TYPE_SSTP -> "SSTP"
+    ProxyProfile.TYPE_AMNEZIAWG -> "AmneziaWG"
     null, "" -> "Proxy"
     else -> type.uppercase()
 }
@@ -541,7 +554,7 @@ fun LocationGridCell(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.Top) {
                 if (emoji.isNotEmpty()) {
-                    Text(text = emoji, fontSize = 18.sp)
+                    Text(text = emoji, fontSize = 18.sp, fontFamily = org.olcbox.app.ui.theme.emojiFontFamily())
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 Text(
@@ -647,12 +660,13 @@ private fun CompactPingIndicator(
     isError: Boolean
 ) {
     val isVkTurn = location.config?.engine == EngineType.VkTurn
-    // MasterDNS is an obfuscated DNS tunnel: it has no directly-probeable endpoint, so a NULL ping means
-    // "not measurable" (disconnected), NOT "offline" — showing a red fail was wrong. Render "?" instead
-    // when there's no ping; a real end-to-end RTT (measured through the live tunnel) still shows as ms.
+    // MasterDNS and Mieru have no off-tunnel probe: a NULL ping means "not measurable", NOT "offline".
     val isMasterDns = location.config?.engine == EngineType.MasterDns ||
         location.config?.engine == EngineType.OpenFlux ||
-        location.config?.engine == EngineType.Snolc
+        location.config?.engine == EngineType.Snolc ||
+        location.config?.engine == EngineType.Zapret
+    val isMieru = location.config?.proxy?.type == ProxyProfile.TYPE_MIERU
+    val isUnprobed = isVkTurn || isMasterDns || isMieru
     val iconResult = LocalPingResultDisplay.current != AppBehaviorSettings.PING_RESULT_TIME
     when {
         isLoading -> ShimmeringPingSkeleton()
@@ -675,7 +689,7 @@ private fun CompactPingIndicator(
             )
         }
 
-        isVkTurn || isMasterDns -> Text(
+        isUnprobed -> Text(
             text = "?",
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,

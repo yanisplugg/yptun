@@ -43,8 +43,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Public
@@ -98,10 +102,8 @@ import org.olcbox.app.vpn.freeturn.FreeturnInstallOptions
 import org.olcbox.app.vpn.freeturn.rememberFreeturnServerInstaller
 import org.olcbox.app.vpn.masterdns.MasterDnsInstallOptions
 import org.olcbox.app.vpn.masterdns.rememberMasterDnsServerInstaller
-import org.olcbox.app.vpn.openflux.OpenFluxInstallOptions
 import org.olcbox.app.vpn.snolc.SnolcInstallOptions
 import org.olcbox.app.vpn.snolc.rememberSnolcServerInstaller
-import org.olcbox.app.vpn.openflux.rememberOpenFluxServerInstaller
 import org.olcbox.app.vpn.turnable.TurnableInstallOptions
 import org.olcbox.app.vpn.turnable.rememberTurnableServerInstaller
 import kotlinx.coroutines.launch
@@ -125,6 +127,8 @@ import org.olcbox.app.data.model.MasterDnsConfig
 import org.olcbox.app.data.model.OpenFluxCarrier
 import org.olcbox.app.data.model.OpenFluxConfig
 import org.olcbox.app.data.model.SnolcConfig
+import org.olcbox.app.data.model.ZapretConfig
+import org.olcbox.app.vpn.zapret.ZapretAltProbeResult
 import org.olcbox.app.data.model.EngineType
 import org.olcbox.app.data.model.ExtraRoom
 import org.olcbox.app.data.model.RoutingProfile
@@ -286,6 +290,10 @@ fun LocationSettingsScreen(
             selected = config.engine,
             wireguard = viewModel.isWireguardEngine,
             vless = viewModel.isVlessEngine,
+            hysteria2 = viewModel.isHysteria2Engine,
+            sstp = viewModel.isSstpEngine,
+            naive = viewModel.isNaiveEngine,
+            canSelectZapret = viewModel.canSelectZapretForCurrentEdit(),
             onDismiss = { showEnginePicker = false },
             onSelected = { engine ->
                 showEnginePicker = false
@@ -298,6 +306,18 @@ fun LocationSettingsScreen(
             onVless = {
                 showEnginePicker = false
                 viewModel.onVlessEngineSelected()
+            },
+            onHysteria2 = {
+                showEnginePicker = false
+                viewModel.onHysteria2EngineSelected()
+            },
+            onSstp = {
+                showEnginePicker = false
+                viewModel.onSstpEngineSelected()
+            },
+            onNaive = {
+                showEnginePicker = false
+                viewModel.onNaiveEngineSelected()
             }
         )
     }
@@ -341,7 +361,7 @@ fun LocationSettingsScreen(
         config.engine == EngineType.MasterDns -> { { showMasterDnsInstall = true } }
         config.engine == EngineType.Snolc -> { { showSnolcInstall = true } }
         config.engine == EngineType.OpenFlux -> viewModel.editingOpenFlux
-            .takeIf { !it.isSession() && it.transport != OpenFluxConfig.TRANSPORT_AVITO }
+            .takeIf { !it.usesCarrier(OpenFluxConfig.TRANSPORT_AVITO) }
             ?.let { { showOpenFluxInstall = true } }
         config.engine == EngineType.Stealth || config.engine == EngineType.Chain -> { { showOlcRtcInstall = true } }
         else -> null
@@ -422,7 +442,14 @@ fun LocationSettingsScreen(
                     SettingsCard {
                         SettingsCardRow(
                             title = s.engineTypeTitle,
-                            value = engineDisplayName(config.engine, viewModel.isWireguardEngine, viewModel.isVlessEngine),
+                            value = engineDisplayName(
+                                config.engine,
+                                viewModel.isWireguardEngine,
+                                viewModel.isVlessEngine,
+                                viewModel.isHysteria2Engine,
+                                viewModel.isSstpEngine,
+                                viewModel.isNaiveEngine
+                            ),
                             enabled = !isSaving,
                             onClick = { showEnginePicker = true }
                         )
@@ -483,21 +510,77 @@ fun LocationSettingsScreen(
                 // Main proxy (основной аутбаунд) is the always-on primary outbound, but its editor field
                 // is hidden by request — it comes from the imported/subscription config (config.proxy)
                 // and is applied as-is. Only the core options + the optional second (cascade) proxy show.
-                if (!viewModel.isWireguardEngine && viewModel.isVlessEngine && (viewModel.editingId == null || allowConfigEditing)) {
-                    item {
-                        ProxyField(
-                            title = "VLESS",
-                            subtitle = "Ссылка vless:// или конфиг",
-                            link = viewModel.editingProxyLink,
-                            currentProxy = config.proxy,
-                            error = viewModel.proxyError,
-                            enabled = !isSaving,
-                            onChange = viewModel::onProxyLinkChanged
-                        )
+                if (!viewModel.isWireguardEngine && (viewModel.editingId == null || allowConfigEditing)) {
+                    when {
+                        viewModel.isHysteria2Engine || config.proxy?.type == ProxyProfile.TYPE_HYSTERIA2 -> {
+                            item {
+                                ProxyField(
+                                    title = "Hysteria 2",
+                                    subtitle = "Ссылка hysteria2:// или параметры ниже",
+                                    link = viewModel.editingProxyLink,
+                                    currentProxy = config.proxy,
+                                    error = viewModel.proxyError,
+                                    enabled = !isSaving,
+                                    onChange = viewModel::onProxyLinkChanged
+                                )
+                            }
+                        }
+                        viewModel.isSstpEngine || config.proxy?.type == ProxyProfile.TYPE_SSTP -> {
+                            item {
+                                ProxyField(
+                                    title = "SSTP",
+                                    subtitle = "Ссылка sstp:// или параметры ниже",
+                                    link = viewModel.editingProxyLink,
+                                    currentProxy = config.proxy,
+                                    error = viewModel.proxyError,
+                                    enabled = !isSaving,
+                                    onChange = viewModel::onProxyLinkChanged
+                                )
+                            }
+                        }
+                        viewModel.isNaiveEngine || config.proxy?.type == ProxyProfile.TYPE_NAIVE -> {
+                            item {
+                                ProxyField(
+                                    title = "NaïveProxy",
+                                    subtitle = "Ссылка naive+https:// или параметры ниже",
+                                    link = viewModel.editingProxyLink,
+                                    currentProxy = config.proxy,
+                                    error = viewModel.proxyError,
+                                    enabled = !isSaving,
+                                    onChange = viewModel::onProxyLinkChanged
+                                )
+                            }
+                        }
+                        viewModel.isVlessEngine || config.proxy?.type == ProxyProfile.TYPE_VLESS -> {
+                            item {
+                                ProxyField(
+                                    title = "VLESS",
+                                    subtitle = "Ссылка vless:// или конфиг",
+                                    link = viewModel.editingProxyLink,
+                                    currentProxy = config.proxy,
+                                    error = viewModel.proxyError,
+                                    enabled = !isSaving,
+                                    onChange = viewModel::onProxyLinkChanged
+                                )
+                            }
+                        }
                     }
                 }
-                if (allowConfigEditing && !viewModel.isWireguardEngine && config.proxy.isManuallyEditableVless()) {
-                    item { VlessEditor(config.proxy, enabled = !isSaving, onEdit = viewModel::editVless) }
+                if (allowConfigEditing && !viewModel.isWireguardEngine) {
+                    when {
+                        viewModel.isHysteria2Engine || config.proxy.isManuallyEditableHysteria2() -> {
+                            item { Hysteria2Editor(config.proxy, enabled = !isSaving, onEdit = viewModel::editHysteria2) }
+                        }
+                        viewModel.isSstpEngine || config.proxy.isManuallyEditableSstp() -> {
+                            item { SstpEditor(config.proxy, enabled = !isSaving, onEdit = viewModel::editSstp) }
+                        }
+                        viewModel.isNaiveEngine || config.proxy.isManuallyEditableNaive() -> {
+                            item { NaiveEditor(config.proxy, enabled = !isSaving, onEdit = viewModel::editNaive) }
+                        }
+                        config.proxy.isManuallyEditableVless() -> {
+                            item { VlessEditor(config.proxy, enabled = !isSaving, onEdit = viewModel::editVless) }
+                        }
+                    }
                 }
                 // Advanced core options appear only when a specific core (not Auto) is chosen.
                 if (!viewModel.isWireguardEngine && config.core != ProxyCore.Auto) {
@@ -628,6 +711,28 @@ fun LocationSettingsScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        OutlinedButton(
+                                            onClick = { viewModel.onResetWarpConfig() },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            enabled = !isSaving
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(LocalStrings.current.warpResetConfigButton)
+                                        }
+                                        if (viewModel.warpResetSuccess) {
+                                            Text(
+                                                text = LocalStrings.current.warpResetConfigSuccess,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(top = 2.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -676,6 +781,18 @@ fun LocationSettingsScreen(
                     showAutoInstall = false,
                     onChange = viewModel::updateOpenFlux,
                     onAutoInstall = { showOpenFluxInstall = true }
+                )
+            }
+
+            if (config.engine == EngineType.Zapret) {
+                zapretSection(
+                    config = viewModel.editingZapret,
+                    enabled = !isSaving,
+                    autoTuning = viewModel.zapretAutoTuning,
+                    probeResults = viewModel.zapretProbeResults,
+                    lastAutoPicked = viewModel.zapretLastAutoPicked,
+                    onAutoTune = viewModel::runZapretAutoTune,
+                    onChange = viewModel::updateZapret,
                 )
             }
 
@@ -1884,7 +2001,7 @@ private fun LazyListScope.openFluxSection(
                 } else {
                     OutlinedTextField(
                         value = config.docUrl,
-                        onValueChange = { v -> onChange { it.copy(docUrl = v.trim()) } },
+                        onValueChange = { v -> onChange { it.copy(docUrl = v) } },
                         label = {
                             Text(
                                 when (config.transport) {
@@ -1977,7 +2094,7 @@ private fun LazyListScope.openFluxSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (showAutoInstall && !config.isSession() && config.transport != OpenFluxConfig.TRANSPORT_AVITO) {
+            if (showAutoInstall && !config.usesCarrier(OpenFluxConfig.TRANSPORT_AVITO)) {
                 OutlinedButton(
                     onClick = onAutoInstall,
                     enabled = enabled,
@@ -2099,8 +2216,7 @@ private fun OpenFluxCarriersEditor(
         Text(
             "Все каналы стартуют сразу, трафик идёт по самому приоритетному из тех, что достучались до ноды. " +
                 "Нужен ключ шифрования (ниже), а выходная нода должна быть поднята с теми же каналами " +
-                "(--transports) — проще всего импортировать её ссылку openflux://. Автоустановка из приложения " +
-                "ставит ноду с одним каналом.",
+                "(--transports) — можно поставить её автоустановкой по SSH или импортировать ссылку openflux://.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -2110,6 +2226,437 @@ private fun OpenFluxCarriersEditor(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.zapretSection(
+    config: ZapretConfig,
+    enabled: Boolean,
+    autoTuning: Boolean,
+    probeResults: List<ZapretAltProbeResult>,
+    lastAutoPicked: String?,
+    onAutoTune: (applyWinner: Boolean) -> Unit,
+    onChange: ((ZapretConfig) -> ZapretConfig) -> Unit,
+) {
+    item {
+        val normalized = config.normalized()
+        val probeMap = probeResults.associateBy { it.strategyKey }
+        var altExpanded by remember { mutableStateOf(false) }
+        var advancedExpanded by remember { mutableStateOf(false) }
+        val selectedPreset = ZapretConfig.PRESETS.firstOrNull { it.key == normalized.strategy }
+            ?: ZapretConfig.PRESETS.first()
+        val selectedProbe = probeMap[selectedPreset.key]
+        val selectedSubtitle = when {
+            selectedProbe != null && selectedProbe.succeeded ->
+                "✓ ${selectedProbe.rttMs ?: 0} мс (${selectedProbe.details})"
+            selectedProbe != null ->
+                "✗ Не прошёл (${selectedProbe.details})"
+            else -> selectedPreset.description
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SectionTitle(
+                title = "Zapret — локальный обход DPI",
+                subtitle = "Работает бесплатно без сервера: выбирайте ALT-конфиг, Автоподбор или усиленный Root-режим в расширенных настройках."
+            )
+            Text(
+                text = "Профиль / ALT-конфиг",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            SettingsCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = enabled && !autoTuning) {
+                            altExpanded = !altExpanded
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = selectedPreset.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = selectedSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when {
+                                selectedProbe != null && selectedProbe.succeeded -> MaterialTheme.colorScheme.primary
+                                selectedProbe != null -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    Icon(
+                        imageVector = if (altExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (altExpanded) "Свернуть список ALT" else "Выбрать ALT-профиль",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            AnimatedVisibility(visible = altExpanded) {
+                SettingsCard {
+                    ZapretConfig.PRESETS.forEachIndexed { index, preset ->
+                        if (index > 0) SettingsCardDivider()
+                        val selected = normalized.strategy == preset.key
+                        val probe = probeMap[preset.key]
+                        val subtitle = when {
+                            probe != null && probe.succeeded ->
+                                "✓ ${probe.rttMs ?: 0} мс (${probe.details})"
+                            probe != null ->
+                                "✗ Не прошёл (${probe.details})"
+                            else -> preset.description
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = enabled && !autoTuning) {
+                                    onChange { it.withPreset(preset.key) }
+                                    altExpanded = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = when {
+                                        probe != null && probe.succeeded -> MaterialTheme.colorScheme.primary
+                                        probe != null -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { onAutoTune(true) },
+                    enabled = enabled && !autoTuning,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    if (autoTuning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(if (autoTuning) "Проверка ALT…" else "Подобрать рабочий ALT")
+                }
+                OutlinedButton(
+                    onClick = { onAutoTune(false) },
+                    enabled = enabled && !autoTuning
+                ) {
+                    Text("Тест ALT 1–7")
+                }
+            }
+            if (!lastAutoPicked.isNullOrBlank()) {
+                Text(
+                    text = lastAutoPicked,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (normalized.strategy == ZapretConfig.STRATEGY_CUSTOM) {
+                VkTurnSwitchRow("Разделять TLS ClientHello (TLS Record Split)", config.tlsRecSplit, enabled) { v ->
+                    onChange { it.copy(tlsRecSplit = v) }
+                }
+                if (config.tlsRecSplit) {
+                    Text(
+                        text = "Число TLS-записей",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(2 to "2 записи (SNI)", 3 to "3 записи (Агрессив.)").forEach { (cnt, lbl) ->
+                            FilterChip(
+                                selected = config.tlsRecCount == cnt,
+                                onClick = { onChange { it.copy(tlsRecCount = cnt) } },
+                                enabled = enabled,
+                                label = { Text(lbl) }
+                            )
+                        }
+                    }
+                }
+                VkTurnSwitchRow("Резать пакет на TCP-сегменты по SNI (Split)", config.tcpSplit, enabled) { v ->
+                    onChange { it.copy(tcpSplit = v) }
+                }
+                if (config.tcpSplit) {
+                    Text(
+                        text = "Точка нарезки (Split mode)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            ZapretConfig.SPLIT_MODE_ONE to "1 байт (-s1)",
+                            ZapretConfig.SPLIT_MODE_ONE_PLUS_MIDSLD to "1 + середина SNI",
+                            ZapretConfig.SPLIT_MODE_MIDSLD to "Середина SNI",
+                            ZapretConfig.SPLIT_MODE_SNI_HOLE to "SNI-дыра (Hole)",
+                            ZapretConfig.SPLIT_MODE_MULTI_SNI to "Multisplit SNI",
+                            ZapretConfig.SPLIT_MODE_FIXED to "Фикс. куски",
+                        ).forEach { (modeKey, modeLabel) ->
+                            FilterChip(
+                                selected = config.splitMode == modeKey,
+                                onClick = { onChange { it.copy(splitMode = modeKey) } },
+                                enabled = enabled,
+                                label = { Text(modeLabel) }
+                            )
+                        }
+                    }
+                }
+                VkTurnSwitchRow("Disorder TCP (TTL=1 на 1-й кусок для YouTube)", config.disorder, enabled) { v ->
+                    onChange { it.copy(disorder = v) }
+                }
+                VkTurnSwitchRow("OOB / Urgent-байт в SNI (ByeDPI)", config.oob, enabled) { v ->
+                    onChange { it.copy(oob = v) }
+                }
+                VkTurnSwitchRow("Обфускация HTTP Host (для сайтов без HTTPS)", config.httpHostTricks, enabled) { v ->
+                    onChange { it.copy(httpHostTricks = v) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VkTurnField(
+                        value = config.splitSize.toString(),
+                        onValueChange = { v ->
+                            val n = v.filter(Char::isDigit).toIntOrNull()?.coerceIn(1, 64) ?: 1
+                            onChange { it.copy(splitSize = n) }
+                        },
+                        label = "Размер куска (байт)",
+                        placeholder = ZapretConfig.DEFAULT_SPLIT_SIZE.toString(),
+                        enabled = enabled,
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.weight(1f)
+                    )
+                    VkTurnField(
+                        value = config.splitDelayMs.toString(),
+                        onValueChange = { v ->
+                            val n = v.filter(Char::isDigit).toIntOrNull()?.coerceIn(0, 25) ?: 0
+                            onChange { it.copy(splitDelayMs = n) }
+                        },
+                        label = "Пауза (мс)",
+                        placeholder = ZapretConfig.DEFAULT_SPLIT_DELAY_MS.toString(),
+                        enabled = enabled,
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (!config.blockQuic) {
+                    VkTurnField(
+                        value = config.udpFakeCount.toString(),
+                        onValueChange = { v ->
+                            val n = v.filter(Char::isDigit).toIntOrNull()?.coerceIn(0, 6) ?: 0
+                            onChange { it.copy(udpFakeCount = n) }
+                        },
+                        label = "UDP фейк-пакеты перед потоком (0–6)",
+                        placeholder = "0",
+                        enabled = enabled,
+                        keyboardType = KeyboardType.Number
+                    )
+                }
+            }
+
+            SettingsCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { advancedExpanded = !advancedExpanded }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = if (advancedExpanded) "Скрыть расширенные настройки" else "Показать расширенные настройки",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (normalized.rootMode) {
+                                "Root-маскировка включена (TTL=${normalized.rootFakeTtl}, SNI=${normalized.rootDecoySni})"
+                            } else {
+                                "Root-режим маскировки, DNS, QUIC и домены"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (normalized.rootMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = if (advancedExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = advancedExpanded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VkTurnSwitchRow(
+                        "Root-режим (NFQUEUE / WinDivert + фейки)",
+                        normalized.rootMode,
+                        enabled
+                    ) { v ->
+                        onChange { it.copy(rootMode = v) }
+                    }
+                    SettingsNote(
+                        text = if (normalized.rootMode) {
+                            "На уровне ядра/драйвера (NFQUEUE на Android/Linux, WinDivert на Windows) отправляются фейковые TLS ClientHello (TTL=${normalized.rootFakeTtl}, приманка ${normalized.rootDecoySni}) и выполняется disorder-нарезка настоящего SNI — сильно повышает пробитие YouTube/видео и ТСПУ. Без прав суперпользователя клиент автоматически останется на userspace ALT."
+                        } else {
+                            "На Android требует root (su), на Linux — root/pkexec (NFQUEUE), на Windows — запуск от администратора (WinDivert). Позволяет отправлять сырые фейк-пакеты с низким TTL и badsum — намного эффективнее против ТСПУ, чем обычный режим."
+                        }
+                    )
+                    if (normalized.rootMode) {
+                        OutlinedTextField(
+                            value = config.rootDecoySni,
+                            onValueChange = { v -> onChange { it.copy(rootDecoySni = v) } },
+                            label = { Text("Фейковый SNI (приманка)") },
+                            placeholder = { Text(ZapretConfig.DEFAULT_ROOT_DECOY_SNI) },
+                            supportingText = { Text("Незаблокированный домен для фейковых ClientHello (например, ozon.ru или ya.ru)") },
+                            singleLine = true,
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            VkTurnField(
+                                value = config.rootFakeTtl.toString(),
+                                onValueChange = { v ->
+                                    val n = v.filter(Char::isDigit).toIntOrNull()?.coerceIn(1, 16)
+                                        ?: ZapretConfig.DEFAULT_ROOT_FAKE_TTL
+                                    onChange { it.copy(rootFakeTtl = n) }
+                                },
+                                label = "TTL фейков (1–16)",
+                                placeholder = ZapretConfig.DEFAULT_ROOT_FAKE_TTL.toString(),
+                                enabled = enabled,
+                                keyboardType = KeyboardType.Number,
+                                modifier = Modifier.weight(1f)
+                            )
+                            VkTurnField(
+                                value = config.rootFakeCount.toString(),
+                                onValueChange = { v ->
+                                    val n = v.filter(Char::isDigit).toIntOrNull()?.coerceIn(1, 5)
+                                        ?: ZapretConfig.DEFAULT_ROOT_FAKE_COUNT
+                                    onChange { it.copy(rootFakeCount = n) }
+                                },
+                                label = "Повторы фейка (1–5)",
+                                placeholder = ZapretConfig.DEFAULT_ROOT_FAKE_COUNT.toString(),
+                                enabled = enabled,
+                                keyboardType = KeyboardType.Number,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        VkTurnSwitchRow(
+                            "Искажать TCP-чексумму фейков (badsum)",
+                            normalized.rootBadSum,
+                            enabled
+                        ) { v ->
+                            onChange { it.copy(rootBadSum = v) }
+                        }
+                        VkTurnSwitchRow(
+                            "Disorder-нарезка настоящего SNI в NFQUEUE",
+                            normalized.rootSplitSni,
+                            enabled
+                        ) { v ->
+                            onChange { it.copy(rootSplitSni = v) }
+                        }
+                    }
+
+                    if (normalized.strategy == ZapretConfig.STRATEGY_AUTO) {
+                        OutlinedTextField(
+                            value = config.probeTargets,
+                            onValueChange = { v -> onChange { it.copy(probeTargets = v) } },
+                            label = { Text("Домены для автоподбора (Авторежим)") },
+                            placeholder = { Text(ZapretConfig.DEFAULT_PROBE_TARGETS) },
+                            supportingText = { Text("При подключении Авторежим проверяет ALT 1–7 на этих сайтах и включает первый рабочий") },
+                            singleLine = true,
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = config.dnsServer,
+                        onValueChange = { v -> onChange { it.copy(dnsServer = v) } },
+                        label = { Text("DNS (DoH или IP)") },
+                        placeholder = { Text(ZapretConfig.DEFAULT_DNS_SERVER) },
+                        supportingText = { Text("Помогает обойти подмену DNS у провайдера (по умолчанию Cloudflare DoH)") },
+                        singleLine = true,
+                        enabled = enabled,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    VkTurnSwitchRow("Блокировать QUIC (UDP/443) для YouTube/браузера", config.blockQuic, enabled) { v ->
+                        onChange { it.copy(strategy = ZapretConfig.STRATEGY_CUSTOM, blockQuic = v) }
+                    }
+                    OutlinedTextField(
+                        value = config.targets,
+                        onValueChange = { v -> onChange { it.copy(targets = v) } },
+                        label = { Text("Домены (необязательно)") },
+                        placeholder = { Text("youtube.com, googlevideo.com, discord.com (пусто = весь трафик)") },
+                        supportingText = { Text("Если пусто — обход DPI применяется ко всему TLS/HTTP трафику. Доступна только 1 локация Zapret.") },
+                        enabled = enabled,
+                        minLines = 1,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
     }
 }
@@ -2338,179 +2885,6 @@ private fun SnolcInstallDialog(
                                     onApplyConfig { it.copy(host = c.host, port = c.port, publicKey = c.publicKey) }
                                 }
                             }
-                            result = res
-                            running = false
-                        }
-                    }
-                ) {
-                    if (running) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (running) "Установка…" else "Установить")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !running) {
-                Text(if (succeeded) "Закрыть" else "Отмена")
-            }
-        }
-    )
-}
-
-/**
- * One-tap OpenFlux exit-node installer ([rememberOpenFluxServerInstaller]). The Yandex Docs link comes
- * from the location (both ends share one document); for MAX the node needs ITS OWN account token, which
- * only the server keeps — the location stores the client's token and the node's account id.
- */
-@Composable
-private fun OpenFluxInstallDialog(
-    config: OpenFluxConfig,
-    onApplyConfig: (((OpenFluxConfig) -> OpenFluxConfig)) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val installer = rememberOpenFluxServerInstaller()
-    val scope = rememberCoroutineScope()
-    var ip by remember { mutableStateOf("") }
-    var sshPort by remember { mutableStateOf("22") }
-    var login by remember { mutableStateOf("root") }
-    var password by remember { mutableStateOf("") }
-    var useKey by remember { mutableStateOf(false) }
-    var sshKey by remember { mutableStateOf("") }
-    var keyPassphrase by remember { mutableStateOf("") }
-    var docUrl by remember { mutableStateOf(config.docUrl) }
-    var exitToken by remember { mutableStateOf("") }
-    var running by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Result<String>?>(null) }
-    val log = remember { mutableStateListOf<String>() }
-    val logScroll = rememberScrollState()
-    val usesMax = config.usesMax()
-    val succeeded = result?.isSuccess == true
-    val carrierReady = if (usesMax) exitToken.isNotBlank() else docUrl.startsWith("http", ignoreCase = true)
-
-    androidx.compose.runtime.LaunchedEffect(log.size) {
-        if (log.isNotEmpty()) logScroll.scrollTo(logScroll.maxValue)
-    }
-
-    AlertDialog(
-        onDismissRequest = { if (!running) onDismiss() },
-        title = { Text("Автоустановка выходной ноды OpenFlux") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    "Подключусь к VPS по SSH, загружу OpenFlux и запущу выходную ноду службой systemd. " +
-                        "Пока служба работает, VPS не отправляет исходящие TCP RST (так требует нода) — " +
-                        "другим сервисам на этом VPS это может мешать.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedTextField(
-                    value = ip,
-                    onValueChange = { ip = it.trim() },
-                    label = { Text("IP/хост VPS") },
-                    singleLine = true,
-                    enabled = !running,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = login,
-                        onValueChange = { login = it.trim() },
-                        label = { Text("Логин SSH") },
-                        singleLine = true,
-                        enabled = !running,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = sshPort,
-                        onValueChange = { v -> sshPort = v.filter(Char::isDigit) },
-                        label = { Text("Порт") },
-                        singleLine = true,
-                        enabled = !running,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.width(96.dp)
-                    )
-                }
-                SshAuthFields(
-                    useKey = useKey,
-                    onUseKeyChange = { useKey = it },
-                    password = password,
-                    onPasswordChange = { password = it },
-                    privateKey = sshKey,
-                    onPrivateKeyChange = { sshKey = it },
-                    passphrase = keyPassphrase,
-                    onPassphraseChange = { keyPassphrase = it },
-                    enabled = !running,
-                )
-                HorizontalDivider()
-                if (usesMax) {
-                    OutlinedTextField(
-                        value = exitToken,
-                        onValueChange = { exitToken = it.trim() },
-                        label = { Text("Токен MAX выходной ноды") },
-                        supportingText = { Text("Отдельный аккаунт, которому звонит клиент. Хранится только на VPS.") },
-                        singleLine = true,
-                        enabled = !running,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    OutlinedTextField(
-                        value = docUrl,
-                        onValueChange = { docUrl = it.trim() },
-                        label = { Text("Ссылка на Яндекс Документ") },
-                        singleLine = true,
-                        enabled = !running,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                InstallLogView(log, logScroll)
-                result?.exceptionOrNull()?.let { err ->
-                    Text(
-                        err.message ?: "Ошибка установки",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                if (succeeded) {
-                    Text(
-                        result?.getOrNull().orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            if (succeeded) {
-                TextButton(onClick = onDismiss) { Text("Готово") }
-            } else {
-                TextButton(
-                    enabled = !running && ip.isNotBlank() && carrierReady &&
-                        (if (useKey) sshKey.isNotBlank() else password.isNotBlank()),
-                    onClick = {
-                        running = true
-                        result = null
-                        log.clear()
-                        // Both ends must share the document: write it back into the location.
-                        if (!usesMax) onApplyConfig { it.copy(docUrl = docUrl.trim()) }
-                        scope.launch {
-                            val res = installer.install(
-                                OpenFluxInstallOptions(
-                                    host = ip.trim(),
-                                    sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
-                                    login = login.ifBlank { "root" },
-                                    sshPassword = if (useKey) "" else password,
-                                    sshKey = if (useKey) sshKey else "",
-                                    sshKeyPassphrase = if (useKey) keyPassphrase else "",
-                                    transport = config.transport,
-                                    docUrl = docUrl.trim(),
-                                    exitMaxToken = exitToken.trim(),
-                                )
-                            ) { line -> log.add(line) }
-                            res.exceptionOrNull()?.let { log.add("ОШИБКА: ${it.message}") }
                             result = res
                             running = false
                         }
@@ -4220,10 +4594,20 @@ private fun coreLabel(core: ProxyCore): String = when (core) {
 
 /** The «Тип» row's value and the picker's names: what the traffic goes through, not the engine's code name. */
 @Composable
-private fun engineDisplayName(engine: EngineType, wireguard: Boolean, vless: Boolean): String {
+private fun engineDisplayName(
+    engine: EngineType,
+    wireguard: Boolean,
+    vless: Boolean,
+    hysteria2: Boolean = false,
+    sstp: Boolean = false,
+    naive: Boolean = false
+): String {
     val s = LocalStrings.current
     return when {
         wireguard -> "AmneziaWG / WireGuard"
+        hysteria2 -> "Hysteria 2"
+        sstp -> "SSTP"
+        naive -> "NaïveProxy"
         vless -> "VLESS"
         engine == EngineType.Standard -> s.engineStandardName
         engine == EngineType.Chain -> s.engineChainName
@@ -4231,6 +4615,7 @@ private fun engineDisplayName(engine: EngineType, wireguard: Boolean, vless: Boo
         engine == EngineType.VkTurn -> "VK-TURN"
         engine == EngineType.MasterDns -> "MasterDNS"
         engine == EngineType.OpenFlux -> "OpenFlux"
+        engine == EngineType.Zapret -> "Zapret (DPI)"
         else -> "Snolc"
     }
 }
@@ -4242,10 +4627,17 @@ private fun EnginePickerSheet(
     selected: EngineType,
     wireguard: Boolean,
     vless: Boolean,
+    hysteria2: Boolean = false,
+    sstp: Boolean = false,
+    naive: Boolean = false,
+    canSelectZapret: Boolean = true,
     onDismiss: () -> Unit,
     onSelected: (EngineType) -> Unit,
     onWireguard: () -> Unit,
-    onVless: () -> Unit
+    onVless: () -> Unit,
+    onHysteria2: () -> Unit = {},
+    onSstp: () -> Unit = {},
+    onNaive: () -> Unit = {}
 ) {
     val s = LocalStrings.current
     // OpenFlux and Snolc have no iOS engine. The build platform, not UIDevice.systemName — that one reads
@@ -4285,9 +4677,15 @@ private fun EnginePickerSheet(
             Text(s.engineTypeTitle, style = MaterialTheme.typography.headlineSmall)
             SettingsCaption(s.engineGroupProxy)
             SettingsCard {
-                option(s.engineStandardName, s.engineStandardDesc, selected == EngineType.Standard && !wireguard && !vless) { onSelected(EngineType.Standard) }
+                option(s.engineStandardName, s.engineStandardDesc, selected == EngineType.Standard && !wireguard && !vless && !sstp && !naive && !hysteria2) { onSelected(EngineType.Standard) }
                 SettingsCardDivider()
                 option("VLESS", "Свой VLESS-сервер: вставьте ссылку или заполните поля вручную", vless) { onVless() }
+                SettingsCardDivider()
+                option("Hysteria 2", "Свой Hysteria 2 сервер (QUIC): вставьте ссылку или заполните поля вручную", hysteria2) { onHysteria2() }
+                SettingsCardDivider()
+                option("SSTP", "Свой SSTP-сервер: вставьте ссылку или заполните поля вручную", sstp) { onSstp() }
+                SettingsCardDivider()
+                option("NaïveProxy", "Свой Naïve-сервер (HTTPS/QUIC): вставьте ссылку или заполните поля вручную", naive) { onNaive() }
                 SettingsCardDivider()
                 option(s.engineChainName, s.engineChainDesc, selected == EngineType.Chain) { onSelected(EngineType.Chain) }
                 SettingsCardDivider()
@@ -4310,6 +4708,12 @@ private fun EnginePickerSheet(
                     SettingsCardDivider()
                 }
                 option("MasterDNS", s.engineMasterDnsDesc, selected == EngineType.MasterDns) { onSelected(EngineType.MasterDns) }
+                if (!ios && (canSelectZapret || selected == EngineType.Zapret)) {
+                    SettingsCardDivider()
+                    option("Zapret (DPI)", "Бесплатный локальный обход DPI (доступна 1 локация)", selected == EngineType.Zapret) {
+                        onSelected(EngineType.Zapret)
+                    }
+                }
             }
         }
     }
@@ -4457,6 +4861,7 @@ private fun engineProtocolLabel(type: String): String = when (type) {
     ProxyProfile.TYPE_HYSTERIA2 -> "Hysteria2"
     ProxyProfile.TYPE_NAIVE -> "Naive"
     ProxyProfile.TYPE_MIERU -> "Mieru"
+    ProxyProfile.TYPE_SSTP -> "SSTP"
     ProxyProfile.TYPE_OPENVPN -> "OpenVPN"
     else -> type.uppercase()
 }

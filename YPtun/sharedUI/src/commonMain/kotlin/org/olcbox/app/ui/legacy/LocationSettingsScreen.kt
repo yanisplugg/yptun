@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Key
@@ -90,12 +91,11 @@ import org.olcbox.app.vpn.wdtt.rememberWdttServerInstaller
 import org.olcbox.app.vpn.freeturn.FreeturnExit
 import org.olcbox.app.vpn.freeturn.FreeturnInstallOptions
 import org.olcbox.app.vpn.freeturn.rememberFreeturnServerInstaller
+import org.olcbox.app.ui.features.locations.OpenFluxInstallDialog
 import org.olcbox.app.vpn.masterdns.MasterDnsInstallOptions
 import org.olcbox.app.vpn.masterdns.rememberMasterDnsServerInstaller
-import org.olcbox.app.vpn.openflux.OpenFluxInstallOptions
 import org.olcbox.app.vpn.snolc.SnolcInstallOptions
 import org.olcbox.app.vpn.snolc.rememberSnolcServerInstaller
-import org.olcbox.app.vpn.openflux.rememberOpenFluxServerInstaller
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -355,10 +355,16 @@ fun LocationSettingsScreen(
                     selected = config.engine,
                     wireguard = viewModel.isWireguardEngine,
                     vless = viewModel.isVlessEngine,
+                    hysteria2 = viewModel.isHysteria2Engine,
+                    sstp = viewModel.isSstpEngine,
+                    naive = viewModel.isNaiveEngine,
                     enabled = !isSaving,
                     onSelected = viewModel::onEngineChanged,
                     onWireguard = viewModel::onWireguardEngineSelected,
-                    onVless = viewModel::onVlessEngineSelected
+                    onVless = viewModel::onVlessEngineSelected,
+                    onHysteria2 = viewModel::onHysteria2EngineSelected,
+                    onSstp = viewModel::onSstpEngineSelected,
+                    onNaive = viewModel::onNaiveEngineSelected
                 )
             }
 
@@ -415,21 +421,77 @@ fun LocationSettingsScreen(
                         onSelected = viewModel::onCoreChanged
                     )
                 }
-                if (!viewModel.isWireguardEngine && viewModel.isVlessEngine && (viewModel.editingId == null || allowConfigEditing)) {
-                    item {
-                        ProxyField(
-                            title = "VLESS",
-                            subtitle = "Ссылка vless:// или конфиг",
-                            link = viewModel.editingProxyLink,
-                            currentProxy = config.proxy,
-                            error = viewModel.proxyError,
-                            enabled = !isSaving,
-                            onChange = viewModel::onProxyLinkChanged
-                        )
+                if (!viewModel.isWireguardEngine && (viewModel.editingId == null || allowConfigEditing)) {
+                    when {
+                        viewModel.isHysteria2Engine || config.proxy?.type == ProxyProfile.TYPE_HYSTERIA2 -> {
+                            item {
+                                ProxyField(
+                                    title = "Hysteria 2",
+                                    subtitle = "Ссылка hysteria2:// или параметры ниже",
+                                    link = viewModel.editingProxyLink,
+                                    currentProxy = config.proxy,
+                                    error = viewModel.proxyError,
+                                    enabled = !isSaving,
+                                    onChange = viewModel::onProxyLinkChanged
+                                )
+                            }
+                        }
+                        viewModel.isSstpEngine || config.proxy?.type == ProxyProfile.TYPE_SSTP -> {
+                            item {
+                                ProxyField(
+                                    title = "SSTP",
+                                    subtitle = "Ссылка sstp:// или параметры ниже",
+                                    link = viewModel.editingProxyLink,
+                                    currentProxy = config.proxy,
+                                    error = viewModel.proxyError,
+                                    enabled = !isSaving,
+                                    onChange = viewModel::onProxyLinkChanged
+                                )
+                            }
+                        }
+                        viewModel.isNaiveEngine || config.proxy?.type == ProxyProfile.TYPE_NAIVE -> {
+                            item {
+                                ProxyField(
+                                    title = "NaïveProxy",
+                                    subtitle = "Ссылка naive+https:// или параметры ниже",
+                                    link = viewModel.editingProxyLink,
+                                    currentProxy = config.proxy,
+                                    error = viewModel.proxyError,
+                                    enabled = !isSaving,
+                                    onChange = viewModel::onProxyLinkChanged
+                                )
+                            }
+                        }
+                        viewModel.isVlessEngine || config.proxy?.type == ProxyProfile.TYPE_VLESS -> {
+                            item {
+                                ProxyField(
+                                    title = "VLESS",
+                                    subtitle = "Ссылка vless:// или конфиг",
+                                    link = viewModel.editingProxyLink,
+                                    currentProxy = config.proxy,
+                                    error = viewModel.proxyError,
+                                    enabled = !isSaving,
+                                    onChange = viewModel::onProxyLinkChanged
+                                )
+                            }
+                        }
                     }
                 }
-                if (allowConfigEditing && !viewModel.isWireguardEngine && config.proxy.isManuallyEditableVless()) {
-                    item { VlessEditor(config.proxy, enabled = !isSaving, onEdit = viewModel::editVless) }
+                if (allowConfigEditing && !viewModel.isWireguardEngine) {
+                    when {
+                        viewModel.isHysteria2Engine || config.proxy.isManuallyEditableHysteria2() -> {
+                            item { Hysteria2Editor(config.proxy, enabled = !isSaving, onEdit = viewModel::editHysteria2) }
+                        }
+                        viewModel.isSstpEngine || config.proxy.isManuallyEditableSstp() -> {
+                            item { SstpEditor(config.proxy, enabled = !isSaving, onEdit = viewModel::editSstp) }
+                        }
+                        viewModel.isNaiveEngine || config.proxy.isManuallyEditableNaive() -> {
+                            item { NaiveEditor(config.proxy, enabled = !isSaving, onEdit = viewModel::editNaive) }
+                        }
+                        config.proxy.isManuallyEditableVless() -> {
+                            item { VlessEditor(config.proxy, enabled = !isSaving, onEdit = viewModel::editVless) }
+                        }
+                    }
                 }
                 // Advanced core options appear only when a specific core (not Auto) is chosen.
                 if (!viewModel.isWireguardEngine && config.core != ProxyCore.Auto) {
@@ -564,6 +626,28 @@ fun LocationSettingsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = { viewModel.onResetWarpConfig() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !isSaving
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(LocalStrings.current.warpResetConfigButton)
+                                }
+                                if (viewModel.warpResetSuccess) {
+                                    Text(
+                                        text = LocalStrings.current.warpResetConfigSuccess,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -897,10 +981,16 @@ private fun EngineSelector(
     selected: EngineType,
     wireguard: Boolean,
     vless: Boolean,
+    hysteria2: Boolean = false,
+    sstp: Boolean = false,
+    naive: Boolean = false,
     enabled: Boolean,
     onSelected: (EngineType) -> Unit,
     onWireguard: () -> Unit,
-    onVless: () -> Unit
+    onVless: () -> Unit,
+    onHysteria2: () -> Unit = {},
+    onSstp: () -> Unit = {},
+    onNaive: () -> Unit = {}
 ) {
     // OpenFlux has no iOS engine. The build platform, not UIDevice.systemName — that one reads
     // "iPadOS" on an iPad, which a check for "iOS" would miss.
@@ -922,7 +1012,12 @@ private fun EngineSelector(
     ) {
         SectionTitle(
             title = LocalStrings.current.engineSection,
-            subtitle = if (wireguard) WIREGUARD_ENGINE_SUBTITLE else if (vless) VLESS_ENGINE_SUBTITLE else engineSubtitle(selected)
+            subtitle = if (wireguard) WIREGUARD_ENGINE_SUBTITLE
+            else if (vless) VLESS_ENGINE_SUBTITLE
+            else if (hysteria2) HYSTERIA2_ENGINE_SUBTITLE
+            else if (sstp) SSTP_ENGINE_SUBTITLE
+            else if (naive) NAIVE_ENGINE_SUBTITLE
+            else engineSubtitle(selected)
         )
 
         // ONE cohesive block: a single rounded outline drawn ONCE around all engines, with thin
@@ -938,8 +1033,15 @@ private fun EngineSelector(
         ) {
             // AmneziaWG/WG sits right after Standard: it IS a Standard location (see LocationViewModel.isWireguardEngine).
             val cells = options.flatMap { engine ->
-                val cell = EngineCellSpec(engineLabel(engine), selected == engine && !(engine == EngineType.Standard && (wireguard || vless))) { onSelected(engine) }
-                if (engine == EngineType.Standard) listOf(cell, EngineCellSpec("VLESS", vless, onVless), EngineCellSpec(WIREGUARD_ENGINE_LABEL, wireguard, onWireguard)) else listOf(cell)
+                val cell = EngineCellSpec(engineLabel(engine), selected == engine && !(engine == EngineType.Standard && (wireguard || vless || sstp || naive || hysteria2))) { onSelected(engine) }
+                if (engine == EngineType.Standard) listOf(
+                    cell,
+                    EngineCellSpec("VLESS", vless, onVless),
+                    EngineCellSpec("Hysteria 2", hysteria2, onHysteria2),
+                    EngineCellSpec("SSTP", sstp, onSstp),
+                    EngineCellSpec("Naïve", naive, onNaive),
+                    EngineCellSpec(WIREGUARD_ENGINE_LABEL, wireguard, onWireguard)
+                ) else listOf(cell)
             }
             cells.chunked(2).forEachIndexed { rowIndex, rowOptions ->
                 if (rowIndex > 0) HorizontalDivider(color = outline)
@@ -970,6 +1072,9 @@ private fun EngineSelector(
 
 private const val WIREGUARD_ENGINE_LABEL = "AmneziaWG/WG"
 private const val VLESS_ENGINE_SUBTITLE = "Свой VLESS-сервер: вставьте ссылку или заполните поля вручную"
+private const val HYSTERIA2_ENGINE_SUBTITLE = "Свой Hysteria 2 сервер: QUIC с аутентификацией и обфускацией"
+private const val SSTP_ENGINE_SUBTITLE = "Свой SSTP-сервер: заполните адрес, порт и логин/пароль"
+private const val NAIVE_ENGINE_SUBTITLE = "Свой Naïve-сервер: HTTPS/QUIC с аутентификацией"
 private const val WIREGUARD_NEEDS_EDITING = "Загрузите файл конфигурации или включите в настройках «Разрешить редактирование конфигураций», чтобы ввести ключи и параметры вручную"
 private const val WIREGUARD_ENGINE_SUBTITLE = "Туннель WireGuard или AmneziaWG: свой wg-quick конфиг, ключи и все параметры"
 
@@ -1947,7 +2052,7 @@ private fun LazyListScope.openFluxSection(
                 } else {
                     OutlinedTextField(
                         value = config.docUrl,
-                        onValueChange = { v -> onChange { it.copy(docUrl = v.trim()) } },
+                        onValueChange = { v -> onChange { it.copy(docUrl = v) } },
                         label = {
                             Text(
                                 when (config.transport) {
@@ -2040,7 +2145,7 @@ private fun LazyListScope.openFluxSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (showAutoInstall && !config.isSession() && config.transport != OpenFluxConfig.TRANSPORT_AVITO) {
+            if (showAutoInstall && !config.usesCarrier(OpenFluxConfig.TRANSPORT_AVITO)) {
                 OutlinedButton(
                     onClick = onAutoInstall,
                     enabled = enabled,
@@ -2162,8 +2267,7 @@ private fun OpenFluxCarriersEditor(
         Text(
             "Все каналы стартуют сразу, трафик идёт по самому приоритетному из тех, что достучались до ноды. " +
                 "Нужен ключ шифрования (ниже), а выходная нода должна быть поднята с теми же каналами " +
-                "(--transports) — проще всего импортировать её ссылку openflux://. Автоустановка из приложения " +
-                "ставит ноду с одним каналом.",
+                "(--transports) — можно поставить её автоустановкой по SSH или импортировать ссылку openflux://.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -2401,179 +2505,6 @@ private fun SnolcInstallDialog(
                                     onApplyConfig { it.copy(host = c.host, port = c.port, publicKey = c.publicKey) }
                                 }
                             }
-                            result = res
-                            running = false
-                        }
-                    }
-                ) {
-                    if (running) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if (running) "Установка…" else "Установить")
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !running) {
-                Text(if (succeeded) "Закрыть" else "Отмена")
-            }
-        }
-    )
-}
-
-/**
- * One-tap OpenFlux exit-node installer ([rememberOpenFluxServerInstaller]). The Yandex Docs link comes
- * from the location (both ends share one document); for MAX the node needs ITS OWN account token, which
- * only the server keeps — the location stores the client's token and the node's account id.
- */
-@Composable
-private fun OpenFluxInstallDialog(
-    config: OpenFluxConfig,
-    onApplyConfig: (((OpenFluxConfig) -> OpenFluxConfig)) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val installer = rememberOpenFluxServerInstaller()
-    val scope = rememberCoroutineScope()
-    var ip by remember { mutableStateOf("") }
-    var sshPort by remember { mutableStateOf("22") }
-    var login by remember { mutableStateOf("root") }
-    var password by remember { mutableStateOf("") }
-    var useKey by remember { mutableStateOf(false) }
-    var sshKey by remember { mutableStateOf("") }
-    var keyPassphrase by remember { mutableStateOf("") }
-    var docUrl by remember { mutableStateOf(config.docUrl) }
-    var exitToken by remember { mutableStateOf("") }
-    var running by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Result<String>?>(null) }
-    val log = remember { mutableStateListOf<String>() }
-    val logScroll = rememberScrollState()
-    val usesMax = config.usesMax()
-    val succeeded = result?.isSuccess == true
-    val carrierReady = if (usesMax) exitToken.isNotBlank() else docUrl.startsWith("http", ignoreCase = true)
-
-    androidx.compose.runtime.LaunchedEffect(log.size) {
-        if (log.isNotEmpty()) logScroll.scrollTo(logScroll.maxValue)
-    }
-
-    AlertDialog(
-        onDismissRequest = { if (!running) onDismiss() },
-        title = { Text("Автоустановка выходной ноды OpenFlux") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                Text(
-                    "Подключусь к VPS по SSH, загружу OpenFlux и запущу выходную ноду службой systemd. " +
-                        "Пока служба работает, VPS не отправляет исходящие TCP RST (так требует нода) — " +
-                        "другим сервисам на этом VPS это может мешать.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                OutlinedTextField(
-                    value = ip,
-                    onValueChange = { ip = it.trim() },
-                    label = { Text("IP/хост VPS") },
-                    singleLine = true,
-                    enabled = !running,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = login,
-                        onValueChange = { login = it.trim() },
-                        label = { Text("Логин SSH") },
-                        singleLine = true,
-                        enabled = !running,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = sshPort,
-                        onValueChange = { v -> sshPort = v.filter(Char::isDigit) },
-                        label = { Text("Порт") },
-                        singleLine = true,
-                        enabled = !running,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.width(96.dp)
-                    )
-                }
-                SshAuthFields(
-                    useKey = useKey,
-                    onUseKeyChange = { useKey = it },
-                    password = password,
-                    onPasswordChange = { password = it },
-                    privateKey = sshKey,
-                    onPrivateKeyChange = { sshKey = it },
-                    passphrase = keyPassphrase,
-                    onPassphraseChange = { keyPassphrase = it },
-                    enabled = !running,
-                )
-                HorizontalDivider()
-                if (usesMax) {
-                    OutlinedTextField(
-                        value = exitToken,
-                        onValueChange = { exitToken = it.trim() },
-                        label = { Text("Токен MAX выходной ноды") },
-                        supportingText = { Text("Отдельный аккаунт, которому звонит клиент. Хранится только на VPS.") },
-                        singleLine = true,
-                        enabled = !running,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    OutlinedTextField(
-                        value = docUrl,
-                        onValueChange = { docUrl = it.trim() },
-                        label = { Text("Ссылка на Яндекс Документ") },
-                        singleLine = true,
-                        enabled = !running,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                InstallLogView(log, logScroll)
-                result?.exceptionOrNull()?.let { err ->
-                    Text(
-                        err.message ?: "Ошибка установки",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                if (succeeded) {
-                    Text(
-                        result?.getOrNull().orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            if (succeeded) {
-                TextButton(onClick = onDismiss) { Text("Готово") }
-            } else {
-                TextButton(
-                    enabled = !running && ip.isNotBlank() && carrierReady &&
-                        (if (useKey) sshKey.isNotBlank() else password.isNotBlank()),
-                    onClick = {
-                        running = true
-                        result = null
-                        log.clear()
-                        // Both ends must share the document: write it back into the location.
-                        if (!usesMax) onApplyConfig { it.copy(docUrl = docUrl.trim()) }
-                        scope.launch {
-                            val res = installer.install(
-                                OpenFluxInstallOptions(
-                                    host = ip.trim(),
-                                    sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
-                                    login = login.ifBlank { "root" },
-                                    sshPassword = if (useKey) "" else password,
-                                    sshKey = if (useKey) sshKey else "",
-                                    sshKeyPassphrase = if (useKey) keyPassphrase else "",
-                                    transport = config.transport,
-                                    docUrl = docUrl.trim(),
-                                    exitMaxToken = exitToken.trim(),
-                                )
-                            ) { line -> log.add(line) }
-                            res.exceptionOrNull()?.let { log.add("ОШИБКА: ${it.message}") }
                             result = res
                             running = false
                         }
@@ -4101,6 +4032,7 @@ private fun engineLabel(engine: EngineType): String = when (engine) {
     EngineType.MasterDns -> "MasterDNS"
     EngineType.OpenFlux -> "OpenFlux"
     EngineType.Snolc -> "Snolc"
+    EngineType.Zapret -> "Zapret"
 }
 
 private fun engineSubtitle(engine: EngineType): String = when (engine) {
@@ -4111,6 +4043,7 @@ private fun engineSubtitle(engine: EngineType): String = when (engine) {
     EngineType.MasterDns -> "Туннель через DNS (MasterDnsVPN: несколько резолверов + ARQ)"
     EngineType.OpenFlux -> "TCP-туннель через Яндекс Документы (старый или новый редактор) или звонок MAX до своей выходной ноды"
     EngineType.Snolc -> "Rust-туннель Noise по TCP до своей ноды (github.com/owenewans/snolc), автоустановка на VPS"
+    EngineType.Zapret -> "Локальный DPI-обход (фрагментация TLS/TCP + DoH, без сервера)"
 }
 
 private fun engineProtocolLabel(type: String): String = when (type) {
@@ -4123,6 +4056,7 @@ private fun engineProtocolLabel(type: String): String = when (type) {
     ProxyProfile.TYPE_HYSTERIA2 -> "Hysteria2"
     ProxyProfile.TYPE_NAIVE -> "Naive"
     ProxyProfile.TYPE_MIERU -> "Mieru"
+    ProxyProfile.TYPE_SSTP -> "SSTP"
     ProxyProfile.TYPE_OPENVPN -> "OpenVPN"
     else -> type.uppercase()
 }

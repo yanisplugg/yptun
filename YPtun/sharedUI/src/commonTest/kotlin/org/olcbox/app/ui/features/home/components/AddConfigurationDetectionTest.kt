@@ -30,6 +30,12 @@ class AddConfigurationDetectionTest {
         assertEquals(RuStrings.addDetectedConfig("sing-box JSON"), describeImportText(singBox, RuStrings))
         assertEquals(RuStrings.addDetectedConfig("AmneziaWG"), describeImportText(amneziaWg, RuStrings))
         assertEquals(RuStrings.addDetectedConfig("OpenVPN"), describeImportText(openVpn, RuStrings))
+        val qwdtt = """
+            ```json
+            {"name":"qWDTT","peer":"51.15.1.2","vkHashes":"ab12","workersPerHash":9,"listenPort":9000,"password":"pw"}
+            ```
+        """.trimIndent()
+        assertEquals(RuStrings.addDetectedConfig("qWDTT JSON"), describeImportText(qwdtt, RuStrings))
     }
 
     @Test

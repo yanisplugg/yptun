@@ -1,10 +1,17 @@
 package org.olcbox.app.ui.activities
 
+import org.olcbox.app.desktop.DesktopElevation
+import org.olcbox.app.desktop.DesktopOs
+import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.desktop.DesktopToast
 import org.olcbox.app.desktop.DesktopUriLauncher
+import org.olcbox.app.desktop.PortableData
 import org.olcbox.app.vpn.telegram.DesktopTelegramProxy
 
 internal actual object SettingsPlatform {
+    @Volatile
+    var onElevationExit: (() -> Unit)? = null
+
     actual fun toast(message: String) = DesktopToast.show(message)
 
     actual fun openUri(uri: String) {
@@ -36,5 +43,22 @@ internal actual object SettingsPlatform {
             CoreName.Wdtt -> c.wdttVersion()
             CoreName.AmneziaWg -> c.awgVersion()
         }
+    }
+
+    actual val supportsAlwaysRunAsAdmin: Boolean
+        get() = DesktopPaths.os == DesktopOs.Windows
+
+    actual val isRunningElevated: Boolean
+        get() = DesktopElevation.isElevated()
+
+    actual val canRelaunchElevated: Boolean
+        get() = DesktopElevation.isPackagedWindows()
+
+    actual fun flushAndRelaunchElevated(): Boolean {
+        PortableData.flushNow()
+        if (!DesktopElevation.isPackagedWindows()) return false
+        if (!DesktopElevation.relaunchElevatedNow(autoConnect = false)) return false
+        (onElevationExit ?: DesktopElevation.onRelaunchExit)?.invoke()
+        return true
     }
 }

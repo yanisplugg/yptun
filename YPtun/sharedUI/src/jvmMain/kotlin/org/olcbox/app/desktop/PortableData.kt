@@ -50,6 +50,38 @@ internal object PortableData {
     }
 
     @Volatile private var active: Path? = null
+    @Volatile private var activeSaver: Saver? = null
+
+    /**
+     * Reads one settings JSON file from [FILE_NAME] (or the standard data dir when no bundle exists yet)
+     * WITHOUT starting the background saver or modifying any directories — safe to call before UAC relaunch.
+     */
+    fun peekSettingText(relativePath: String): String? {
+        if (!included(relativePath)) return null
+        val exe = DesktopRuntimeMode.portableExecutable()
+        val bundle = exe?.toAbsolutePath()?.parent?.resolve(FILE_NAME)
+        if (bundle != null && Files.isRegularFile(bundle)) {
+            val found = runCatching {
+                val zipBytes = open(Files.readAllBytes(bundle))
+                ZipInputStream(ByteArrayInputStream(zipBytes)).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (!entry.isDirectory && entry.name.replace('\\', '/') == relativePath) {
+                            return@use zip.readBytes().toString(Charsets.UTF_8)
+                        }
+                    }
+                    null
+                }
+            }.getOrNull()
+            if (found != null) return found
+        }
+        return null
+    }
+
+    /** Synchronously flushes any pending portable bundle writes before the process exits for elevation. */
+    fun flushNow() {
+        activeSaver?.saveIfChanged()
+    }
 
     /**
      * The directory the app must use for its data. Decided once (it is the first thing anything asks for);
@@ -90,6 +122,7 @@ internal object PortableData {
 
     private fun startSaver(dir: Path, bundle: Path) {
         val saver = Saver(dir, bundle)
+        activeSaver = saver
         Thread {
             while (true) {
                 runCatching { Thread.sleep(SAVE_INTERVAL_MS) }

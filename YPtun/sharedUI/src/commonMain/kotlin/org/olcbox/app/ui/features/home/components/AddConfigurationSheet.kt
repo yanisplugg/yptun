@@ -59,6 +59,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.olcbox.app.data.importer.AmneziaWgParser
 import org.olcbox.app.data.importer.OpenVpnParser
+import org.olcbox.app.data.importer.QwdttUriParser
 import org.olcbox.app.data.model.AppBehaviorSettings
 import org.olcbox.app.data.model.EngineType
 import org.olcbox.app.ui.components.SettingsCaption
@@ -88,7 +89,12 @@ fun AddConfigurationSheet(
     onStartFreeServers: (limit: Int) -> Unit,
     onCreateManual: (engine: EngineType, wireguard: Boolean) -> Unit,
     onCreateVless: () -> Unit = {},
+    onCreateHysteria2: () -> Unit = {},
+    onCreateSstp: () -> Unit = {},
+    onCreateNaive: () -> Unit = {},
     onCreateTurnable: () -> Unit = {},
+    hasZapretLocation: Boolean = false,
+    onCreateZapret: () -> Unit = {},
     // The free-servers options (how many, which source); null starts the search with the saved ones.
     freeServersSettings: AppBehaviorSettings? = null,
     onFreeServersSettingsChanged: (AppBehaviorSettings) -> Unit = {}
@@ -120,6 +126,8 @@ fun AddConfigurationSheet(
                             if (freeServersSettings != null) page = AddPage.FreeServers
                             else onStartFreeServers(AppBehaviorSettings.DEFAULT_FREE_SERVERS_LIMIT)
                         },
+                        hasZapretLocation = hasZapretLocation,
+                        onCreateZapret = onCreateZapret,
                         onManualClick = { page = AddPage.Manual }
                     )
                     AddPage.FreeServers -> freeServersSettings?.let { settings ->
@@ -134,7 +142,12 @@ fun AddConfigurationSheet(
                         onBack = { page = AddPage.Main },
                         onPick = onCreateManual,
                         onPickVless = onCreateVless,
+                        onPickHysteria2 = onCreateHysteria2,
+                        onPickSstp = onCreateSstp,
+                        onPickNaive = onCreateNaive,
                         onPickTurnable = onCreateTurnable,
+                        hasZapretLocation = hasZapretLocation,
+                        onPickZapret = onCreateZapret,
                     )
                 }
             }
@@ -149,8 +162,11 @@ private fun AddMainPage(
     onImportText: (String) -> Unit,
     onImportFileClick: () -> Unit,
     onFreeServersClick: () -> Unit,
+    hasZapretLocation: Boolean,
+    onCreateZapret: () -> Unit,
     onManualClick: () -> Unit
 ) {
+    val ios = remember { org.olcbox.app.update.UpdatePlatform.current().os == "ios" }
     val s = LocalStrings.current
     val clipboard = LocalClipboardManager.current
     var text by remember { mutableStateOf("") }
@@ -224,6 +240,19 @@ private fun AddMainPage(
             icon = Icons.Outlined.Public,
             onClick = onFreeServersClick
         )
+        if (!ios) {
+            SettingsCardDivider()
+            SettingsCardRow(
+                title = "Zapret (обход DPI)",
+                subtitle = if (hasZapretLocation) {
+                    "Локация уже создана (доступна только 1 локация)"
+                } else {
+                    "Бесплатный локальный обход DPI без сервера (1 локация)"
+                },
+                icon = Icons.Outlined.Shield,
+                onClick = onCreateZapret
+            )
+        }
         SettingsCardDivider()
         SettingsCardRow(
             title = s.addManualTitle,
@@ -255,10 +284,10 @@ private fun AddTile(title: String, icon: ImageVector, onClick: () -> Unit, modif
 
 /** What the pasted text looks like, in a few words — a hint, the importer decides for real. */
 internal fun describeImportText(text: String, s: Strings): String? {
-    val trimmed = text.trim()
+    val trimmed = QwdttUriParser.unwrapJsonFence(text)
     if (OpenVpnParser.looksLikeOpenVpn(trimmed)) return s.addDetectedConfig("OpenVPN")
     if (AmneziaWgParser.looksLikeAmneziaWg(trimmed)) return s.addDetectedConfig("AmneziaWG")
-    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val lines = trimmed.lines().map { it.trim() }.filter { it.isNotEmpty() }
     if (lines.isEmpty()) return null
     if (lines.size > 1 && lines.all { it.contains("://") }) return s.addDetectedMany(lines.size)
     val first = lines.first()
@@ -266,6 +295,7 @@ internal fun describeImportText(text: String, s: Strings): String? {
         first.startsWith("{") || first.startsWith("[") -> when (detectJsonCore(trimmed)) {
             "xray" -> s.addDetectedConfig("Xray JSON")
             "sing-box" -> s.addDetectedConfig("sing-box JSON")
+            "qwdtt" -> s.addDetectedConfig("qWDTT JSON")
             else -> s.addDetectedJson
         }
         first.startsWith("http://", true) || first.startsWith("https://", true) ->
@@ -275,8 +305,9 @@ internal fun describeImportText(text: String, s: Strings): String? {
     }
 }
 
-/** Recognises a full/single/array Xray or sing-box JSON without trying to import it in the UI. */
+/** Recognises a full/single/array Xray, sing-box, or qWDTT JSON without trying to import it in the UI. */
 private fun detectJsonCore(text: String): String? {
+    if (QwdttUriParser.looksLikeQwdttJson(text)) return "qwdtt"
     val element = runCatching { Json.parseToJsonElement(text) }.getOrNull() ?: return null
     val roots = when (element) {
         is JsonObject -> listOf(element)
@@ -376,7 +407,12 @@ private fun ManualTypePage(
     onBack: () -> Unit,
     onPick: (EngineType, Boolean) -> Unit,
     onPickVless: () -> Unit,
+    onPickHysteria2: () -> Unit,
+    onPickSstp: () -> Unit,
+    onPickNaive: () -> Unit,
     onPickTurnable: () -> Unit,
+    hasZapretLocation: Boolean = false,
+    onPickZapret: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     // OpenFlux and Snolc have no iOS engine (same rule as the engine picker in the location screen).
@@ -401,12 +437,24 @@ private fun ManualTypePage(
         if (!ios) {
             SettingsCardDivider()
             SettingsCardRow("OpenFlux", s.engineOpenFluxDesc, icon = Icons.Outlined.Description) { onPick(EngineType.OpenFlux, false) }
+            SettingsCardDivider()
+            SettingsCardRow(
+                "Zapret (обход DPI)",
+                if (hasZapretLocation) "Локация уже создана (доступна 1 локация)" else "Бесплатный локальный обход DPI без сервера",
+                icon = Icons.Outlined.Shield
+            ) { onPickZapret() }
         }
     }
 
     SettingsCaption(s.manualOwnServer)
     SettingsCard {
         SettingsCardRow("VLESS", "Свой VLESS-сервер: вставьте ссылку или заполните поля вручную", icon = Icons.Outlined.Public) { onPickVless() }
+        SettingsCardDivider()
+        SettingsCardRow("Hysteria 2", "Свой Hysteria 2 сервер (QUIC): вставьте ссылку или заполните поля вручную", icon = Icons.Outlined.Public) { onPickHysteria2() }
+        SettingsCardDivider()
+        SettingsCardRow("SSTP", "Свой SSTP-сервер: вставьте ссылку или заполните поля вручную", icon = Icons.Outlined.Public) { onPickSstp() }
+        SettingsCardDivider()
+        SettingsCardRow("NaïveProxy", "Свой Naïve-сервер (HTTPS/QUIC): вставьте ссылку или заполните поля вручную", icon = Icons.Outlined.Public) { onPickNaive() }
         SettingsCardDivider()
         SettingsCardRow("AmneziaWG / WireGuard", s.engineWireguardDesc, icon = Icons.Outlined.Shield) { onPick(EngineType.Standard, true) }
         if (android) {

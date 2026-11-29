@@ -335,13 +335,31 @@ private fun runApp(args: Array<String>) = application {
     var hotkeyDialogVisible by remember { mutableStateOf(false) }
     // True while the "tunnel mode needs administrator rights" confirmation is on screen.
     var tunElevationPrompt by remember { mutableStateOf(false) }
+    // Shown when activating Zapret on Windows without admin rights so WinDivert + system DPI bypass can run.
+    var zapretElevationPrompt by remember { mutableStateOf(false) }
+    var zapretElevationDeclined by remember { mutableStateOf(false) }
     var showMyIpDialog by remember { mutableStateOf(false) }
+
+    fun handleVpnToggle() {
+        val st = dependencies.homeViewModel.state.value
+        val activeEngine = st.selectedLocation?.config?.engine
+        if (!st.isVpnConnected &&
+            !st.isVpnLoading &&
+            activeEngine == org.olcbox.app.data.model.EngineType.Zapret &&
+            DesktopElevation.needsAdministratorForZapret() &&
+            !zapretElevationDeclined
+        ) {
+            zapretElevationPrompt = true
+        } else {
+            dependencies.homeViewModel.ToggleVpn()
+        }
+    }
 
     // Global hotkey: start the Win32 listener once; it toggles the VPN from anywhere. No default —
     // only active when the user has bound a combination (persisted in java prefs).
     DisposableEffect(Unit) {
         if (GlobalHotkey.isSupported) {
-            GlobalHotkey.start(hotkeyBinding) { dependencies.homeViewModel.ToggleVpn() }
+            GlobalHotkey.start(hotkeyBinding) { handleVpnToggle() }
         }
         onDispose { GlobalHotkey.stop() }
     }
@@ -481,6 +499,9 @@ private fun runApp(args: Array<String>) = application {
     }
 
     LaunchedEffect(Unit) {
+        org.olcbox.app.desktop.DesktopElevation.onRelaunchExit = { quitApplication(dependencies) }
+        // Warm native core off the UI thread after window creation so first connect is instant.
+        dependencies.vpnManager.warmUpNativeCoreAsync()
         val loaded = dependencies.updateSettingsStore.load()
         updateSettings = loaded
         dependencies.vpnManager.updateSocksProxySettings(dependencies.socksProxySettingsStore.load())
@@ -587,7 +608,7 @@ private fun runApp(args: Array<String>) = application {
                 },
                 icon = Icons.Outlined.PowerSettingsNew,
                 isEnabled = trayConnected || trayLoading || trayHomeState.canStartVpn,
-            ) { dependencies.homeViewModel.ToggleVpn() }
+            ) { handleVpnToggle() }
             Item(
                 label = if (trayRussian) "Мой IP" else "My IP",
                 icon = Icons.Outlined.Public,
@@ -679,7 +700,7 @@ private fun runApp(args: Array<String>) = application {
                         else -> if (trayRussian) "Подключиться" else "Connect"
                     },
                     enabled = trayConnected || trayLoading || trayHomeState.canStartVpn,
-                ) { dependencies.homeViewModel.ToggleVpn() }
+                ) { handleVpnToggle() }
             )
             add(item(if (trayRussian) "Мой IP" else "My IP") { showMyIpDialog = true })
             add(item(if (trayRussian) "Бесплатные серверы" else "Free servers") {
@@ -768,7 +789,7 @@ private fun runApp(args: Array<String>) = application {
                         locationName = trayLocationName,
                         canToggle = trayConnected || trayLoading || trayHomeState.canStartVpn,
                         onOpen = { trayMenuVisible = false; isWindowVisible = true },
-                        onToggle = { trayMenuVisible = false; dependencies.homeViewModel.ToggleVpn() },
+                        onToggle = { trayMenuVisible = false; handleVpnToggle() },
                         onMyIp = { trayMenuVisible = false; showMyIpDialog = true },
                         onFreeServers = {
                             trayMenuVisible = false
@@ -818,6 +839,53 @@ private fun runApp(args: Array<String>) = application {
                 }
             },
             onDismiss = { tunElevationPrompt = false },
+        )
+    }
+
+    if (zapretElevationPrompt) {
+        val promptDynamic by dependencies.settings.dynamicTheme.collectAsState()
+        val s = org.olcbox.app.ui.i18n.stringsFor(org.olcbox.app.ui.i18n.LocalizationState.effective)
+        val isRu = org.olcbox.app.ui.i18n.LocalizationState.effective ==
+            org.olcbox.app.ui.i18n.AppLanguage.Russian
+        DesktopConfirmDialog(
+            title = s.adminRightsTitle,
+            message = if (isRu) {
+                "Для работы Zapret (драйвер WinDivert и системный обход DPI) требуются права администратора. YPtun перезапустится, запросит их и сразу подключится. Без прав работает только базовый прокси."
+            } else {
+                "Zapret needs administrator rights on Windows for the WinDivert driver and full DPI bypass. YPtun will restart, ask for them, and connect automatically. Without admin rights only basic proxy mode runs."
+            },
+            confirmLabel = s.restartAsAdmin,
+            dismissLabel = if (isRu) "Без прав" else "Without admin",
+            useDynamicColor = promptDynamic,
+            onConfirm = {
+                zapretElevationPrompt = false
+                scope.launch {
+                    val active = dependencies.locationsRepository.getActiveLocation()
+                    if (active != null &&
+                        active.location.engine == org.olcbox.app.data.model.EngineType.Zapret &&
+                        active.location.zapret?.rootMode != true
+                    ) {
+                        val updatedZapret = (active.location.zapret ?: org.olcbox.app.data.model.ZapretConfig())
+                            .copy(rootMode = true)
+                        dependencies.locationsRepository.saveLocation(
+                            active.storageId,
+                            active.location.copy(zapret = updatedZapret)
+                        )
+                    }
+                    if (DesktopElevation.relaunchElevatedNow(autoConnect = true)) {
+                        quitApplication(dependencies)
+                    } else {
+                        zapretElevationDeclined = true
+                        desktopNotice = s.adminRightsTitle
+                        dependencies.homeViewModel.ToggleVpn()
+                    }
+                }
+            },
+            onDismiss = {
+                zapretElevationPrompt = false
+                zapretElevationDeclined = true
+                dependencies.homeViewModel.ToggleVpn()
+            },
         )
     }
 
@@ -1025,7 +1093,7 @@ private fun runApp(args: Array<String>) = application {
                         currentScreen = screen
                     },
                     onToggleClick = {
-                        dependencies.homeViewModel.ToggleVpn()
+                        handleVpnToggle()
                     },
                     onImportFileRequested = {
                         chooseConfigFile(window)?.let { file ->
@@ -1352,6 +1420,8 @@ private fun runApp(args: Array<String>) = application {
                         onAccentColorSelected = dependencies.settings::setAccentColor,
                         onTextColorSelected = dependencies.settings::setTextColor,
                         onBackgroundColorSelected = dependencies.settings::setBackgroundColor,
+                        onColoredPingChanged = dependencies.settings::setColoredPingByLatency,
+                        onAnimatedGlowChanged = dependencies.settings::setAnimatedConnectGlow,
                         onModeSelected = { mode ->
                             if (needsElevationFor(mode)) {
                                 tunElevationPrompt = true

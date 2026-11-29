@@ -36,13 +36,34 @@ internal object SubscriptionDecoder {
     }
 
     private fun extractJsonLinks(body: String): List<String>? {
-        if (!body.startsWith("{")) return null
-        val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
+        val clean = QwdttUriParser.unwrapJsonFence(body)
+        if (!clean.startsWith("{") && !clean.startsWith("[")) return null
+        val root = runCatching { Json.parseToJsonElement(clean) }.getOrNull() ?: return null
         val result = mutableListOf<String>()
-        for (key in listOf("links", "ssConfLinks")) {
-            (root[key] as? JsonArray)?.forEach { element ->
-                runCatching { element.jsonPrimitive.content }.getOrNull()?.let { result.add(it) }
+        when (root) {
+            is JsonArray -> root.forEach { element ->
+                runCatching { element.jsonPrimitive.takeIf { it.isString }?.content }.getOrNull()
+                    ?.takeIf { it.contains("://") }
+                    ?.let { result.add(it) }
             }
+            is JsonObject -> {
+                for (key in listOf("links", "ssConfLinks")) {
+                    (root[key] as? JsonArray)?.forEach { element ->
+                        runCatching { element.jsonPrimitive.takeIf { it.isString }?.content }.getOrNull()
+                            ?.let { result.add(it) }
+                    }
+                }
+                if (result.isEmpty()) {
+                    for (key in listOf("urls", "items", "nodes", "configs", "servers", "qwdtt")) {
+                        (root[key] as? JsonArray)?.forEach { element ->
+                            runCatching { element.jsonPrimitive.takeIf { it.isString }?.content }.getOrNull()
+                                ?.takeIf { it.contains("://") }
+                                ?.let { result.add(it) }
+                        }
+                    }
+                }
+            }
+            else -> Unit
         }
         return result.takeIf { it.isNotEmpty() }
     }
@@ -53,8 +74,14 @@ internal object SubscriptionDecoder {
         val compact = value.filterNot { it == '\n' || it == '\r' || it == ' ' }
         if (compact.length < 8) return null
         for (codec in listOf(Base64.Default, Base64.UrlSafe, Base64.Mime)) {
-            val text = runCatching { codec.decode(pad(compact)).decodeToString() }.getOrNull()
-            if (text != null && text.contains("://")) return text
+            val text = runCatching { codec.decode(pad(compact)).decodeToString() }.getOrNull() ?: continue
+            if (text.contains("://")) return text
+            val trimmed = text.trim()
+            if ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+                (trimmed.startsWith("[") && trimmed.endsWith("]"))
+            ) {
+                if (runCatching { Json.parseToJsonElement(trimmed) }.isSuccess) return trimmed
+            }
         }
         return null
     }

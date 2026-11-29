@@ -52,6 +52,8 @@ import org.olcbox.app.vpn.data.KEY_ANDROID_TEXT_COLOR
 import org.olcbox.app.vpn.data.KEY_ANDROID_BG_COLOR
 import org.olcbox.app.vpn.data.KEY_ANDROID_DYNAMIC_THEME
 import org.olcbox.app.vpn.data.KEY_ANDROID_LIGHT_THEME
+import org.olcbox.app.vpn.data.KEY_ANDROID_COLORED_PING
+import org.olcbox.app.vpn.data.KEY_ANDROID_ANIMATED_GLOW
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_BYPASS_APPS
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_MODE
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_PROXY_APPS
@@ -86,6 +88,7 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
     override val logs: StateFlow<List<String>> = OlcboxVpnState.logs
     override val status: StateFlow<VpnStatus> = OlcboxVpnState.status
     override val isConnected: StateFlow<Boolean> = OlcboxVpnState.isConnected
+    override val warpIngress = OlcboxVpnState.warpIngress
     override val connectedSinceEpochMs: StateFlow<Long> = OlcboxVpnState.connectedSinceMs
     val connectionMode: StateFlow<AndroidConnectionMode> = _connectionMode.asStateFlow()
     val proxySettings: StateFlow<AndroidSocksProxySettings> = _proxySettings.asStateFlow()
@@ -208,6 +211,8 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                 ThemeState.background = preferences[KEY_ANDROID_BG_COLOR]?.let { Color(it.toInt()) }
                 ThemeState.dynamicEnabled = preferences[KEY_ANDROID_DYNAMIC_THEME] == true
                 ThemeState.lightMode = preferences[KEY_ANDROID_LIGHT_THEME] == true
+                ThemeState.coloredPingByLatency = preferences[KEY_ANDROID_COLORED_PING] == true
+                ThemeState.animatedConnectGlow = preferences[KEY_ANDROID_ANIMATED_GLOW] == true
             }
         }
     }
@@ -526,14 +531,6 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             if (!config.isNullOrBlank() && !config.contains("PrivateKey", ignoreCase = true)) {
                 config = null
             }
-            // Pre-I1 caches handshake but carry no data on DPI networks (no DPI-evasion I1 packet — see
-            // WarpConfigGenerator.WARP_I1). Drop them so a fresh config WITH I1 is regenerated.
-            if (!config.isNullOrBlank() &&
-                config.lineSequence().none { it.trimStart().startsWith("I1", ignoreCase = true) }
-            ) {
-                OlcboxVpnState.addLog("Telegram proxy: cached config has no DPI-evasion packet — regenerating")
-                config = null
-            }
             if (config.isNullOrBlank()) {
                 OlcboxVpnState.addLog("Telegram proxy: no cached config — generating WARP via generators…")
                 _telegramProxyState.value = TelegramProxyState.Generating
@@ -617,6 +614,24 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         scope.launch {
             appContext.vpnPrefDataStore.edit { preferences ->
                 preferences[KEY_ANDROID_LIGHT_THEME] = enabled
+            }
+        }
+    }
+
+    fun setColoredPingByLatency(enabled: Boolean) {
+        ThemeState.coloredPingByLatency = enabled
+        scope.launch {
+            appContext.vpnPrefDataStore.edit { preferences ->
+                preferences[KEY_ANDROID_COLORED_PING] = enabled
+            }
+        }
+    }
+
+    fun setAnimatedConnectGlow(enabled: Boolean) {
+        ThemeState.animatedConnectGlow = enabled
+        scope.launch {
+            appContext.vpnPrefDataStore.edit { preferences ->
+                preferences[KEY_ANDROID_ANIMATED_GLOW] = enabled
             }
         }
     }
@@ -803,15 +818,17 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         // Trust Tunnel's profile carries a placeholder server/port; the real endpoint lives inside the tt:// blob.
         val ttEndpoint = locationConfig.proxy?.takeIf { it.type == ProxyProfile.TYPE_TRUSTTUNNEL }
             ?.let { TrustTunnelParser.endpoints(it.ttConfig).firstOrNull() }
-        val server = ttEndpoint?.first ?: locationConfig.proxy?.server
-        val serverPort = ttEndpoint?.second ?: locationConfig.proxy?.serverPort
-        // Mieru is a standalone subprocess rather than an Xray/sing-box outbound. While connected,
-        // probe it end-to-end through its live SOCKS; before connecting, a simple mierus:// link can
-        // still use the displayed server/port (opaque mieru:// links intentionally return unknown).
-        if (locationConfig.proxy?.type == ProxyProfile.TYPE_MIERU) {
-            return if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
-            else if (server == "mieru-config") null else tcpPing(server, serverPort)
-        }
+        val rawServer = ttEndpoint?.first ?: locationConfig.proxy?.server
+        val rawServerPort = ttEndpoint?.second ?: locationConfig.proxy?.serverPort
+        val isMieru = locationConfig.proxy?.type == ProxyProfile.TYPE_MIERU
+        val mieruEndpoint = if (isMieru && (rawServer.isNullOrBlank() || rawServer == "mieru-config")) {
+            locationConfig.proxy?.mieruConfig?.takeIf { it.isNotBlank() }?.let {
+                org.olcbox.app.data.importer.MieruConfigParser.parse(it)
+            }
+        } else null
+        val server = mieruEndpoint?.server ?: rawServer
+        val serverPort = mieruEndpoint?.serverPort ?: rawServerPort
+
         // olcRTC/Stealth (and other provider engines) carry no vless/proxy profile, so the proxy
         // GET/HEAD probe can't build a throwaway outbound for them. When proxy mode is selected (it's
         // now the default) but this location has no proxy, fall through to the engine-default probe
@@ -823,13 +840,14 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         // tunnel, so ignore the manual ping-mode override and fall through to the tunnelPing branch below.
         val tunnelOnlyEngine =
             locationConfig.engine == EngineType.VkTurn || locationConfig.engine == EngineType.MasterDns ||
-                locationConfig.engine == EngineType.OpenFlux || locationConfig.engine == EngineType.Snolc
+                locationConfig.engine == EngineType.OpenFlux || locationConfig.engine == EngineType.Snolc ||
+                locationConfig.engine == EngineType.Zapret
         if (!tunnelOnlyEngine) {
             when (behavior.pingMode) {
                 AppBehaviorSettings.PING_TCP -> if (hasProxy) return tcpPing(server, serverPort)
                 AppBehaviorSettings.PING_ICMP -> if (hasProxy) return icmpPing(server)
-                AppBehaviorSettings.PING_PROXY_GET -> if (hasProxy) return proxyUrlTest(locationConfig, behavior.effectivePingUrl(), "GET")
-                AppBehaviorSettings.PING_PROXY_HEAD -> if (hasProxy) return proxyUrlTest(locationConfig, behavior.effectivePingUrl(), "HEAD")
+                AppBehaviorSettings.PING_PROXY_GET -> if (hasProxy) return proxyUrlTest(locationConfig, behavior.effectivePingUrl(), "GET", isActive)
+                AppBehaviorSettings.PING_PROXY_HEAD -> if (hasProxy) return proxyUrlTest(locationConfig, behavior.effectivePingUrl(), "HEAD", isActive)
                 else -> { /* PING_AUTO → fall through to the engine-specific default below */ }
             }
         }
@@ -844,6 +862,11 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             // OpenFlux: its "server" is a Yandex document / a MAX account — only the live tunnel measures.
             locationConfig.engine == EngineType.OpenFlux -> tunnelPing()
             locationConfig.engine == EngineType.Snolc -> tunnelPing()
+            locationConfig.engine == EngineType.Zapret ->
+                if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing() else null
+            proxyType == ProxyProfile.TYPE_MIERU ->
+                if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
+                else (tcpPing(server, serverPort) ?: icmpPing(server))
             proxyType == ProxyProfile.TYPE_AMNEZIAWG ->
                 // Connected → measure through the live tunnel; otherwise a standalone WG-handshake
                 // probe gives a real RTT even before connecting (the endpoint may be UDP/blocked).
@@ -861,6 +884,9 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             proxyType == ProxyProfile.TYPE_OPENVPN ->
                 if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
                 else icmpPing(locationConfig.proxy?.server.orEmpty())
+            proxyType == ProxyProfile.TYPE_NAIVE ->
+                if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
+                else naiveReachabilityPing(locationConfig.proxy)
             // Plain proxies: TCP latency to the (reachable) proxy server.
             locationConfig.engine == EngineType.Standard ->
                 tcpPing(locationConfig.proxy?.server, locationConfig.proxy?.serverPort)
@@ -903,6 +929,13 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             val ms = r.getOrNull()
             if (ms != null && (best == null || ms < best!!)) best = ms
             if (ms == null) lastError = r.exceptionOrNull()?.message ?: "no reply"
+        }
+        if (best == null) {
+            val r2 = runCatching {
+                socks5ConnectRtt(host, sock.port, sock.username, sock.password,
+                    "api.ipify.org", 443, pingTimeoutMs.toInt())
+            }
+            best = r2.getOrNull()
         }
         if (best == null) {
             OlcboxVpnState.addLog("Tunnel ping failed via $host:${sock.port} → $TUNNEL_PROBE_HOST:$TUNNEL_PROBE_PORT: $lastError")
@@ -959,12 +992,28 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                 else -> return null
             }
 
-            val ip = targetHost.split('.').map { it.toInt() }
-            val req = byteArrayOf(
-                0x05, 0x01, 0x00, 0x01,
-                ip[0].toByte(), ip[1].toByte(), ip[2].toByte(), ip[3].toByte(),
-                ((targetPort shr 8) and 0xFF).toByte(), (targetPort and 0xFF).toByte()
-            )
+            val ipParts = targetHost.split('.')
+            val isIpv4 = ipParts.size == 4 && ipParts.all { it.toIntOrNull() in 0..255 }
+            val req = if (isIpv4) {
+                val ip = ipParts.map { it.toInt() }
+                byteArrayOf(
+                    0x05, 0x01, 0x00, 0x01,
+                    ip[0].toByte(), ip[1].toByte(), ip[2].toByte(), ip[3].toByte(),
+                    ((targetPort shr 8) and 0xFF).toByte(), (targetPort and 0xFF).toByte()
+                )
+            } else {
+                val hostBytes = targetHost.encodeToByteArray()
+                val buf = ByteArray(4 + 1 + hostBytes.size + 2)
+                buf[0] = 0x05
+                buf[1] = 0x01 // CONNECT
+                buf[2] = 0x00 // RSV
+                buf[3] = 0x03 // DOMAINNAME
+                buf[4] = hostBytes.size.toByte()
+                hostBytes.copyInto(buf, 5)
+                buf[5 + hostBytes.size] = ((targetPort shr 8) and 0xFF).toByte()
+                buf[6 + hostBytes.size] = (targetPort and 0xFF).toByte()
+                buf
+            }
             out.write(req); out.flush()
 
             val head = readExactly(inp, 4)
@@ -995,21 +1044,26 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         return buf
     }
 
-    /** TCP-connect latency to host:port in ms, best of a few attempts, or null if unreachable. */
+    /** TCP-connect latency to host:port in ms (IPv4-first across resolved addrs), or null if unreachable. */
     private suspend fun tcpPing(host: String?, port: Int?): Long? = withContext(Dispatchers.IO) {
-        if (host.isNullOrBlank() || port == null || port !in 1..65535) return@withContext null
-        var best: Long? = null
-        repeat(TCP_PING_ATTEMPTS) {
-            val elapsed = runCatching {
-                java.net.Socket().use { socket ->
-                    val start = System.nanoTime()
-                    socket.connect(java.net.InetSocketAddress(host, port), pingTimeoutMs.toInt())
-                    (System.nanoTime() - start) / 1_000_000L
-                }
-            }.getOrNull()
-            if (elapsed != null && (best == null || elapsed < best!!)) best = elapsed
+        PingProbeHelpers.tcpPing(host, port, pingTimeoutMs.toInt(), TCP_PING_ATTEMPTS)
+    }
+
+    private suspend fun naiveReachabilityPing(profile: ProxyProfile?): Long? = withContext(Dispatchers.IO) {
+        if (profile == null || profile.server.isBlank() || profile.serverPort !in 1..65535) return@withContext null
+        if (profile.naiveQuic) {
+            PingProbeHelpers.tcpPing(profile.server, profile.serverPort, pingTimeoutMs.toInt(), TCP_PING_ATTEMPTS)
+                ?: icmpPing(profile.server)
+        } else {
+            PingProbeHelpers.tlsPing(
+                host = profile.server,
+                port = profile.serverPort,
+                sni = profile.sni,
+                allowInsecure = profile.allowInsecure,
+                timeoutMs = pingTimeoutMs.toInt(),
+                attempts = TCP_PING_ATTEMPTS,
+            ) ?: PingProbeHelpers.tcpPing(profile.server, profile.serverPort, pingTimeoutMs.toInt(), TCP_PING_ATTEMPTS)
         }
-        best
     }
 
     // --- User-selectable ping methods (Settings → «Пинг») ---
@@ -1036,7 +1090,12 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
      * server list can be probed "via proxy". Returns null when the proxy type isn't xray-serviceable
      * (e.g. AmneziaWG / raw WireGuard) or the request fails.
      */
-    private suspend fun proxyUrlTest(location: LocationConfig, url: String, method: String): Long? =
+    private suspend fun proxyUrlTest(
+        location: LocationConfig,
+        url: String,
+        method: String,
+        isActiveLocation: Boolean = false,
+    ): Long? =
         withContext(Dispatchers.IO) {
             val profile = location.proxy
             if (profile == null) {
@@ -1066,11 +1125,16 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             if (profile.type == ProxyProfile.TYPE_TRUSTTUNNEL) {
                 return@withContext trustTunnelUrlTest(profile, url, method)
             }
-            // Hysteria2 and Naive are native sing-box protocols, not xray-serviceable; the via-proxy
-            // URL test isn't available (use Auto/ICMP ping mode instead — Auto's TCP probe still
-            // reaches a naive server's HTTPS port).
-            if (profile.type == ProxyProfile.TYPE_HYSTERIA2 || profile.type == ProxyProfile.TYPE_NAIVE ||
-                profile.type == ProxyProfile.TYPE_OPENVPN
+            if (profile.type == ProxyProfile.TYPE_MIERU) {
+                return@withContext mieruUrlTest(profile, isActiveLocation, url, method)
+            }
+            if (profile.type == ProxyProfile.TYPE_NAIVE) {
+                return@withContext naiveUrlTest(profile, isActiveLocation, url, method)
+            }
+            // Hysteria2, OpenVPN and SSTP are native sing-box protocols, not xray-serviceable; the via-proxy
+            // URL test isn't available (use Auto/ICMP ping mode instead).
+            if (profile.type == ProxyProfile.TYPE_HYSTERIA2 ||
+                profile.type == ProxyProfile.TYPE_OPENVPN || profile.type == ProxyProfile.TYPE_SSTP
             ) {
                 OlcboxVpnState.addLog("Proxy $method ping: ${profile.type} not supported (use Auto/ICMP)")
                 return@withContext null
@@ -1166,12 +1230,133 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         }
     }
 
+    private suspend fun naiveUrlTest(
+        profile: ProxyProfile,
+        isActiveLocation: Boolean,
+        url: String,
+        method: String,
+    ): Long? {
+        val liveSock = OlcboxVpnState.activeSocks
+        if (isActiveLocation && liveSock != null && status.value is VpnStatus.Connected) {
+            val configJson = PingProbeHelpers.buildLiveSocksPingConfig(
+                tag = "naive-live-ping",
+                host = AndroidSocksProxySettings.connectHost(liveSock.host),
+                port = liveSock.port,
+                username = liveSock.username,
+                password = liveSock.password,
+            )
+            val ms = runCatching { xraybridge.Xraybridge.measureDelay(configJson, url, method, pingTimeoutMs) }
+                .getOrElse {
+                    OlcboxVpnState.addLog("Proxy $method ping (live Naive) error: ${it.message}")
+                    -1L
+                }
+            if (ms >= 0) return ms
+            val fallbackRtt = tunnelPing()
+            if (fallbackRtt != null && fallbackRtt >= 0) return fallbackRtt
+        }
+        return naiveReachabilityPing(profile)
+    }
+
+    private suspend fun mieruUrlTest(
+        profile: ProxyProfile,
+        isActiveLocation: Boolean,
+        url: String,
+        method: String,
+    ): Long? {
+        val shareLink = profile.mieruConfig.trim()
+        if (shareLink.isBlank()) {
+            OlcboxVpnState.addLog("Proxy $method ping: Mieru config missing")
+            return null
+        }
+
+        val liveSock = OlcboxVpnState.activeSocks
+        val isConnected = status.value is VpnStatus.Connected
+        if (isActiveLocation && liveSock != null && isConnected) {
+            val configJson = org.olcbox.app.vpn.xray.XrayConfig.build(
+                profile = ProxyProfile(
+                    tag = "mieru-live-ping",
+                    type = "socks",
+                    server = AndroidSocksProxySettings.connectHost(liveSock.host),
+                    serverPort = liveSock.port,
+                    username = liveSock.username,
+                    password = liveSock.password,
+                ),
+                listenPort = (20_000..60_000).random(),
+                listenHost = "127.0.0.1",
+                logLevel = "none",
+                blockQuic = false,
+            )
+            val ms = runCatching { xraybridge.Xraybridge.measureDelay(configJson, url, method, pingTimeoutMs) }
+                .getOrElse {
+                    OlcboxVpnState.addLog("Proxy $method ping (live Mieru) error: ${it.message}")
+                    -1L
+                }
+            if (ms >= 0) return ms
+            // Fallback: fast SOCKS5 probe to 1.1.1.1:53 if Xray bridge HTTP probe timed out or failed
+            val fallbackRtt = runCatching {
+                socks5ConnectRtt(
+                    proxyHost = AndroidSocksProxySettings.connectHost(liveSock.host),
+                    proxyPort = liveSock.port,
+                    username = liveSock.username,
+                    password = liveSock.password,
+                    targetHost = "1.1.1.1",
+                    targetPort = 53,
+                    timeoutMs = pingTimeoutMs.toInt()
+                )
+            }.getOrNull()
+            if (fallbackRtt != null && fallbackRtt >= 0) return fallbackRtt
+        }
+
+        val port = (20_000..60_000).random()
+        val proc = org.olcbox.app.vpn.mieru.MieruProcess { OlcboxVpnState.addLog(it) }
+        return try {
+            proc.start(appContext, shareLink, port)
+            val configJson = org.olcbox.app.vpn.xray.XrayConfig.build(
+                profile = ProxyProfile(
+                    tag = "mieru-ping",
+                    type = "socks",
+                    server = "127.0.0.1",
+                    serverPort = port,
+                ),
+                listenPort = (20_000..60_000).random(),
+                listenHost = "127.0.0.1",
+                logLevel = "none",
+                blockQuic = false,
+            )
+            val ms = runCatching { xraybridge.Xraybridge.measureDelay(configJson, url, method, pingTimeoutMs) }
+                .getOrElse {
+                    OlcboxVpnState.addLog("Proxy $method ping (Mieru) error: ${it.message}")
+                    -1L
+                }
+            if (ms < 0) OlcboxVpnState.addLog("Proxy $method ping: no response via Mieru for $url")
+            if (ms >= 0) ms else null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            OlcboxVpnState.addLog("Proxy $method ping (Mieru) failed: ${e.message}")
+            null
+        } finally {
+            proc.stop()
+            runCatching { java.io.File(appContext.filesDir, "mieru/client-$port.json").delete() }
+        }
+    }
+
     override fun subscriptionFetchProxy(): SubscriptionFetchProxy? {
         val currentStatus = status.value
         if (currentStatus !is VpnStatus.Connected &&
             currentStatus !is VpnStatus.Reconnecting
         ) {
             return null
+        }
+
+        val sock = OlcboxVpnState.activeSocks
+        if (sock != null) {
+            return SubscriptionFetchProxy(
+                host = AndroidSocksProxySettings.connectHost(sock.host),
+                port = sock.port,
+                username = sock.username,
+                password = sock.password
+            )
         }
 
         val proxy = _proxySettings.value

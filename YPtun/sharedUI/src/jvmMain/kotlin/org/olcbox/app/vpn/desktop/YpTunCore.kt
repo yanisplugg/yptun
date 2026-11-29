@@ -165,25 +165,33 @@ internal object YpTunCore {
 
     val isAvailable: Boolean get() = libOrNull != null
 
+    @Volatile
+    var isInitialized: Boolean = false
+        private set
+
     private val libOrNull: YpTunCoreLib? by lazy {
         try {
+            isInitialized = true
             val fileName = libraryFileName() ?: run {
                 println("YpTunCore: unsupported platform")
                 return@lazy null
             }
             val resourcePath = "native/$fileName"
-            val input = YpTunCore::class.java.classLoader?.getResourceAsStream(resourcePath)
-            if (input == null) {
-                println("YpTunCore: resource not found: $resourcePath")
-                return@lazy null
+            val libPath = DesktopNativeAssets.ensureCachedNativeLibrary(fileName, resourcePath) ?: run {
+                val input = YpTunCore::class.java.classLoader?.getResourceAsStream(resourcePath)
+                if (input == null) {
+                    println("YpTunCore: resource not found: $resourcePath")
+                    return@lazy null
+                }
+                val tempFile = Files.createTempFile("yptuncore-", "-$fileName")
+                tempFile.toFile().deleteOnExit()
+                input.use { Files.copy(it, tempFile, StandardCopyOption.REPLACE_EXISTING) }
+                tempFile
             }
-            val tempFile = Files.createTempFile("yptuncore-", "-$fileName")
-            tempFile.toFile().deleteOnExit()
-            input.use { Files.copy(it, tempFile, StandardCopyOption.REPLACE_EXISTING) }
             // The Go side reads every string as UTF-8; JNA's default is the system ANSI code page, which
             // turned a Cyrillic user dir (log/cache paths) into '?' → "start logger: open …: cannot find the path".
             val lib = Native.load(
-                tempFile.toAbsolutePath().toString(),
+                libPath.toAbsolutePath().toString(),
                 YpTunCoreLib::class.java,
                 mapOf(Library.OPTION_STRING_ENCODING to "UTF-8")
             )

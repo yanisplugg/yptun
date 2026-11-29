@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -123,6 +124,7 @@ import org.olcbox.app.data.model.WarpProtocol
 import org.olcbox.app.vpn.warp.WarpRelay
 import org.olcbox.app.vpn.warp.WarpHelper
 import org.olcbox.app.vpn.telegram.WarpConfigGenerator
+import org.olcbox.app.vpn.zapret.ZapretSocksServer
 import org.olcbox.app.data.model.VkTurnConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
@@ -197,6 +199,7 @@ class OlcboxVpnService : VpnService() {
     @Volatile
     private var lastJitsiStopCompletedAtMs = 0L
 
+    @Volatile
     private var vpnInterface: ParcelFileDescriptor? = null
 
     /**
@@ -214,7 +217,11 @@ class OlcboxVpnService : VpnService() {
     /** The csqtt VK-TURN core (bridge + Rust client subprocesses) while a csqtt location runs. */
     private val csqttBridge = CsqttBridge { addLog(it) }
     /** Turnable VK-TURN client subprocess; Android-only and mutually exclusive with the other cores. */
-    private val turnableProcess = TurnableProcess { addLog(it) }
+    private val turnableProcess = TurnableProcess(
+        log = { addLog(it) },
+        onCaptchaShow = { freeturnCaptchaPresenter.show(it) },
+        onCaptchaHide = { freeturnCaptchaPresenter.hide() },
+    )
     /** GPL-3.0 mieru client, isolated as a subprocess behind its loopback SOCKS5 listener. */
     private val mieruProcess = MieruProcess { addLog(it) }
 
@@ -223,6 +230,11 @@ class OlcboxVpnService : VpnService() {
 
     /** snolc client subprocess for [EngineType.Snolc]; null when another engine is running. */
     private var snolcProcess: Process? = null
+    /** Zapret DPI-bypass SOCKS5 engine for [EngineType.Zapret]; null when another engine is running. */
+    private var zapretServer: ZapretSocksServer? = null
+    private var zapretRootProcess: Process? = null
+    @Volatile private var zapretRootActive: Boolean = false
+    private val zapretRootFlagFile get() = File(filesDir, "zapret_root.applied")
 
     /** True when a proxy core fronts the snolc tunnel (proxy-over-snolc). */
     private var snolcProxyActive: Boolean = false
@@ -236,7 +248,8 @@ class OlcboxVpnService : VpnService() {
 
     private var wakeLock: PowerManager.WakeLock? = null
     private lateinit var connectivityManager: ConnectivityManager
-    private var currentNetwork: Network? = null
+    @Volatile private var currentNetwork: Network? = null
+    @Volatile private var bindAwgToUpstream = false
     private var currentNetworkTransport: UpstreamTransport? = null
     private var isCallbackRegistered = false
     private var connectionMode = AndroidConnectionMode.Tun
@@ -264,6 +277,94 @@ class OlcboxVpnService : VpnService() {
     // package-level Mobile.start/stop/waitReady singleton upstream). Independent rooms (multi-room
     // path above) use their own package-level Mobile.startRoom/stopRoom handles, not this instance.
     private val mobileRuntime: OlcrtcRuntime = Mobile.new_()
+    @Volatile private var isDestroyed = false
+    private val pendingProtectFds = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    private fun safeProtect(fd: Long): Boolean {
+        if (isDestroyed || fd <= 0 || fd > 65535) return false
+        if (connectionMode.isTunless) return true
+        val status = OlcboxVpnState.status.value
+        if (status is VpnStatus.Stopping || status is VpnStatus.Disconnected) return false
+        val intFd = fd.toInt()
+        val ok = runCatching { this@OlcboxVpnService.protect(intFd) }.getOrDefault(false)
+        if (!ok && vpnInterface == null) {
+            pendingProtectFds.add(intFd)
+        }
+        return ok
+    }
+
+    private val mobileSocketProtector = object : SocketProtector {
+        override fun protect(fd: Long): Boolean = safeProtect(fd)
+    }
+
+    private val xrayProtector = object : XrayProtector {
+        override fun protect(fd: Long): Boolean = safeProtect(fd)
+    }
+
+    private val awgProtector = object : AwgProtector {
+        override fun protect(fd: Long): Boolean {
+            val protected = safeProtect(fd)
+            val upstream = currentNetwork?.takeIf { bindAwgToUpstream }
+            if (upstream != null && fd in 1..65535) {
+                // Bind UDP socket directly to the cellular uplink even pre-TUN (when safeProtect returns
+                // false and queues the fd for post-establish protect()), so Awg traffic never loops or
+                // leaks onto the wrong interface before TUN routes install.
+                val bound = runCatching {
+                    android.os.ParcelFileDescriptor.fromFd(fd.toInt()).use {
+                        upstream.bindSocket(it.fileDescriptor)
+                    }
+                    true
+                }.getOrElse { e ->
+                    addLog("WARP: не удалось привязать UDP-сокет (fd=$fd) к ${getNetName(upstream)}: ${e.message}")
+                    false
+                }
+                if (vpnInterface == null) return bound
+            }
+            return protected
+        }
+    }
+
+    private val rtcLogWriter = object : LogWriter {
+        override fun writeLog(msg: String) {
+            val line = msg.trimEnd()
+            addLog("rtc: $line")
+            Log.v("olcrtc", line)
+            handleRtcLine(line)
+        }
+    }
+
+    private val awgLogWriter = object : AwgLogWriter {
+        override fun writeLog(line: String) {
+            val trimmed = line.trimEnd()
+            addLog("awg: $trimmed")
+            Log.v("awg", trimmed)
+        }
+    }
+
+    private val freeturnLogWriter = object : FreeturnLogWriter {
+        override fun writeLog(line: String) {
+            val trimmed = line.trimEnd()
+            addLog("vkturn: $trimmed")
+            Log.v("vkturn", trimmed)
+        }
+    }
+
+    private val freeturnCaptchaPresenter = object : FreeturnCaptchaPresenter {
+        override fun show(url: String) {
+            addLog("VK-TURN: manual captcha required — opening $url in-app")
+            OlcboxVpnState.setVkCaptchaUrl(url)
+            notifyVkCaptcha(url)
+        }
+
+        override fun hide() {
+            OlcboxVpnState.setVkCaptchaUrl(null)
+            cancelVkCaptchaNotification()
+        }
+    }
+
+    private val masterDnsSocketProtector = object : MasterDnsSocketProtector {
+        override fun protect(fd: Long): Boolean = safeProtect(fd)
+    }
     private var engineType: EngineType = EngineType.Stealth
     private var activeMtu: Int = TUN_MTU
     // Snapshotted from the (suspend) traffic settings in [startMobile] so the non-suspend
@@ -347,6 +448,12 @@ class OlcboxVpnService : VpnService() {
             }
         }
 
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            if (network == currentNetwork) {
+                singBox?.notifyDefaultInterface()
+            }
+        }
+
         private fun handleNetworkChange(network: Network, reason: String) {
             val caps = connectivityManager.getNetworkCapabilities(network) ?: return
             if (!caps.isUsableUpstream()) return
@@ -369,6 +476,8 @@ class OlcboxVpnService : VpnService() {
 
             val previousTransport = currentNetworkTransport
             val nextTransport = upstream.transportOrNull()
+            val rebuildWarp = OlcboxVpnState.warpIngress.value != null &&
+                (previousTransport == UpstreamTransport.Cellular) != (nextTransport == UpstreamTransport.Cellular)
             updateUnderlyingNetwork(upstream)
             addLog("Network $reason: ${getNetName(upstream)}")
 
@@ -379,7 +488,7 @@ class OlcboxVpnService : VpnService() {
                     } else {
                         requestTransportRecovery(
                             reason = "Upstream network changed",
-                            fullRestart = false,
+                            fullRestart = rebuildWarp,
                             delayMs = NETWORK_STABILITY_GRACE_MS,
                             setReconnectingImmediately = false
                         )
@@ -397,7 +506,7 @@ class OlcboxVpnService : VpnService() {
                     } else {
                         requestTransportRecovery(
                             reason = "Upstream network changed",
-                            fullRestart = false,
+                            fullRestart = rebuildWarp,
                             delayMs = NETWORK_STABILITY_GRACE_MS
                         )
                     }
@@ -410,6 +519,7 @@ class OlcboxVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        isDestroyed = false
         activeService = this
         // Boot / QS tile / widget can start this service with no Activity ever created, and the
         // language then never leaves its default -> notifications in the wrong language.
@@ -421,6 +531,7 @@ class OlcboxVpnService : VpnService() {
 
         // A killed process leaves the redirect rules pointing at a dead port = no internet at all.
         if (tproxyFlagFile.exists()) scope.launch { teardownTproxyRules() }
+        if (zapretRootFlagFile.exists()) scope.launch { stopZapretRootHelper() }
 
         installMobileCallbacks()
         observeSpeedNotificationSetting()
@@ -618,12 +729,19 @@ class OlcboxVpnService : VpnService() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        isDestroyed = true
         if (activeService === this) {
             activeService = null
         }
         VpnSocketProtectBridge.protect = null
+        runCatching { Xraybridge.setProtector(null) }
+        runCatching { Awg.setProtector(null) }
+        runCatching { Mobile.setLogWriter(null) }
+        runCatching { Freeturn.setCaptchaPresenter(null) }
+        runCatching { Freeturn.setLogWriter(null) }
+        runCatching { Awg.setLogWriter(null) }
         cleanup(stopService = false)
+        super.onDestroy()
     }
 
     override fun onRevoke() {
@@ -634,40 +752,18 @@ class OlcboxVpnService : VpnService() {
     }
 
     private fun installMobileCallbacks() {
-        mobileRuntime.setProtector(object : SocketProtector {
-            override fun protect(fd: Long): Boolean {
-                if (connectionMode.isTunless) return true
-                return this@OlcboxVpnService.protect(fd.toInt())
-            }
-        })
+        mobileRuntime.setProtector(mobileSocketProtector)
         // Register the xray/awg socket protectors process-wide (not just when those engines start),
         // so the per-server ping probes (xraybridge/awg MeasureDelay) always leave via the underlying
         // network and bypass the active TUN — otherwise, while connected through ANY engine, the probe
         // would ride the tunnel and report a bogus tunnel-inflated latency. See item: ping via main iface.
         runCatching {
-            Xraybridge.setProtector(object : XrayProtector {
-                override fun protect(fd: Long): Boolean {
-                    if (connectionMode.isTunless) return true
-                    return this@OlcboxVpnService.protect(fd.toInt())
-                }
-            })
+            Xraybridge.setProtector(xrayProtector)
         }.onFailure { Log.w(TAG, "xray setProtector failed", it) }
         runCatching {
-            Awg.setProtector(object : AwgProtector {
-                override fun protect(fd: Long): Boolean {
-                    if (connectionMode.isTunless) return true
-                    return this@OlcboxVpnService.protect(fd.toInt())
-                }
-            })
+            Awg.setProtector(awgProtector)
         }.onFailure { Log.w(TAG, "awg setProtector failed", it) }
-        Mobile.setLogWriter(object : LogWriter {
-            override fun writeLog(msg: String) {
-                val line = msg.trimEnd()
-                addLog("rtc: $line")
-                Log.v("olcrtc", line)
-                handleRtcLine(line)
-            }
-        })
+        Mobile.setLogWriter(rtcLogWriter)
     }
 
     private fun loadStartOptions(intent: Intent): StartOptions {
@@ -898,6 +994,9 @@ class OlcboxVpnService : VpnService() {
         }
 
         updateUnderlyingNetwork(upstream)
+        if (location.engine == EngineType.Zapret) {
+            ZapretSocksServer.invalidateAutoCache()
+        }
         stopMobileAndWait()
         coroutineContext.ensureActive()
         if (requestedGeneration != generation) return
@@ -1006,9 +1105,17 @@ class OlcboxVpnService : VpnService() {
         }
 
         vpnInterface = pfd
+        val pending = pendingProtectFds.toList()
+        pendingProtectFds.clear()
+        for (f in pending) {
+            val ok = runCatching { this@OlcboxVpnService.protect(f) }.getOrDefault(false)
+            Log.d(TAG, "safeProtect drained fd=$f -> $ok")
+        }
+        runCatching { Awg.protectSockets() }
+
         // Publish protect() so the independent Telegram-over-WARP proxy can keep its WARP UDP socket
         // out of this tun while it's up (see VpnSocketProtectBridge). Cleared on teardown.
-        VpnSocketProtectBridge.protect = { fd -> protect(fd) }
+        VpnSocketProtectBridge.protect = { fd -> safeProtect(fd.toLong()) }
         if (!startTun2socks(pfd)) {
             stopTransportProcesses(closeTun = true)
             return
@@ -1062,6 +1169,7 @@ class OlcboxVpnService : VpnService() {
             EngineType.MasterDns -> startMasterDnsCore(location, upstream, requestedGeneration, setErrorOnFailure)
             EngineType.OpenFlux -> startOpenFluxCore(location, requestedGeneration, setErrorOnFailure)
             EngineType.Snolc -> startSnolcCore(location, requestedGeneration, setErrorOnFailure)
+            EngineType.Zapret -> startZapretCore(location, upstream, requestedGeneration, setErrorOnFailure)
         }
     }
 
@@ -1086,7 +1194,8 @@ class OlcboxVpnService : VpnService() {
         val profileWantsXray = routingProfile != null &&
             (routingProfile.needsGeoFiles() || routingProfile.dnsHosts.isNotEmpty()) &&
             proxy.type in XRAY_SUPPORTED_TYPES
-        val useXray = resolveCore(proxy, globalCore) == ProxyCore.Xray || profileWantsXray
+        val isTproxy = connectionMode == AndroidConnectionMode.Tproxy
+        val useXray = !isTproxy && (resolveCore(proxy, globalCore) == ProxyCore.Xray || profileWantsXray)
         addLog("$label chaining proxy ${proxy.displayName()} over the tunnel (${if (useXray) "Xray" else "sing-box"})")
         if (useXray) {
             val assetPath = ensureGeoAssetPath(routingProfile)
@@ -1263,6 +1372,123 @@ class OlcboxVpnService : VpnService() {
             val staleRequest = requestedGeneration != generation
             val message = e.message ?: "Transport failed"
             addLog(if (staleRequest) "snolc start canceled: $message" else "snolc start failed: $message")
+            stopMobileAndWait()
+            if (!staleRequest && setErrorOnFailure) {
+                setStatus(VpnStatus.Error(message))
+                updateNotification(ns.notifConnectionFailed)
+            }
+            false
+        }
+    }
+
+    private suspend fun startZapretCore(
+        location: LocationConfig,
+        upstream: android.net.Network,
+        requestedGeneration: Long,
+        setErrorOnFailure: Boolean,
+    ): Boolean {
+        val zapret = (location.normalized().zapret ?: org.olcbox.app.data.model.ZapretConfig()).normalized()
+        return try {
+            if (connectionMode.isTunless) {
+                bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            }
+            waitForSocksPortReleased(socksListenPort, SOCKS_RELEASE_QUICK_TIMEOUT_MS)
+            if (isLocalSocksPortOpen(socksListenPort)) {
+                throw IllegalStateException("SOCKS port $socksListenPort is still in use")
+            }
+            activeProxyCore = ProxyCore.Auto
+            val protectTcp: (java.net.Socket) -> Unit = { socket ->
+                if (vpnInterface != null) {
+                    val ok = runCatching { this@OlcboxVpnService.protect(socket) }.getOrDefault(false)
+                    if (!ok) addLog("Zapret: protect(TCP) returned false")
+                } else {
+                    runCatching { (currentNetwork ?: upstream).bindSocket(socket) }
+                }
+            }
+            val protectUdp: (java.net.DatagramSocket) -> Unit = { datagram ->
+                if (vpnInterface != null) {
+                    val ok = runCatching { this@OlcboxVpnService.protect(datagram) }.getOrDefault(false)
+                    if (!ok) addLog("Zapret: protect(UDP) returned false")
+                } else {
+                    runCatching { (currentNetwork ?: upstream).bindSocket(datagram) }
+                }
+            }
+            val rootActive = if (zapret.rootMode) {
+                startZapretRootHelper(zapret)
+            } else {
+                if (zapretRootFlagFile.exists()) stopZapretRootHelper()
+                false
+            }
+            val effectiveZapret = if (rootActive && zapret.rootSplitSni) {
+                // Keep ClientHello unsplit up to MTU in userspace so NFQUEUE injects decoy + splits cleanly at wire level;
+                // oversized Post-Quantum ClientHellos (>1250B) are still TLS-record split in ZapretSocksServer.
+                zapret.copy(
+                    rootMode = true,
+                    rootSplitSni = true,
+                    tlsRecSplit = false,
+                    tcpSplit = false,
+                    disorder = false,
+                    oob = false,
+                )
+            } else if (rootActive) {
+                withContext(Dispatchers.IO) {
+                    ZapretSocksServer.resolveRuntimeConfig(
+                        config = zapret.copy(rootMode = true),
+                        protectSocket = protectTcp,
+                        protectDatagram = protectUdp,
+                        forceRefresh = false,
+                        log = { msg -> addLog(msg) },
+                    )
+                }.copy(rootMode = true)
+            } else {
+                withContext(Dispatchers.IO) {
+                    ZapretSocksServer.resolveRuntimeConfig(
+                        config = zapret.copy(rootMode = false),
+                        protectSocket = protectTcp,
+                        protectDatagram = protectUdp,
+                        forceRefresh = false,
+                        log = { msg -> addLog(msg) },
+                    )
+                }.copy(rootMode = false)
+            }
+            coroutineContext.ensureActive()
+            if (requestedGeneration != generation) {
+                addLog("Zapret start superseded")
+                return false
+            }
+            val server = zapretServer ?: ZapretSocksServer().also { zapretServer = it }
+            addLog("Starting Zapret DPI bypass on $socksListenHost:$socksListenPort (${effectiveZapret.summary()})")
+            server.start(
+                config = effectiveZapret,
+                listenHost = socksListenHost,
+                listenPort = socksListenPort,
+                socksUsername = socksUsername,
+                socksPassword = socksPassword,
+                protectSocket = protectTcp,
+                protectDatagram = protectUdp,
+                log = { msg -> addLog(msg) },
+            )
+            if (!awaitSocksPortOpen(socksListenPort, MOBILE_READY_TIMEOUT_MS)) {
+                throw IllegalStateException("Zapret SOCKS port $socksListenPort did not open")
+            }
+            coroutineContext.ensureActive()
+            if (requestedGeneration != generation) {
+                addLog("Zapret start superseded")
+                return false
+            }
+            addLog("Zapret ready on $socksListenHost:$socksListenPort")
+            publishActiveSocks()
+            true
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                addLog("Zapret start canceled")
+                stopMobileAndWait()
+            }
+            throw e
+        } catch (e: Exception) {
+            val staleRequest = requestedGeneration != generation
+            val message = e.message ?: "Zapret failed"
+            addLog(if (staleRequest) "Zapret start canceled: $message" else "Zapret start failed: $message")
             stopMobileAndWait()
             if (!staleRequest && setErrorOnFailure) {
                 setStatus(VpnStatus.Error(message))
@@ -1475,7 +1701,9 @@ class OlcboxVpnService : VpnService() {
                 throw IllegalStateException("SOCKS port $targetSocksPort is still in use")
             }
             waitForJitsiRoomCleanup(config.bypassProvider)
-            bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            if (connectionMode.isTunless) {
+                bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            }
             configureMobileTransport(config)
             applyTelemostCookies(config)
             lastMobileProvider = config.bypassProvider
@@ -1563,7 +1791,9 @@ class OlcboxVpnService : VpnService() {
         // With a proxy, MasterDNS listens on the internal chain port and the proxy dials through it.
         val masterDnsPort = if (useProxy) chainOlcrtcPort else socksListenPort
         return try {
-            bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            if (connectionMode.isTunless) {
+                bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            }
             waitForSocksPortReleased(socksListenPort, SOCKS_RELEASE_QUICK_TIMEOUT_MS)
             if (isLocalSocksPortOpen(socksListenPort)) {
                 throw IllegalStateException("SOCKS port $socksListenPort is still in use")
@@ -1594,9 +1824,7 @@ class OlcboxVpnService : VpnService() {
                 if (useProxy) "" else socksUsername,
                 if (useProxy) "" else socksPassword,
             )
-            client.setProtectSocket(object : MasterDnsSocketProtector {
-                override fun protect(fd: Long): Boolean = this@OlcboxVpnService.protect(fd.toInt())
-            })
+            client.setProtectSocket(masterDnsSocketProtector)
             client.setResolverBalancingStrategy(masterDns.balancingStrategy.toLong())
             client.setPacketDuplication(masterDns.packetDuplication.toLong())
             client.start()
@@ -1699,10 +1927,26 @@ class OlcboxVpnService : VpnService() {
         //  Client side: awgproxy SOCKS on awgLocalPort; the main proxy dials through it (olcRTC-style chain).
         //  Server side: awgproxy SOCKS is the exit; its UDP rides the main proxy through a core relay (warpRelay).
         var wireguardBaseDraft: ProxyProfile? = null
-        var secondProfileDraft: ProxyProfile? = configuredSecondProfile
+        val explicitWarpAwg = configuredSecondProfile?.takeIf {
+            !chained && config.warpEnabled && config.warpMode == WarpMode.Client &&
+                config.warpProtocol == WarpProtocol.Awg && it.type == ProxyProfile.TYPE_AMNEZIAWG
+        }
+        val cascadeExit = configuredSecondProfile.takeUnless { explicitWarpAwg != null }
+        var secondProfileDraft: ProxyProfile? = cascadeExit
         var warpAwgIniDraft: String? = null
         var warpChainPortDraft: Int? = null
         var warpRelayDraft: WarpRelay? = null
+        val cellularUpstream = upstream.transportOrNull() == UpstreamTransport.Cellular
+        val warpDataSource = LocationsDataSourceImpl(applicationContext)
+        var initialWarpRegistration: Result<String>? = null
+        suspend fun registerClientWarp(): Result<String> {
+            addLog("WARP: регистрирую отдельный профиль Cloudflare для каскада")
+            return runCatching { WarpConfigGenerator.registerClientAccount(upstream) }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    addLog("WARP: регистрация профиля не удалась: ${it.message}")
+                }
+        }
         if (config.warpEnabled) {
             val serverSide = config.warpMode == WarpMode.Server
             val awg = config.warpProtocol == WarpProtocol.Awg
@@ -1722,14 +1966,25 @@ class OlcboxVpnService : VpnService() {
             if (skipReason != null) {
                 addLog("ВНИМАНИЕ: WARP пропущен: $skipReason")
             } else {
-                val ini = obtainWarpIni(officialFirst = !awg)
+                val clientAwg = awg && !serverSide
+                val savedClientWarp = if (clientAwg && explicitWarpAwg == null) {
+                    warpDataSource.loadClientWarpConfig()?.takeIf {
+                        WarpHelper.isUsableCachedAccount(it, requireI1 = true)
+                    }
+                } else null
+                if (clientAwg && cellularUpstream && explicitWarpAwg == null && savedClientWarp == null) {
+                    initialWarpRegistration = registerClientWarp()
+                }
+                val ini = explicitWarpAwg?.awgConfig ?: savedClientWarp ?:
+                    initialWarpRegistration?.getOrNull() ?: obtainWarpIni(clientAwg)
                 if (ini == null) {
                     addLog("ВНИМАНИЕ: не удалось получить конфиг WARP, продолжаю БЕЗ WARP")
                 } else {
                     // Both protocols run in the awgproxy engine ("WireGuard" = the same INI without the
                     // obfuscation knobs): xray's built-in WireGuard needs ~30 s before its first byte through a
                     // proxy hop and resolves its endpoint through a DNS that is itself routed via this tunnel.
-                    val engineIni = WarpHelper.engineIni(ini, awg, initPackets = !serverSide)
+                    val engineIni = if (clientAwg) ini
+                    else WarpHelper.engineIni(ini, awg, initPackets = !serverSide, targetPort = 894)
                     if (serverSide) {
                         // An IP, never a domain: the core would resolve a domain through its own DNS, which is
                         // routed through this very tunnel.
@@ -1746,13 +2001,17 @@ class OlcboxVpnService : VpnService() {
                 }
             }
         }
+        val isClientWarp = warpAwgIniDraft != null && warpRelayDraft == null && profile.rawXrayConfig.isNullOrBlank()
         val wireguardBase = wireguardBaseDraft
-        val secondProfile = secondProfileDraft
         val warpAwgIni = warpAwgIniDraft
         val warpChainPort = warpChainPortDraft
         val warpRelay = warpRelayDraft
+        val blockCellularWarpQuic = warpAwgIni != null && warpRelay == null && cellularUpstream
+        if (blockCellularWarpQuic) addLog("WARP: мобильная сеть, блокирую UDP/443 для перехода на HTTPS по TCP")
         return try {
-            bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            if (connectionMode.isTunless) {
+                bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            }
 
             waitForSocksPortReleased(socksListenPort, SOCKS_RELEASE_QUICK_TIMEOUT_MS)
             if (isLocalSocksPortOpen(socksListenPort)) {
@@ -1785,7 +2044,46 @@ class OlcboxVpnService : VpnService() {
             // so keep QUIC unblocked and force the sing-box core (xray has no hysteria2).
             // WARP over AmneziaWG on the CLIENT side: raise awgproxy first — the main proxy dials through its
             // SOCKS. (On the SERVER side awgproxy starts AFTER the core, whose relay it sends its UDP to.)
-            if (warpAwgIni != null && warpRelay == null) startWarpAwg(warpAwgIni)
+            val warpExitProfile = if (blockCellularWarpQuic && isClientWarp) {
+                resolveWarpExitOnUpstream(profile, upstream)
+            } else profile
+            val secondProfile = if (isClientWarp) warpExitProfile else secondProfileDraft
+            bindAwgToUpstream = cellularUpstream && warpRelay == null
+            if (warpAwgIni != null && warpRelay == null) {
+                val ini = if (config.warpProtocol == WarpProtocol.Awg) {
+                    suspend fun probe(candidates: List<String>): String? = candidates.firstOrNull { candidate ->
+                        coroutineContext.ensureActive()
+                        val (host, port) = WarpHelper.endpointOf(candidate)
+                        val reserved = WarpHelper.isUsableCachedAccount(candidate, requireI1 = false)
+                        addLog("WARP: проверяю AmneziaWG через $host:$port (Reserved=$reserved)")
+                        startWarpAwg(candidate)
+                        val ready = checkWarpSocks(warpExitProfile)
+                        addLog(if (ready) "WARP: рабочий туннель передаёт данные" else "WARP: рабочий туннель не прошёл проверку")
+                        if (!ready) Awg.stop()
+                        ready
+                    }
+                    addLog("WARP: ядро AmneziaWG ${Awg.version()}")
+                    if (explicitWarpAwg != null) addLog("WARP: использую конфигурацию выбранной AmneziaWG-локации")
+                    val candidates = if (explicitWarpAwg != null) listOf(warpAwgIni)
+                    else WarpHelper.clientAwgCandidates(warpAwgIni, preferReserved = cellularUpstream)
+                    var registered = initialWarpRegistration?.getOrNull()
+                    val ready = probe(candidates) ?: run {
+                        check(explicitWarpAwg == null) {
+                            "WARP: выбранная AmneziaWG-локация не смогла подключиться к VLESS."
+                        }
+                        val fresh = if (initialWarpRegistration?.isSuccess != true) {
+                            registerClientWarp().getOrNull()
+                        } else null
+                        checkNotNull(fresh) { "WARP: ни один адрес с текущим профилем не передаёт данные." }
+                        registered = fresh
+                        probe(WarpHelper.clientAwgCandidates(fresh, preferReserved = cellularUpstream))
+                            ?: error("WARP: новый профиль Cloudflare не передаёт данные через AmneziaWG.")
+                    }
+                    registered?.let { warpDataSource.saveClientWarpConfig(it) }
+                    ready
+                } else warpAwgIni.also { startWarpAwg(it) }
+                OlcboxVpnState.setWarpIngress(WarpHelper.endpointOf(ini))
+            }
             val isAwg = profile.type == ProxyProfile.TYPE_AMNEZIAWG
             val isHy2 = profile.type == ProxyProfile.TYPE_HYSTERIA2
             // Naive (NaïveProxy) is a native sing-box outbound (cronet) — xray has no equivalent.
@@ -1797,11 +2095,12 @@ class OlcboxVpnService : VpnService() {
             val isOpenVpn = profile.type == ProxyProfile.TYPE_OPENVPN
             val hasOpenVpn = isOpenVpn || secondProfile?.type == ProxyProfile.TYPE_OPENVPN
             val effectiveProfile = when {
+                isClientWarp -> localSocksProfile("WARP", awgLocalPort)
                 isAwg -> prepareAmneziaWgProxy(profile)
                 isTrustTunnel -> prepareTrustTunnelProxy(profile)
                 else -> profile
             }
-            val isLocalUdpTunnel = isAwg || isTrustTunnel
+            val isLocalUdpTunnel = isAwg || isTrustTunnel || isClientWarp
 
             // Happ-style routing profile (per-location override → global default), if any.
             val profilesState = loadRoutingProfilesState()
@@ -1823,9 +2122,14 @@ class OlcboxVpnService : VpnService() {
 
             // App-wide engine default (Auto/sing-box/Xray); applied only when the location core is Auto
             // and the transport doesn't force a core — a per-location choice still wins (see resolvedCore).
+            val isTproxy = connectionMode == AndroidConnectionMode.Tproxy
             val globalCore = loadAppBehavior().globalProxyCore
-            activeProxyCore =
-                if (isLocalUdpTunnel || isHy2 || isNaive || hasOpenVpn) ProxyCore.SingBox else config.resolvedCore(globalCore)
+            activeProxyCore = when {
+                isTproxy || isAwg || isTrustTunnel || isHy2 || isNaive || hasOpenVpn -> ProxyCore.SingBox
+                isClientWarp && profile.requiresXray() -> ProxyCore.Xray
+                isClientWarp -> config.copy(proxy = profile, proxy2 = null).resolvedCore(globalCore)
+                else -> config.resolvedCore(globalCore)
+            }
             // Only the RU-domain blocklist (regexp DNS hosts) and a profile's dns.hosts are Xray-only;
             // geo selectors work on BOTH cores (sing-box resolves geoip:/geosite: via remote .srs it
             // downloads itself), so geo must NOT force Xray — otherwise a missing geoip.dat would drop
@@ -1843,11 +2147,11 @@ class OlcboxVpnService : VpnService() {
             // A user-supplied full Xray JSON (dns / routing / balancers / custom fields) can ONLY run
             // verbatim on xray-core. Force Xray so the whole template is honored instead of falling to
             // sing-box, which would rebuild from the parsed profile and drop everything but the outbound.
-            if (!effectiveProfile.rawXrayConfig.isNullOrBlank()) {
+            if (!isTproxy && !effectiveProfile.rawXrayConfig.isNullOrBlank()) {
                 if (activeProxyCore != ProxyCore.Xray) addLog("Raw Xray config present → forcing Xray core")
                 activeProxyCore = ProxyCore.Xray
             }
-            if (activeProxyCore == ProxyCore.SingBox &&
+            if (!isTproxy && activeProxyCore == ProxyCore.SingBox &&
                 (loadTrafficSettings().blockRuDomains || profileWantsXray) &&
                 effectiveProfile.rawOutbound.isNullOrBlank() &&
                 effectiveProfile.type in XRAY_SUPPORTED_TYPES
@@ -1864,7 +2168,7 @@ class OlcboxVpnService : VpnService() {
             // downloads its own .srs rule-sets through the tunnel, so it keeps working — which is exactly
             // why routing "only works on sing-box/AmneziaWG, not xray". Fall back to sing-box when the
             // transport allows it (plain vless/ws/reality; not xhttp or a raw Xray template).
-            if (activeProxyCore == ProxyCore.Xray &&
+            if (!isClientWarp && activeProxyCore == ProxyCore.Xray &&
                 routingProfile?.needsGeoFiles() == true &&
                 effectiveProfile.rawXrayConfig.isNullOrBlank() &&
                 !effectiveProfile.requiresXray() &&
@@ -1876,7 +2180,7 @@ class OlcboxVpnService : VpnService() {
             }
             // The cascade runs both hops in one core. An xhttp second proxy can only run on Xray, so
             // force it (overriding the geo fallback above) — sing-box can't carry xhttp.
-            if (secondProfile?.requiresXray() == true && activeProxyCore != ProxyCore.Xray) {
+            if (!isTproxy && secondProfile?.requiresXray() == true && activeProxyCore != ProxyCore.Xray) {
                 activeProxyCore = ProxyCore.Xray
                 addLog("Second (cascade) proxy uses xhttp → forcing Xray core")
             }
@@ -1902,7 +2206,8 @@ class OlcboxVpnService : VpnService() {
                     addLog("Каскад: 2-й прокси ЗАДАН, но ссылка неполная/не распозналась — он отброшен, выход через 1-й прокси")
             }
             if (activeProxyCore == ProxyCore.Xray) {
-                val rawXray = effectiveProfile.rawXrayConfig
+                val xrayProfile = if (isClientWarp) warpExitProfile else effectiveProfile
+                val rawXray = xrayProfile.rawXrayConfig
                 var assetPath = ""
                 val json = if (!rawXray.isNullOrBlank()) {
                     // User-supplied full Xray config (e.g. a Happ/Remnawave JSON subscription): run it
@@ -1952,13 +2257,15 @@ class OlcboxVpnService : VpnService() {
                         warpChainPort = warpChainPort,
                         warpExitPort = if (warpRelay != null) awgLocalPort else null,
                         warpRelay = warpRelay,
+                        blockClientQuic = blockCellularWarpQuic,
                     )
                 } else {
                     // Download geoip.dat/geosite.dat if the profile needs them (no-op when present).
                     assetPath = ensureGeoAssetPath(routingProfile)
                     XrayConfig.build(
-                        profile = effectiveProfile,
+                        profile = xrayProfile,
                         listenPort = socksListenPort,
+                        blockClientQuic = blockCellularWarpQuic,
                         listenHost = socksListenHost,
                         socksUsername = socksUsername,
                         socksPassword = socksPassword,
@@ -1981,7 +2288,7 @@ class OlcboxVpnService : VpnService() {
                         keepFlowOnChain = wireguardBase != null || warpChainPort != null,
                         warpRelay = warpRelay,
                         routingProfile = xrayRoutingProfile(routingProfile, assetPath),
-                        secondProfile = secondProfile,
+                        secondProfile = if (isClientWarp) cascadeExit else secondProfile,
                         bypassLan = loadRouting(expandAsn = false).bypassLan,
                         // FakeDNS translated from the imported JSON config — the sing-box branch below
                         // has always honored it; on Xray it used to be dropped on the floor.
@@ -1991,7 +2298,7 @@ class OlcboxVpnService : VpnService() {
                 if (config.fakeDns != null && rawXray.isNullOrBlank()) {
                     addLog("FakeDNS spec present → enabling Xray fakedns (pool ${config.fakeDns!!.inet4Range}, ${config.fakeDns!!.blockRegex.size} block rules)")
                 }
-                addLog("Starting Xray engine=${config.engine}, server=${effectiveProfile.server}:${effectiveProfile.serverPort}")
+                addLog("Starting Xray engine=${config.engine}, server=${xrayProfile.server}:${xrayProfile.serverPort}")
                 xrayEngine().start(json, assetPath)
             } else {
                 // AmneziaWG is a full UDP tunnel: it carries QUIC natively, so don't block QUIC
@@ -2012,7 +2319,7 @@ class OlcboxVpnService : VpnService() {
                     hijackDns = tproxyPortOrNull != null,
                     socksUsername = socksUsername,
                     socksPassword = socksPassword,
-                    olcrtcChainPort = if (chained) chainPort else warpChainPort,
+                    olcrtcChainPort = if (chained) chainPort else warpChainPort.takeUnless { isClientWarp },
                     olcrtcChainUser = if (chained) socksUsername else "",
                     olcrtcChainPass = if (chained) socksPassword else "",
                     wireguardBase = wireguardBase,
@@ -2025,7 +2332,7 @@ class OlcboxVpnService : VpnService() {
                     singboxGeositeBase = profilesState.singboxGeositeBase,
                     singboxGeoipBase = profilesState.singboxGeoipBase,
                     // A naive+quic server needs its own QUIC uplink unblocked too.
-                    blockQuic = !(isLocalUdpTunnel || isHy2 || hasOpenVpn || (isNaive && effectiveProfile.naiveQuic)),
+                    blockQuic = blockCellularWarpQuic || !(isLocalUdpTunnel || isHy2 || hasOpenVpn || (isNaive && effectiveProfile.naiveQuic)),
                     sniffOverrideDestination = isLocalUdpTunnel,
                     // STRICT "IPv4 only": forceFamilyResolve (default true) keeps the `::/0 reject` so a real
                     // IPv6 destination never leaves. This stays on EVEN with fakeip — but fakeip now also
@@ -2095,12 +2402,20 @@ class OlcboxVpnService : VpnService() {
         return try {
             check(config.engine == EngineType.Standard) { "Mieru supports Standard mode only (not olcRTC Chain)" }
             check(!config.warpEnabled) { "WARP chaining is not supported for the standalone Mieru core" }
-            bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            if (connectionMode.isTunless) {
+                bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            }
             waitForSocksPortReleased(socksListenPort, SOCKS_RELEASE_QUICK_TIMEOUT_MS)
             check(!isLocalSocksPortOpen(socksListenPort)) { "SOCKS port $socksListenPort is still in use" }
             activeProxyCore = ProxyCore.Auto
             addLog("Starting Mieru on 127.0.0.1:$socksListenPort")
-            mieruProcess.start(applicationContext, profile.mieruConfig, socksListenPort)
+            mieruProcess.start(
+                context = applicationContext,
+                shareLink = profile.mieruConfig,
+                listenPort = socksListenPort,
+                username = socksUsername,
+                password = socksPassword,
+            )
             coroutineContext.ensureActive()
             if (requestedGeneration != generation) {
                 mieruProcess.stop()
@@ -2176,7 +2491,9 @@ class OlcboxVpnService : VpnService() {
             return false
         }
         return try {
-            bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            if (connectionMode.isTunless) {
+                bindProcessToNetwork(upstream, "Bound to ${getNetName(upstream)}")
+            }
 
             waitForSocksPortReleased(socksListenPort, SOCKS_RELEASE_QUICK_TIMEOUT_MS)
             if (isLocalSocksPortOpen(socksListenPort)) {
@@ -2276,29 +2593,12 @@ class OlcboxVpnService : VpnService() {
                 // freeturn client: local WireGuard entry listener tunnelling through VK.
                 Freeturn.setDebug(false)
                 Freeturn.setAutoCaptcha(vk.autoCaptcha)
-                Freeturn.setLogWriter(object : FreeturnLogWriter {
-                    override fun writeLog(line: String) {
-                        val trimmed = line.trimEnd()
-                        addLog("vkturn: $trimmed")
-                        Log.v("vkturn", trimmed)
-                    }
-                })
+                Freeturn.setLogWriter(freeturnLogWriter)
                 // VK auth may hit a Smart Captcha the auto-solver can't pass (status=BOT). Without a
                 // presenter freeturn falls back to "open localhost:8765 in a browser", which nothing on
                 // Android ever does — the relay then never allocates and the tunnel black-holes. Route
                 // the captcha page into the app instead: a WebView dialog + a heads-up notification.
-                Freeturn.setCaptchaPresenter(object : FreeturnCaptchaPresenter {
-                    override fun show(url: String) {
-                        addLog("VK-TURN: manual captcha required — opening $url in-app")
-                        OlcboxVpnState.setVkCaptchaUrl(url)
-                        notifyVkCaptcha(url)
-                    }
-
-                    override fun hide() {
-                        OlcboxVpnState.setVkCaptchaUrl(null)
-                        cancelVkCaptchaNotification()
-                    }
-                })
+                Freeturn.setCaptchaPresenter(freeturnCaptchaPresenter)
                 // bond=1 в старых ссылках ядро 3.2.0 просто игнорирует (раньше оно падало на нём в
                 // udp-режиме, поэтому поле вырезалось здесь), так что URI уходит как есть.
                 val freeturnUri = vk.uri
@@ -2508,7 +2808,8 @@ class OlcboxVpnService : VpnService() {
             // Xray alone can serve — an xhttp/splithttp link, a raw Xray config, or simply the user's
             // "Xray" core choice — because the chain was force-built on sing-box, which cannot speak
             // those transports. With the AWG SOCKS as the chain's base detour both cores work.
-            val useXray = proxyForCore != null &&
+            val isTproxy = connectionMode == AndroidConnectionMode.Tproxy
+            val useXray = !isTproxy && proxyForCore != null &&
                 (vk.resolvedProxyCore(proxyForCore, globalCore) == ProxyCore.Xray || profileWantsXray)
 
             if (useXray) {
@@ -2814,7 +3115,7 @@ class OlcboxVpnService : VpnService() {
             context = applicationContext,
             workDir = singBoxWorkDir(),
             tempDir = File(cacheDir, "singbox"),
-            protect = { fd -> protect(fd) },
+            protect = { fd -> safeProtect(fd.toLong()) },
             log = { addLog(it) },
             underlyingNetwork = { currentNetwork }
         ).also { singBox = it }
@@ -2822,7 +3123,7 @@ class OlcboxVpnService : VpnService() {
 
     private fun xrayEngine(): XrayEngine {
         return xray ?: XrayEngine(
-            protect = { fd -> protect(fd) },
+            protect = { fd -> safeProtect(fd.toLong()) },
             log = { addLog(it) }
         ).also { xray = it }
     }
@@ -2847,6 +3148,7 @@ class OlcboxVpnService : VpnService() {
         EngineType.MasterDns -> masterDnsClient?.isRunning == true && (!masterDnsProxyActive || proxyCoreRunning())
         EngineType.OpenFlux -> openFluxProcess?.isAlive == true && (!openFluxProxyActive || proxyCoreRunning())
         EngineType.Snolc -> snolcProcess?.isAlive == true && (!snolcProxyActive || proxyCoreRunning())
+        EngineType.Zapret -> zapretServer?.isRunning == true
     }
 
     private suspend fun awaitSocksPortOpen(port: Int, timeoutMs: Long): Boolean {
@@ -3124,6 +3426,103 @@ class OlcboxVpnService : VpnService() {
             }.getOrDefault(-1)
             if (code == 0) tproxyFlagFile.delete()
         }
+    }
+
+    private suspend fun startZapretRootHelper(config: org.olcbox.app.data.model.ZapretConfig): Boolean =
+        withContext(Dispatchers.IO) {
+            stopZapretRootHelperSync()
+            val binFile = File(applicationInfo.nativeLibraryDir, "libzapretroot.so")
+            if (!binFile.exists()) {
+                addLog("Zapret Root: libzapretroot.so не найден, используется обычный режим")
+                return@withContext false
+            }
+            val safeSni = config.rootDecoySni
+                .filter { it.isLetterOrDigit() || it == '.' || it == '-' }
+                .ifBlank { org.olcbox.app.data.model.ZapretConfig.DEFAULT_ROOT_DECOY_SNI }
+            val uid = android.os.Process.myUid()
+            val args = buildString {
+                append('"').append(binFile.absolutePath).append('"')
+                append(" --queue 240")
+                append(" --ttl ").append(config.rootFakeTtl.coerceIn(1, 16))
+                append(" --sni ").append(safeSni)
+                append(" --repeats ").append(config.rootFakeCount.coerceIn(1, 5))
+                append(" --badsum ").append(if (config.rootBadSum) 1 else 0)
+                append(" --split-sni ").append(if (config.rootSplitSni) 1 else 0)
+            }
+            val cmd = """
+                export PATH=/system/bin:/system/xbin:/vendor/bin:${'$'}PATH
+                IPT=$(command -v iptables || echo /system/bin/iptables)
+                if [ "${'$'}(id -u)" != "0" ]; then echo "ERR_NO_ROOT"; exit 1; fi
+                while ${'$'}IPT -t mangle -D OUTPUT -m owner --uid-owner $uid -p tcp -m multiport --dports 80,443 -m connbytes --connbytes 1:6 --connbytes-dir original --connbytes-mode packets -m mark ! --mark 0x20000/0x20000 -j NFQUEUE --queue-num 240 --queue-bypass 2>/dev/null; do :; done
+                while ${'$'}IPT -t mangle -D OUTPUT -m owner --uid-owner $uid -p tcp --dport 443 -m mark ! --mark 0x20000/0x20000 -j NFQUEUE --queue-num 240 --queue-bypass 2>/dev/null; do :; done
+                if ${'$'}IPT -t mangle -I OUTPUT -m owner --uid-owner $uid -p tcp -m multiport --dports 80,443 -m connbytes --connbytes 1:6 --connbytes-dir original --connbytes-mode packets -m mark ! --mark 0x20000/0x20000 -j NFQUEUE --queue-num 240 --queue-bypass 2>/dev/null; then
+                    :
+                elif ${'$'}IPT -t mangle -I OUTPUT -m owner --uid-owner $uid -p tcp --dport 443 -m mark ! --mark 0x20000/0x20000 -j NFQUEUE --queue-num 240 --queue-bypass 2>/dev/null; then
+                    :
+                else
+                    echo "ERR_NO_NFQUEUE"
+                    exit 2
+                fi
+                exec $args
+            """.trimIndent()
+            return@withContext try {
+                zapretRootFlagFile.writeText(uid.toString())
+                val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+                zapretRootProcess = proc
+                val reader = proc.inputStream.bufferedReader()
+                val firstLine = withTimeoutOrNull(2_500L) { reader.readLine() }
+                if (firstLine != null && firstLine.startsWith("zapret_root: active")) {
+                    zapretRootActive = true
+                    addLog("Zapret Root включён: $firstLine")
+                    thread(name = "ZapretRootLog", isDaemon = true) {
+                        runCatching {
+                            reader.forEachLine { line -> addLog(line) }
+                        }
+                    }
+                    true
+                } else {
+                    addLog("Zapret Root не запущен (${firstLine ?: "timeout/denied"}) — используется обычный режим")
+                    stopZapretRootHelperSync()
+                    false
+                }
+            } catch (e: Exception) {
+                addLog("Zapret Root ошибка: ${e.message} — используется обычный режим")
+                stopZapretRootHelperSync()
+                false
+            }
+        }
+
+    private suspend fun stopZapretRootHelper() = withContext(Dispatchers.IO) {
+        stopZapretRootHelperSync()
+    }
+
+    private fun stopZapretRootHelperSync() {
+        val wasFlagged = zapretRootFlagFile.exists()
+        val hadProcess = zapretRootProcess != null
+        zapretRootActive = false
+        zapretRootProcess?.let { p ->
+            runCatching { p.destroy() }
+            if (runCatching { !p.waitFor(1, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(true)) {
+                runCatching { p.destroyForcibly() }
+            }
+        }
+        zapretRootProcess = null
+        if (!wasFlagged && !hadProcess) return
+        val uid = runCatching { zapretRootFlagFile.readText().trim().toIntOrNull() }.getOrNull()
+            ?: android.os.Process.myUid()
+        val script = """
+            export PATH=/system/bin:/system/xbin:/vendor/bin:${'$'}PATH
+            IPT=$(command -v iptables || echo /system/bin/iptables)
+            pkill -f libzapretroot.so 2>/dev/null || true
+            while ${'$'}IPT -t mangle -D OUTPUT -m owner --uid-owner $uid -p tcp -m multiport --dports 80,443 -m connbytes --connbytes 1:6 --connbytes-dir original --connbytes-mode packets -m mark ! --mark 0x20000/0x20000 -j NFQUEUE --queue-num 240 --queue-bypass 2>/dev/null; do :; done
+            while ${'$'}IPT -t mangle -D OUTPUT -m owner --uid-owner $uid -p tcp --dport 443 -m mark ! --mark 0x20000/0x20000 -j NFQUEUE --queue-num 240 --queue-bypass 2>/dev/null; do :; done
+        """.trimIndent()
+        val code = runCatching {
+            val p = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
+            p.inputStream.readBytes()
+            p.waitFor()
+        }.getOrDefault(-1)
+        if (code == 0) zapretRootFlagFile.delete()
     }
 
     private fun establishSystemVpnTunnel(): ParcelFileDescriptor? {
@@ -3518,6 +3917,7 @@ class OlcboxVpnService : VpnService() {
     }
 
     private suspend fun stopVisibleVpnProcesses() {
+        OlcboxVpnState.setWarpIngress(null)
         val tunThread = tun2socksThread
         stopAuthenticatedSocksProxy()
         stopTun2socks()
@@ -3595,6 +3995,8 @@ class OlcboxVpnService : VpnService() {
     }
 
     private fun stopMobile() {
+        bindAwgToUpstream = false
+        OlcboxVpnState.setWarpIngress(null)
         OlcboxVpnState.activeSocks = null
         runCatching { singBox?.stop() }
         runCatching { xray?.stop() }
@@ -3625,6 +4027,9 @@ class OlcboxVpnService : VpnService() {
         }
         snolcProcess = null
         snolcProxyActive = false
+        runCatching { zapretServer?.stop() }
+        zapretServer = null
+        stopZapretRootHelperSync()
         runCatching { Awg.stop() }
         stopTrustTunnelProcess()
         val provider = lastMobileProvider
@@ -3655,26 +4060,67 @@ class OlcboxVpnService : VpnService() {
 
     /**
      * The cached WARP account (shared with the Telegram-over-WARP proxy) as an AmneziaWG-style INI, or a
-     * fresh one: [officialFirst] registers straight with Cloudflare (plain WireGuard, "the official way")
-     * before the third-party generators. Null — and a log line saying why — when nothing could be obtained.
+     * fresh one. Client AmneziaWG prefers the pre-registered accounts used by 3.7.3.
      */
-    private suspend fun obtainWarpIni(officialFirst: Boolean): String? {
+    private suspend fun obtainWarpIni(clientAwg: Boolean): String? {
         val ds = LocationsDataSourceImpl(applicationContext)
         var ini = runCatching { ds.loadTelegramWarpConfig() }.getOrNull()
         if (!ini.isNullOrBlank() && !ini.contains("PrivateKey", ignoreCase = true)) ini = null
+        if (!clientAwg && !ini.isNullOrBlank() && !WarpHelper.isUsableCachedAccount(ini, requireI1 = false)) {
+            addLog("WARP: сохранённый конфиг не содержит корректные Reserved, выполняю перегенерацию…")
+            ini = null
+        }
+
         if (ini.isNullOrBlank()) {
             addLog("WARP: генерирую конфиг Cloudflare WARP…")
-            ini = runCatching { WarpConfigGenerator.generate(officialFirst) }
+            ini = runCatching { WarpConfigGenerator.generate(officialFirst = !clientAwg) }
                 .onFailure { addLog("WARP: генерация не удалась: ${it.message}") }
                 .getOrNull()
-            if (ini != null) runCatching { ds.saveTelegramWarpConfig(ini) }
+            if (ini != null) {
+                runCatching { ds.saveTelegramWarpConfig(ini) }
+            }
         }
         return ini?.takeIf { it.isNotBlank() }
     }
 
+    private suspend fun resolveWarpExitOnUpstream(profile: ProxyProfile, upstream: Network): ProxyProfile {
+        val host = profile.server
+        if (host.isBlank() || !profile.rawOutbound.isNullOrBlank() || ':' in host ||
+            host.all { it.isDigit() || it == '.' }
+        ) return profile
+        val ip = try {
+            withContext(Dispatchers.IO) {
+                val addresses = upstream.getAllByName(host)
+                (addresses.firstOrNull { it is java.net.Inet4Address } ?: addresses.firstOrNull())?.hostAddress
+            }
+        } catch (e: java.net.UnknownHostException) {
+            addLog("WARP: не удалось разрешить $host в мобильной сети")
+            null
+        } ?: return profile
+        addLog("WARP: адрес VLESS получен через мобильную сеть, TCP идёт через WARP: $ip")
+        return WarpHelper.exitByIp(profile, ip)
+    }
+
+    private suspend fun checkWarpSocks(profile: ProxyProfile): Boolean = withContext(Dispatchers.IO) {
+        val target = if (profile.rawXrayConfig.isNullOrBlank() &&
+            profile.server.isNotBlank() && profile.serverPort in 1..65535
+        ) InetSocketAddress.createUnresolved(profile.server, profile.serverPort)
+        else InetSocketAddress.createUnresolved("1.1.1.1", 443)
+        val socks = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", awgLocalPort))
+        try {
+            // Leave name resolution to awgproxy so the check also covers DNS inside WARP.
+            Socket(socks).use { it.connect(target, 8_000) }
+            true
+        } catch (e: java.io.IOException) {
+            addLog("WARP: SOCKS CONNECT к ${target.hostString}:${target.port}: ${e.message}")
+            false
+        }
+    }
+
     /** Raises awgproxy for the WARP INI on [awgLocalPort] (the same engine as a standalone AmneziaWG). */
     private suspend fun startWarpAwg(ini: String) {
-        addLog("WARP: запускаю AmneziaWG на 127.0.0.1:$awgLocalPort")
+        val (host, port) = WarpHelper.endpointOf(ini)
+        addLog("WARP: запускаю AmneziaWG на 127.0.0.1:$awgLocalPort via $host:$port (I1=${ini.contains("I1 =")})")
         prepareAmneziaWgProxy(ProxyProfile(tag = "WARP", type = ProxyProfile.TYPE_AMNEZIAWG, awgConfig = ini))
     }
 
@@ -3692,18 +4138,15 @@ class OlcboxVpnService : VpnService() {
         // emits errors, so a stalled handshake (tunnel up, no data) logs nothing. AWG is a low-volume
         // control path (handshakes aren't per-packet), so this doesn't spam the journal during transfer.
         Awg.setDebug(true)
-        Awg.setLogWriter(object : AwgLogWriter {
-            override fun writeLog(line: String) {
-                val trimmed = line.trimEnd()
-                addLog("awg: $trimmed")
-                Log.v("awg", trimmed)
-            }
-        })
+        Awg.setLogWriter(awgLogWriter)
         val listen = "127.0.0.1:$awgLocalPort"
         addLog("Starting AmneziaWG SOCKS on $listen")
         Awg.start(profile.awgConfig, listen)
         if (!awaitSocksPortOpen(awgLocalPort, MOBILE_READY_TIMEOUT_MS)) {
             throw IllegalStateException("AmneziaWG SOCKS port $awgLocalPort did not open")
+        }
+        if (vpnInterface != null) {
+            runCatching { Awg.protectSockets() }
         }
         return localSocksProfile(profile.tag.ifBlank { "AmneziaWG" }, awgLocalPort)
     }
@@ -3816,9 +4259,9 @@ class OlcboxVpnService : VpnService() {
     private suspend fun loadRoutingProfilesState(): RoutingProfilesState {
         val raw = runCatching {
             applicationContext.vpnPrefDataStore.data.first()[KEY_ANDROID_ROUTING_PROFILES]
-        }.getOrNull() ?: return RoutingProfilesState()
+        }.getOrNull() ?: return RoutingProfilesState().withPresets()
         return runCatching { Json.decodeFromString(RoutingProfilesState.serializer(), raw) }
-            .getOrDefault(RoutingProfilesState())
+            .getOrDefault(RoutingProfilesState()).withPresets()
     }
 
     /** The Happ-style routing profile in effect for [config]: per-location override → global default. */
@@ -4365,6 +4808,7 @@ class OlcboxVpnService : VpnService() {
 
     private fun cleanupVpnInterface() {
         VpnSocketProtectBridge.protect = null
+        pendingProtectFds.clear()
         runCatching { vpnInterface?.close() }
         vpnInterface = null
     }
@@ -4442,15 +4886,13 @@ class OlcboxVpnService : VpnService() {
             setUnderlyingNetworks(if (network != null) arrayOf(network) else null)
         }
         // Proxy (SOCKS) mode has no TUN, so setUnderlyingNetworks above is a no-op and the
-        // process→network binding is the ONLY route out for the cores. Whenever the upstream handle
-        // changes (a benign Wi-Fi refresh swaps the Network object, a fallback to another network, …)
-        // the old binding goes STALE and traffic silently dies — and because currentNetwork now equals
-        // the new upstream, the watchdog's rebind check never fires. Re-pin here so every handle swap
-        // immediately re-routes the cores. null = lost network → unbinds (matches the wait-for-network
-        // path). Only while a core is live; the initial connect binds explicitly in startXxxCore.
+        // process→network binding is the ONLY route out for the cores. In TUN mode, binding the
+        // process to wlan0 breaks loopback (127.0.0.1) routing, so it is strictly kept unbound.
         if (connectionMode.isTunless && coreRunning()) {
             bindProcessToNetwork(network)
         }
+        runCatching { Awg.protectSockets() }
+        singBox?.notifyDefaultInterface()
     }
 
     private fun Network.transportOrNull(): UpstreamTransport? {
@@ -4883,7 +5325,7 @@ class OlcboxVpnService : VpnService() {
             dstPort: Int
         ): Boolean {
             val service = activeService ?: return true
-            return service.isConnectionAllowed(protocol, srcIp, srcPort, dstIp, dstPort)
+            return runCatching { service.isConnectionAllowed(protocol, srcIp, srcPort, dstIp, dstPort) }.getOrDefault(true)
         }
 
         @Volatile

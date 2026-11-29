@@ -131,7 +131,9 @@ class DesktopTelegramProxy(
                 healthJob = null
                 running = false
                 activeEndpoint = null
-                runCatching { YpTunCore.tgAwgStop() }
+                if (YpTunCore.isInitialized) {
+                    runCatching { YpTunCore.tgAwgStop() }
+                }
                 _state.value = TelegramProxyState.Stopped
                 log("Telegram proxy: stopped")
             }
@@ -140,7 +142,9 @@ class DesktopTelegramProxy(
 
     fun close() {
         YpTunCore.logSinks.remove(::onCoreLog)
-        runCatching { YpTunCore.tgAwgStop() }
+        if (YpTunCore.isInitialized) {
+            runCatching { YpTunCore.tgAwgStop() }
+        }
         scope.cancel()
     }
 

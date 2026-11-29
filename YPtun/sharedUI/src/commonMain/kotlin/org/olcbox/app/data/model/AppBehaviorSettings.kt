@@ -31,6 +31,8 @@ data class CustomGroup(
 data class AppBehaviorSettings(
     /** Auto-connect the selected configuration when the app is launched. */
     val autoConnectOnLaunch: Boolean = false,
+    /** Always relaunch YPtun with Administrator rights at Windows startup (installed and portable). */
+    val alwaysRunAsAdmin: Boolean = false,
     /** Show the round "Авто = fastest server" satellite button next to the connect button on Home. */
     val showAutoButton: Boolean = true,
     /** Show the per-subscription / folder / custom-list "fastest server" button in the Home list headers. */
