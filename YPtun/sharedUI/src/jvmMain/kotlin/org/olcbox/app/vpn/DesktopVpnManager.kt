@@ -173,6 +173,11 @@ class DesktopVpnManager private constructor(
 
     override fun needsPermission(): Boolean = false
 
+    /** Warms up the native engine library off the UI thread after window creation. */
+    fun warmUpNativeCoreAsync() {
+        scope.launch { runCatching { engineController.isSupported } }
+    }
+
     override fun startVpn() = beginStart(auto = false)
 
     private fun beginStart(auto: Boolean) {

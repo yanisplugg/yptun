@@ -30,6 +30,10 @@ internal class DesktopZapretRoot(
     suspend fun start(config: ZapretConfig): Boolean = withContext(Dispatchers.IO) {
         stop()
         val n = config.normalized()
+        if (DesktopPaths.os == DesktopOs.Windows && !DesktopElevation.isElevated()) {
+            log("Zapret Root (WinDivert) на Windows требует прав администратора — запустите YPtun с правами администратора; используется обычный ALT-режим")
+            return@withContext false
+        }
         val binary = DesktopNativeAssets.resolveZapretRootBinary() ?: run {
             log("Zapret Root: нативный helper для ${DesktopPaths.os} недоступен, используется обычный ALT-режим")
             return@withContext false
@@ -47,13 +51,14 @@ internal class DesktopZapretRoot(
 
     private suspend fun startWindows(binary: Path, config: ZapretConfig): Boolean {
         if (!DesktopElevation.isElevated()) {
-            log("Zapret Root (WinDivert) на Windows требует прав администратора — запустите YPtun в TUN-режиме или от имени администратора; используется обычный ALT-режим")
+            log("Zapret Root (WinDivert) на Windows требует прав администратора — запустите YPtun с правами администратора; используется обычный ALT-режим")
             return false
         }
         val parentPid = ProcessHandle.current().pid()
         val cmd = buildList {
             add(binary.toString())
             addAll(buildHelperArgs(config))
+            addAll(listOf("--block-quic", if (config.blockQuic) "1" else "0"))
             addAll(listOf("--parent-pid", parentPid.toString()))
         }
         return launchAndAwaitReady(
@@ -104,6 +109,7 @@ internal class DesktopZapretRoot(
             return false
         }
         process = started
+        activeGlobalProcess = started
 
         Thread {
             runCatching {
@@ -134,6 +140,7 @@ internal class DesktopZapretRoot(
     fun stop() {
         val running = process ?: return
         process = null
+        if (activeGlobalProcess === running) activeGlobalProcess = null
         runCatching {
             // Closing stdin tells both Windows (stdin watchdog) and Linux wrapper (cat >/dev/null)
             // to unwind driver/iptables state and exit cleanly without another elevation prompt.
@@ -156,6 +163,11 @@ internal class DesktopZapretRoot(
     }
 
     internal companion object {
+        @Volatile
+        private var activeGlobalProcess: Process? = null
+
+        fun isAnyRunning(): Boolean = activeGlobalProcess?.isAlive == true
+
         const val NFQ_NUM = 240
         const val BYPASS_MARK = "0x20000/0x20000"
 

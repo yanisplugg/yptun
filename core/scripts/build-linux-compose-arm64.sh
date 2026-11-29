@@ -31,7 +31,27 @@ mkdir -p "$work_dir"
 
 echo "=== Preparing ARM64 AppDir ==="
 mkdir -p "$appdir"
-cp -a /mnt/d/yptun/YPtun/desktopApp/build/compose/binaries/main-release/appimage/AppDir/. "$appdir/"
+source_dist="/mnt/d/yptun/YPtun/desktopApp/build/compose/binaries/main-release/app/YPtun"
+if [[ -d "$source_dist" ]]; then
+    cp -a "$source_dist/." "$appdir/"
+else
+    cp -a /mnt/d/yptun/YPtun/desktopApp/build/compose/binaries/main-release/appimage/AppDir/. "$appdir/"
+fi
+
+cp /mnt/d/yptun/YPtun/desktopApp/appIcons/LinuxIcon.png "$appdir/olcbox.png"
+ln -sf olcbox.png "$appdir/.DirIcon"
+
+cat > "$appdir/org.olcbox.app.desktopApp.desktop" << 'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=YPtun
+Comment=Fast, versatile VPN client to bypass censorship
+Exec=YPtun %u
+Icon=olcbox
+Categories=Network;Utility;
+Terminal=false
+MimeType=x-scheme-handler/yptun;x-scheme-handler/vless;x-scheme-handler/vmess;x-scheme-handler/ss;x-scheme-handler/trojan;x-scheme-handler/hysteria2;x-scheme-handler/tuic;
+DESKTOP
 
 echo "=== Extracting Temurin ARM64 JRE ==="
 rm -rf "$appdir/lib/runtime"
@@ -45,20 +65,36 @@ rm -f "$appdir/lib/app/libskiko-linux-x64.so"
 cp "$cache_dir/skiko-arm64.jar" "$appdir/lib/app/skiko-awt-runtime-linux-arm64-0.148.1.jar"
 rm -f "$appdir/lib/app/skiko-awt-runtime-linux-x64-"*.jar
 
-echo "=== Stripping foreign binaries from desktopApp jar for ARM64 ==="
+echo "=== Updating desktopApp jar native binaries for ARM64 ==="
 python3 -c "
 import zipfile, os, glob, shutil
 
+gen_native = '/mnt/d/yptun/YPtun/desktopApp/build/generated/desktopNativeResources/native'
+arm64_bins = sorted(
+    p for p in glob.glob(os.path.join(gen_native, '*-linux-arm64*'))
+    if not p.endswith('.h')
+)
+cronet_arm64 = '/mnt/d/yptun/.arm64-cache/libcronet-arm64.so'
 jars = glob.glob('$appdir/lib/app/desktopApp-*.jar')
 for jar_path in jars:
     tmp_path = jar_path + '.stripped'
+    added = set()
     with zipfile.ZipFile(jar_path, 'r') as zin, zipfile.ZipFile(tmp_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout:
         for item in zin.infolist():
             if item.filename.startswith('native/'):
-                if not ('-linux-arm64' in item.filename or item.filename.startswith('native/olcrtc-data/')):
+                if not item.filename.startswith('native/olcrtc-data/'):
                     continue
             zout.writestr(item, zin.read(item.filename))
+        for src in arm64_bins:
+            arcname = 'native/' + os.path.basename(src)
+            if arcname not in added:
+                zout.write(src, arcname)
+                added.add(arcname)
+        if os.path.exists(cronet_arm64):
+            zout.write(cronet_arm64, 'native/libcronet.so')
+            added.add('native/libcronet.so')
     shutil.move(tmp_path, jar_path)
+    print('Injected ARM64 natives:', sorted(added))
 "
 
 echo "=== Updating YPtun.cfg ==="

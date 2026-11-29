@@ -939,6 +939,10 @@ interface Strings {
     val coreVersionsLabel: String
     val themeSection: String
     val startupSection: String
+    val alwaysRunAsAdminTitle: String
+    val alwaysRunAsAdminSubtitle: String
+    val alwaysRunAsAdminActiveSubtitle: String
+    val alwaysRunAsAdminDeclined: String
     val homeButtonsSection: String
     val homeListSection: String
     val homeSubscriptionsSection: String
@@ -1832,6 +1836,10 @@ object RuStrings : Strings {
     override val coreVersionsLabel = "Версии ядер"
     override val themeSection = "Тема"
     override val startupSection = "Поведение"
+    override val alwaysRunAsAdminTitle = "Всегда запускать с правами администратора"
+    override val alwaysRunAsAdminSubtitle = "Запрашивать права при каждом старте Windows — для TUN, Zapret Root и теста ALT"
+    override val alwaysRunAsAdminActiveSubtitle = "Сейчас запущен с правами администратора — будут запрашиваться при каждом старте"
+    override val alwaysRunAsAdminDeclined = "Запрос прав отменён — автозапуск с правами отключён"
     override val homeButtonsSection = "Кнопки"
     override val homeListSection = "Список конфигураций"
     override val homeSubscriptionsSection = "Подписки"
@@ -2719,6 +2727,10 @@ object EnStrings : Strings {
     override val coreVersionsLabel = "Core versions"
     override val themeSection = "Theme"
     override val startupSection = "Behavior"
+    override val alwaysRunAsAdminTitle = "Always run as administrator"
+    override val alwaysRunAsAdminSubtitle = "Request UAC at every Windows launch — for TUN, Zapret Root, and ALT tests"
+    override val alwaysRunAsAdminActiveSubtitle = "Currently running with administrator rights — will request them on every launch"
+    override val alwaysRunAsAdminDeclined = "Administrator prompt cancelled — startup elevation disabled"
     override val homeButtonsSection = "Buttons"
     override val homeListSection = "Configuration list"
     override val homeSubscriptionsSection = "Subscriptions"
@@ -3612,6 +3624,10 @@ object FaStrings : Strings {
     override val coreVersionsLabel = "نسخهٔ هسته‌ها"
     override val themeSection = "پوسته"
     override val startupSection = "رفتار"
+    override val alwaysRunAsAdminTitle = "همیشه با دسترسی مدیر اجرا شود"
+    override val alwaysRunAsAdminSubtitle = "درخواست UAC در هر شروع ویندوز — برای TUN، Zapret Root و تست ALT"
+    override val alwaysRunAsAdminActiveSubtitle = "در حال حاضر با دسترسی مدیر اجرا می‌شود — در هر شروع درخواست خواهد شد"
+    override val alwaysRunAsAdminDeclined = "درخواست دسترسی مدیر لغو شد"
     override val homeButtonsSection = "دکمه‌ها"
     override val homeListSection = "فهرست پیکربندی‌ها"
     override val homeSubscriptionsSection = "اشتراک‌ها"
@@ -4505,6 +4521,10 @@ object ZhStrings : Strings {
     override val coreVersionsLabel = "核心版本"
     override val themeSection = "主题"
     override val startupSection = "行为"
+    override val alwaysRunAsAdminTitle = "始终以管理员权限运行"
+    override val alwaysRunAsAdminSubtitle = "每次在 Windows 启动时请求 UAC 权限 — 用于 TUN、Zapret Root 和 ALT 测试"
+    override val alwaysRunAsAdminActiveSubtitle = "当前正以管理员权限运行 — 每次启动都会保持请求"
+    override val alwaysRunAsAdminDeclined = "管理员权限请求已取消"
     override val homeButtonsSection = "按钮"
     override val homeListSection = "配置列表"
     override val homeSubscriptionsSection = "订阅"

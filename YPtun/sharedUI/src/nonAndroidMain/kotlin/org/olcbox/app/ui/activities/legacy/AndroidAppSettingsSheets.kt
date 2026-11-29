@@ -3854,6 +3854,29 @@ private fun ApplicationBehaviorContent(
             checked = settings.autoConnectOnLaunch
         ) { onChanged(settings.copy(autoConnectOnLaunch = it)) }
 
+        if (org.olcbox.app.ui.activities.SettingsPlatform.supportsAlwaysRunAsAdmin) {
+            val adminSub = if (org.olcbox.app.ui.activities.SettingsPlatform.isRunningElevated) {
+                s.alwaysRunAsAdminActiveSubtitle
+            } else {
+                s.alwaysRunAsAdminSubtitle
+            }
+            RoutingToggleRow(
+                title = s.alwaysRunAsAdminTitle,
+                subtitle = adminSub,
+                checked = settings.alwaysRunAsAdmin
+            ) { enabled ->
+                onChanged(settings.copy(alwaysRunAsAdmin = enabled))
+                if (enabled && !org.olcbox.app.ui.activities.SettingsPlatform.isRunningElevated) {
+                    if (!org.olcbox.app.ui.activities.SettingsPlatform.flushAndRelaunchElevated()) {
+                        if (org.olcbox.app.ui.activities.SettingsPlatform.canRelaunchElevated) {
+                            onChanged(settings.copy(alwaysRunAsAdmin = false))
+                            org.olcbox.app.ui.activities.SettingsPlatform.toast(s.alwaysRunAsAdminDeclined)
+                        }
+                    }
+                }
+            }
+        }
+
         RoutingToggleRow(
             title = s.showAutoButtonTitle,
             subtitle = s.showAutoButtonSubtitle,

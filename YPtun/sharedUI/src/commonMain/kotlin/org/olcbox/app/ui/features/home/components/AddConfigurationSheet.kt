@@ -59,6 +59,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.olcbox.app.data.importer.AmneziaWgParser
 import org.olcbox.app.data.importer.OpenVpnParser
+import org.olcbox.app.data.importer.QwdttUriParser
 import org.olcbox.app.data.model.AppBehaviorSettings
 import org.olcbox.app.data.model.EngineType
 import org.olcbox.app.ui.components.SettingsCaption
@@ -283,10 +284,10 @@ private fun AddTile(title: String, icon: ImageVector, onClick: () -> Unit, modif
 
 /** What the pasted text looks like, in a few words — a hint, the importer decides for real. */
 internal fun describeImportText(text: String, s: Strings): String? {
-    val trimmed = text.trim()
+    val trimmed = QwdttUriParser.unwrapJsonFence(text)
     if (OpenVpnParser.looksLikeOpenVpn(trimmed)) return s.addDetectedConfig("OpenVPN")
     if (AmneziaWgParser.looksLikeAmneziaWg(trimmed)) return s.addDetectedConfig("AmneziaWG")
-    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val lines = trimmed.lines().map { it.trim() }.filter { it.isNotEmpty() }
     if (lines.isEmpty()) return null
     if (lines.size > 1 && lines.all { it.contains("://") }) return s.addDetectedMany(lines.size)
     val first = lines.first()
@@ -294,6 +295,7 @@ internal fun describeImportText(text: String, s: Strings): String? {
         first.startsWith("{") || first.startsWith("[") -> when (detectJsonCore(trimmed)) {
             "xray" -> s.addDetectedConfig("Xray JSON")
             "sing-box" -> s.addDetectedConfig("sing-box JSON")
+            "qwdtt" -> s.addDetectedConfig("qWDTT JSON")
             else -> s.addDetectedJson
         }
         first.startsWith("http://", true) || first.startsWith("https://", true) ->
@@ -303,8 +305,9 @@ internal fun describeImportText(text: String, s: Strings): String? {
     }
 }
 
-/** Recognises a full/single/array Xray or sing-box JSON without trying to import it in the UI. */
+/** Recognises a full/single/array Xray, sing-box, or qWDTT JSON without trying to import it in the UI. */
 private fun detectJsonCore(text: String): String? {
+    if (QwdttUriParser.looksLikeQwdttJson(text)) return "qwdtt"
     val element = runCatching { Json.parseToJsonElement(text) }.getOrNull() ?: return null
     val roots = when (element) {
         is JsonObject -> listOf(element)

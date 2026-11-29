@@ -529,7 +529,7 @@ class ZapretSocksServer {
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
         private const val INITIAL_TLS_READ_TIMEOUT_MS = 350
         private const val CONNECT_TIMEOUT_MS = 4_500
-        private const val PROBE_TIMEOUT_MS = 3_200
+        private const val PROBE_TIMEOUT_MS = 4_500
         private const val DNS_TIMEOUT_MS = 2_000
         private const val DNS_CACHE_TTL_MS = 120_000L
         private const val AUTO_CACHE_TTL_MS = 10 * 60_000L
@@ -624,7 +624,18 @@ class ZapretSocksServer {
             val results = try {
                 val futures = ZapretConfig.ALT_PRESETS.map { preset ->
                     pool.submit(Callable {
-                        val cfg = norm.withPreset(preset.key)
+                        val rawPreset = norm.withPreset(preset.key)
+                        val cfg = if (rawPreset.rootMode && rawPreset.rootSplitSni) {
+                            rawPreset.copy(
+                                tlsRecSplit = false,
+                                tcpSplit = false,
+                                oob = false,
+                                disorder = false,
+                                httpHostTricks = false,
+                            )
+                        } else {
+                            rawPreset
+                        }
                         var passed = 0
                         var bestRtt: Long? = null
                         val details = mutableListOf<String>()
@@ -646,7 +657,7 @@ class ZapretSocksServer {
                             passedCount = passed,
                             totalCount = resolvedTargets.size,
                             rttMs = bestRtt,
-                            usesOob = cfg.oob,
+                            usesOob = rawPreset.oob,
                             details = detailStr,
                         )
                     })
@@ -813,8 +824,35 @@ class ZapretSocksServer {
                 { ttl -> setZapretSocketTtl(s, ttl) }
             }
             if (isTlsClientHello(buf, len)) {
+                if (cfg.rootMode && cfg.rootSplitSni) {
+                    if (len > 1250) {
+                        val pqFramed = splitPqClientHelloForRoot(buf, len)
+                        val pqCuts = collectTlsRecordBoundaries(pqFramed)
+                        if (pqCuts.isNotEmpty()) {
+                            writeSplitSlices(
+                                out = out,
+                                buf = pqFramed,
+                                cuts = pqCuts,
+                                delayMs = maxOf(cfg.splitDelayMs, 2),
+                                oobAtOffset = null,
+                                disorder = false,
+                                disorderTtl = cfg.disorderTtl,
+                                disorderSliceIndex = 0,
+                                rawSocket = rawSocket,
+                                onUrgentByte = null,
+                                onTtlChange = null,
+                            )
+                            return
+                        }
+                    }
+                    out.write(buf, 0, len)
+                    out.flush()
+                    return
+                }
+
+                val minRootFirstSlice = if (cfg.rootMode) 12 else 1
                 val framed = if (cfg.tlsRecSplit) {
-                    splitTlsClientHelloRecords(buf, len, cfg.splitSize, cfg.tlsRecCount)
+                    splitTlsClientHelloRecords(buf, len, cfg.splitSize, cfg.tlsRecCount, minRootFirstSlice)
                 } else {
                     buf.copyOf(len)
                 }
@@ -850,7 +888,14 @@ class ZapretSocksServer {
                     emptyList()
                 }
                 val oobOffset = if (cfg.oob) (sniMidInFramed ?: 1).coerceIn(1, framed.size - 1) else null
-                val mergedCuts = if (oobOffset != null) (cuts + oobOffset).distinct().sorted() else cuts
+                val rawCuts = if (oobOffset != null) (cuts + oobOffset).distinct().sorted() else cuts
+                // Ensure the first TCP segment preserves >= 12 bytes (0x16 0x03 ... 0x01) when Root is active
+                // so WinDivert/NFQUEUE still detects TLS ClientHello and injects decoy packets.
+                val mergedCuts = if (cfg.rootMode && framed.size > 12) {
+                    rawCuts.map { if (it < 12) 12 else it }.distinct().sorted()
+                } else {
+                    rawCuts
+                }
                 val disorderSliceIdx = if (cfg.splitMode == ZapretConfig.SPLIT_MODE_SNI_HOLE) 1 else 0
                 writeSplitSlices(
                     out = out,
@@ -1059,11 +1104,35 @@ class ZapretSocksServer {
             return ((start + endExclusive) / 2).coerceIn(start + 1, endExclusive - 1)
         }
 
+        internal fun splitPqClientHelloForRoot(buf: ByteArray, len: Int): ByteArray {
+            if (!isTlsClientHello(buf, len) || len <= 1250) return buf.copyOf(len)
+            val recLen = ((buf[3].toInt() and 0xFF) shl 8) or (buf[4].toInt() and 0xFF)
+            if (recLen < 24 || 5 + recLen > len) return buf.copyOf(len)
+            val sniSpan = findTlsSniPayloadRange(buf, 5, 5 + recLen)
+            val cuts = if (sniSpan != null && sniSpan.last >= sniSpan.first) {
+                val sniEndRel = (sniSpan.last + 1 - 5).coerceIn(1, recLen - 1)
+                val sniMidRel = (findMidSldOffsetInRange(buf, sniSpan) - 5).coerceIn(1, recLen - 1)
+                if (sniEndRel <= 1150) {
+                    // SNI sits before PQ key_share: fit header + entire SNI inside Record 1 (<=1155B)
+                    // so WinDivert/NFQUEUE sees ClientHello + SNI in one MSS packet and splits at midsld.
+                    listOf(sniEndRel)
+                } else {
+                    // PQ key_share pushed SNI near/past MSS: keep Record 1 (<=905B) for Root fake+early split,
+                    // and break SNI cleanly across TLS records 2 and 3 at midsld.
+                    listOf(900, sniMidRel).filter { it in 1 until recLen }.distinct().sorted()
+                }
+            } else {
+                listOf(900).filter { it in 1 until recLen }
+            }
+            return sliceTlsRecord(buf, len, recLen, cuts)
+        }
+
         internal fun splitTlsClientHelloRecords(
             buf: ByteArray,
             len: Int,
             splitOffset: Int,
             recordCount: Int = 2,
+            minFirstCut: Int = 1,
         ): ByteArray {
             if (!isTlsClientHello(buf, len)) return buf.copyOf(len)
             val recLen = ((buf[3].toInt() and 0xFF) shl 8) or (buf[4].toInt() and 0xFF)
@@ -1076,13 +1145,19 @@ class ZapretSocksServer {
                 }
                 else -> splitOffset.coerceIn(1, recLen - 1)
             }
-            val cuts = if (recordCount >= 3 && mainCut >= 3) {
-                // Cut right after HandshakeType (0x01) + at SNI midpoint so record 1 breaks ClientHello signatures.
-                listOf(1, mainCut).distinct().sorted()
+            val earlyCut = minFirstCut.coerceIn(1, recLen - 1)
+            val cuts = if (recordCount >= 3 && mainCut >= earlyCut + 2) {
+                // Cut right after HandshakeType (or earlyCut for Root detection) + at SNI midpoint.
+                listOf(earlyCut, mainCut).distinct().sorted()
+            } else if (mainCut < earlyCut && earlyCut < recLen) {
+                listOf(earlyCut)
             } else {
                 listOf(mainCut)
             }
+            return sliceTlsRecord(buf, len, recLen, cuts)
+        }
 
+        private fun sliceTlsRecord(buf: ByteArray, len: Int, recLen: Int, cuts: List<Int>): ByteArray {
             val out = ByteArrayOutputStream(len + cuts.size * 5)
             var prev = 0
             for (cut in cuts) {

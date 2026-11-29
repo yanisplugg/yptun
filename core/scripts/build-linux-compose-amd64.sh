@@ -65,7 +65,7 @@ for jar_path in jars:
     with zipfile.ZipFile(jar_path, 'r') as zin, zipfile.ZipFile(tmp_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout:
         for item in zin.infolist():
             if item.filename.startswith('native/'):
-                if not ('-linux-amd64' in item.filename or item.filename.startswith('native/olcrtc-data/')):
+                if not ('-linux-amd64' in item.filename or item.filename == 'native/libcronet.so' or item.filename.startswith('native/olcrtc-data/')):
                     continue
             zout.writestr(item, zin.read(item.filename))
     shutil.move(tmp_path, jar_path)

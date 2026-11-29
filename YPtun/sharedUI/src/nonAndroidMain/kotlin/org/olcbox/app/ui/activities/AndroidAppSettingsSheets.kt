@@ -1198,6 +1198,26 @@ private fun ConnectionSettingsContent(
                 SettingsCardToggle(s.autoConnectTitle, s.autoConnectSubtitle, appBehavior.autoConnectOnLaunch) {
                     onAppBehaviorChanged(appBehavior.copy(autoConnectOnLaunch = it))
                 }
+                if (SettingsPlatform.supportsAlwaysRunAsAdmin) {
+                    SettingsCardDivider()
+                    val adminSub = if (SettingsPlatform.isRunningElevated) {
+                        s.alwaysRunAsAdminActiveSubtitle
+                    } else {
+                        s.alwaysRunAsAdminSubtitle
+                    }
+                    SettingsCardToggle(s.alwaysRunAsAdminTitle, adminSub, appBehavior.alwaysRunAsAdmin) { enabled ->
+                        onAppBehaviorChanged(appBehavior.copy(alwaysRunAsAdmin = enabled))
+                        if (enabled && !SettingsPlatform.isRunningElevated) {
+                            if (!SettingsPlatform.flushAndRelaunchElevated()) {
+                                // Only revert if packaged exe UAC was explicitly declined (keep saved when running from IDE).
+                                if (SettingsPlatform.canRelaunchElevated) {
+                                    onAppBehaviorChanged(appBehavior.copy(alwaysRunAsAdmin = false))
+                                    SettingsPlatform.toast(s.alwaysRunAsAdminDeclined)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

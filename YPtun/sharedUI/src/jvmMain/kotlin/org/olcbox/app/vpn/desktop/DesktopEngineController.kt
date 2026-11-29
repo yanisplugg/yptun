@@ -934,6 +934,18 @@ internal class DesktopEngineController(
         socksPassword: String,
     ) {
         zapretRoot.stop()
+        val front = requestedTun
+        val physIndex = if (front) PhysicalInterface.index() else 0
+        val protectTcp: (Socket) -> Unit = if (front && physIndex > 0) {
+            { sock -> org.olcbox.app.vpn.zapret.bindZapretSocketToInterface(sock, physIndex, sock.localAddress is java.net.Inet6Address) }
+        } else {
+            {}
+        }
+        val protectUdp: (java.net.DatagramSocket) -> Unit = if (front && physIndex > 0) {
+            { ds -> org.olcbox.app.vpn.zapret.bindZapretDatagramToInterface(ds, physIndex, ds.localAddress is java.net.Inet6Address) }
+        } else {
+            {}
+        }
         val zapret = (config.zapret ?: org.olcbox.app.data.model.ZapretConfig()).normalized()
         val rootActive = if (zapret.rootMode) {
             zapretRoot.start(zapret)
@@ -941,26 +953,39 @@ internal class DesktopEngineController(
             false
         }
         val effectiveZapret = if (rootActive && zapret.rootSplitSni) {
-            // Keep ClientHello unsplit in userspace so the kernel/WinDivert helper sees the full SNI
-            // and handles Fake TTL/badsum + midsld disorder cleanly in one pass.
+            // Keep ClientHello unsplit up to MTU in userspace so the WinDivert helper sees the full SNI
+            // and injects Fake badsum/badseq + 1+midsld disorder cleanly in one pass; oversized Post-Quantum
+            // ClientHellos (>1250B) are split into <=1150B TLS records in ZapretSocksServer so SNI is never pushed past MSS.
             zapret.copy(
-                strategy = org.olcbox.app.data.model.ZapretConfig.STRATEGY_CUSTOM,
+                rootMode = true,
+                rootSplitSni = true,
                 tlsRecSplit = false,
                 tcpSplit = false,
                 oob = false,
                 disorder = false,
                 httpHostTricks = false,
             )
-        } else {
+        } else if (rootActive) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ZapretSocksServer.resolveRuntimeConfig(
-                    config = zapret,
+                    config = zapret.copy(rootMode = true),
+                    protectSocket = protectTcp,
+                    protectDatagram = protectUdp,
                     forceRefresh = false,
                     log = log,
                 )
-            }
+            }.copy(rootMode = true)
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ZapretSocksServer.resolveRuntimeConfig(
+                    config = zapret.copy(rootMode = false),
+                    protectSocket = protectTcp,
+                    protectDatagram = protectUdp,
+                    forceRefresh = false,
+                    log = log,
+                )
+            }.copy(rootMode = false)
         }
-        val front = requestedTun
         val port = if (front) singBoxFrontPort(listenPort) else listenPort
         val host = if (front) "127.0.0.1" else listenHost
         requirePortFree(port) { "Zapret port $port is still in use" }
@@ -970,6 +995,8 @@ internal class DesktopEngineController(
             listenPort = port,
             socksUsername = if (front) "" else socksUsername,
             socksPassword = if (front) "" else socksPassword,
+            protectSocket = protectTcp,
+            protectDatagram = protectUdp,
             log = log,
         )
         if (!awaitSocksPortOpen(port, MOBILE_READY_TIMEOUT_MS)) {

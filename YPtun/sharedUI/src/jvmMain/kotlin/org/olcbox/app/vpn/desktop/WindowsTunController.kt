@@ -127,6 +127,7 @@ internal class WindowsTunController(
     private var cachedIsAdministrator: Boolean? = null
 
     private suspend fun requestAdministratorRestart() {
+        if (org.olcbox.app.desktop.DesktopElevation.relaunchElevatedNow(autoConnect = true)) return
         val processInfo = ProcessHandle.current().info()
         val currentCommand = processInfo.command().orElse(null)
             ?: error("YPtun cannot resolve its Windows launcher for administrator restart")

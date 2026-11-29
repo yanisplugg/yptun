@@ -76,7 +76,9 @@ static HMODULE load_windivert_next_to_exe(void) {
     return LoadLibraryA("WinDivert.dll");
 }
 
-static void send_divert_ipv4_tcp(
+static volatile LONG g_logged_send_errors = 0;
+
+static int send_divert_ipv4_tcp(
     HANDLE divert,
     const WINDIVERT_ADDRESS *base_addr,
     const uint8_t *orig_ip, size_t ip_len,
@@ -91,7 +93,7 @@ static void send_divert_ipv4_tcp(
             pkt, sizeof(pkt), &tot_len,
             orig_ip, ip_len, orig_tcp, tcp_len, payload, payload_len,
             ttl, ip_id_offset, seq_offset, set_psh, corrupt_tcp_sum)) {
-        return;
+        return 0;
     }
 
     WINDIVERT_ADDRESS inj = *base_addr;
@@ -99,7 +101,49 @@ static void send_divert_ipv4_tcp(
     // Mark checksums finalized so NDIS hardware offload does not repair badsum fakes.
     inj.IPChecksum = 1;
     inj.TCPChecksum = 1;
-    pWinDivertSend(divert, pkt, (UINT)tot_len, NULL, &inj);
+    if (!pWinDivertSend(divert, pkt, (UINT)tot_len, NULL, &inj)) {
+        LONG err_n = InterlockedIncrement(&g_logged_send_errors);
+        if (err_n <= 5) {
+            printf("zapret_root_win: WinDivertSend failed err=%lu len=%u badsum=%d seq_off=%u\n",
+                   (unsigned long)GetLastError(), (unsigned int)tot_len, corrupt_tcp_sum, (unsigned int)seq_offset);
+            fflush(stdout);
+        }
+        return 0;
+    }
+    return 1;
+}
+
+// Splits payloads larger than standard MTU (e.g. Windows TSO/LSO ClientHello frames from Chromium/Discord)
+// into <= 1400-byte TCP segments so WinDivertSend never drops oversized split slices.
+static int send_divert_ipv4_tcp_chunked(
+    HANDLE divert,
+    const WINDIVERT_ADDRESS *base_addr,
+    const uint8_t *orig_ip, size_t ip_len,
+    const uint8_t *orig_tcp, size_t tcp_len,
+    const uint8_t *payload, size_t payload_len,
+    uint8_t ttl, uint16_t ip_id_base, uint32_t seq_base,
+    int set_psh, int corrupt_tcp_sum
+) {
+    const size_t max_payload = (ip_len + tcp_len < 1460) ? (1460u - ip_len - tcp_len) : 1200u;
+    size_t pos = 0;
+    uint16_t chunk_idx = 0;
+    int all_ok = 1;
+    while (pos < payload_len) {
+        size_t chunk = payload_len - pos;
+        if (chunk > max_payload) chunk = max_payload;
+        int is_last = (pos + chunk >= payload_len);
+        if (!send_divert_ipv4_tcp(
+                divert, base_addr,
+                orig_ip, ip_len, orig_tcp, tcp_len,
+                payload + pos, chunk,
+                ttl, (uint16_t)(ip_id_base + chunk_idx), seq_base + (uint32_t)pos,
+                (set_psh > 0 && is_last) ? 1 : 0, corrupt_tcp_sum)) {
+            all_ok = 0;
+        }
+        pos += chunk;
+        chunk_idx++;
+    }
+    return all_ok;
 }
 
 int main(int argc, char **argv) {
@@ -114,6 +158,7 @@ int main(int argc, char **argv) {
     int repeats = 2;
     int badsum = 1;
     int split_sni = 1;
+    int block_quic = 1;
     DWORD parent_pid = 0;
 
     for (int i = 1; i + 1 < argc; i += 2) {
@@ -122,6 +167,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--repeats") == 0) repeats = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--badsum") == 0) badsum = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--split-sni") == 0) split_sni = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--block-quic") == 0) block_quic = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--parent-pid") == 0) parent_pid = (DWORD)strtoul(argv[i + 1], NULL, 10);
     }
     if (fake_ttl < 1) fake_ttl = 1;
@@ -146,11 +192,16 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    static const char *FILTER =
+    static const char *FILTER_TCP_ONLY =
         "outbound and !loopback and !impostor and ip and tcp and "
         "(tcp.DstPort == 80 or tcp.DstPort == 443) and tcp.PayloadLength > 0";
+    static const char *FILTER_TCP_AND_QUIC =
+        "outbound and !loopback and !impostor and ip and "
+        "((tcp and (tcp.DstPort == 80 or tcp.DstPort == 443) and tcp.PayloadLength > 0) or "
+        "(udp and udp.DstPort == 443))";
 
-    HANDLE h = pWinDivertOpen(FILTER, WINDIVERT_LAYER_NETWORK, 0, 0);
+    const char *filter = block_quic ? FILTER_TCP_AND_QUIC : FILTER_TCP_ONLY;
+    HANDLE h = pWinDivertOpen(filter, WINDIVERT_LAYER_NETWORK, 0, 0);
     if (h == INVALID_HANDLE_VALUE) {
         fprintf(stderr, "zapret_root_win: WinDivertOpen failed (err=%lu, run as Administrator)\n", GetLastError());
         FreeLibrary(wd);
@@ -170,29 +221,41 @@ int main(int argc, char **argv) {
     int fake_http_n = snprintf(fake_http, sizeof(fake_http), "GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", decoy_sni);
     size_t fake_http_len = (fake_http_n > 0) ? (size_t)fake_http_n : 0;
 
-    printf("zapret_root_win: active windivert fake_ttl=%u decoy=%s repeats=%d badsum=%d split_sni=%d\n",
-           fake_ttl, decoy_sni, repeats, badsum, split_sni);
+    printf("zapret_root_win: active windivert fake_ttl=%u decoy=%s repeats=%d badsum=%d split_sni=%d block_quic=%d\n",
+           fake_ttl, decoy_sni, repeats, badsum, split_sni, block_quic);
     fflush(stdout);
 
+    uint32_t logged_desync = 0;
     uint8_t rx[65536];
     while (InterlockedCompareExchange(&g_running, 1, 1) == 1) {
         UINT rx_len = 0;
         WINDIVERT_ADDRESS addr;
         if (!pWinDivertRecv(h, rx, sizeof(rx), &rx_len, &addr)) {
+            DWORD recv_err = GetLastError();
+            if (InterlockedCompareExchange(&g_running, 1, 1) == 1 && recv_err != ERROR_NO_DATA) {
+                printf("zapret_root_win: WinDivertRecv stopped err=%lu\n", (unsigned long)recv_err);
+                fflush(stdout);
+            }
             break;
         }
 
         int forward_original = 1;
-        if (rx_len >= 40 && (rx[0] >> 4) == 4) {
+        if (rx_len >= 28 && (rx[0] >> 4) == 4) {
             size_t ip_len = (size_t)(rx[0] & 0x0Fu) * 4;
             uint32_t saddr_be, daddr_be;
             memcpy(&saddr_be, rx + 12, 4);
             memcpy(&daddr_be, rx + 16, 4);
             uint32_t saddr = ntohl(saddr_be);
             uint32_t daddr = ntohl(daddr_be);
-            // Skip synthetic Wintun / sing-box FakeIP subnets so we only inject on physical NIC egress.
+            // Skip synthetic Wintun / sing-box FakeIP subnets so we only act on physical NIC egress.
             int is_tun_subnet = ((saddr & 0xFFFF0000u) == 0xAC130000u) || ((daddr & 0xFFFE0000u) == 0xC6120000u);
-            if (!is_tun_subnet && rx[9] == IPPROTO_TCP && ip_len >= 20 && ip_len + 20 <= rx_len) {
+            if (!is_tun_subnet && block_quic && rx[9] == IPPROTO_UDP && ip_len >= 20 && ip_len + 8 <= rx_len) {
+                const uint8_t *udp = rx + ip_len;
+                uint16_t dport = (uint16_t)(((uint16_t)udp[2] << 8) | udp[3]);
+                if (dport == 443) {
+                    forward_original = 0;
+                }
+            } else if (!is_tun_subnet && rx[9] == IPPROTO_TCP && ip_len >= 20 && ip_len + 20 <= rx_len) {
                 const uint8_t *tcp = rx + ip_len;
                 size_t tcp_len = (size_t)((tcp[12] >> 4) & 0x0Fu) * 4;
                 if (tcp_len >= 20 && ip_len + tcp_len <= rx_len) {
@@ -202,37 +265,69 @@ int main(int argc, char **argv) {
                     if (kind != 0) {
                         const uint8_t *fake_p = (kind == 1) ? fake_tls : (const uint8_t *)fake_http;
                         size_t fake_l = (kind == 1) ? fake_tls_len : fake_http_len;
+                        int fakes_ok = 0;
                         if (fake_l > 0) {
                             for (int r = 0; r < repeats; r++) {
-                                send_divert_ipv4_tcp(
+                                // Combine badsum/TTL decoy (pass 0) with valid-checksum badseq decoy (pass 1)
+                                // so routers/NATs that drop badsum still deliver decoy SNI to TSPU.
+                                int mode = r % 3;
+                                uint8_t use_ttl = (mode == 1) ? rx[8] : fake_ttl;
+                                uint32_t use_seq_off = (mode == 1) ? (uint32_t)(-66000) : 0u;
+                                int use_badsum = (mode == 0) ? badsum : 0;
+                                fakes_ok += send_divert_ipv4_tcp(
                                     h, &addr,
                                     rx, ip_len, tcp, tcp_len,
                                     fake_p, fake_l,
-                                    fake_ttl, (uint16_t)(100 + r), 0,
-                                    1, badsum
+                                    use_ttl, (uint16_t)(100 + r), use_seq_off,
+                                    1, use_badsum
                                 );
                             }
                         }
-                        if (split_sni && kind == 1 && payload_len < 1400) {
-                            size_t cut = zapret_find_tls_midsld_offset(payload, payload_len);
+                        size_t applied_cut = 0;
+                        if (split_sni && payload_len > 2) {
+                            size_t cut = (kind == 1) ? zapret_find_tls_midsld_offset(payload, payload_len) : 0;
+                            if ((cut <= 1 || cut >= payload_len) && payload_len > 8) {
+                                // Post-Quantum Chrome ClientHello (>1460B) can push SNI into the next segment;
+                                // fall back to an early cut so the first segment never leaves unsplit.
+                                cut = 2;
+                            }
                             if (cut > 1 && cut < payload_len) {
                                 int orig_psh = (tcp[13] & 0x08u) ? 1 : 0;
-                                send_divert_ipv4_tcp(
+                                // 1 + midsld out-of-order: tail [cut..end], middle [1..cut], head [0..1]
+                                int ok1 = send_divert_ipv4_tcp_chunked(
                                     h, &addr,
                                     rx, ip_len, tcp, tcp_len,
                                     payload + cut, payload_len - cut,
                                     rx[8], 200, (uint32_t)cut,
                                     orig_psh, 0
                                 );
-                                send_divert_ipv4_tcp(
+                                int ok2 = send_divert_ipv4_tcp_chunked(
                                     h, &addr,
                                     rx, ip_len, tcp, tcp_len,
-                                    payload, cut,
-                                    rx[8], 201, 0,
+                                    payload + 1, cut - 1,
+                                    rx[8], 210, 1u,
                                     0, 0
                                 );
-                                forward_original = 0;
+                                int ok3 = send_divert_ipv4_tcp_chunked(
+                                    h, &addr,
+                                    rx, ip_len, tcp, tcp_len,
+                                    payload, 1,
+                                    rx[8], 220, 0u,
+                                    0, 0
+                                );
+                                if (ok1 && ok2 && ok3) {
+                                    applied_cut = cut;
+                                    forward_original = 0;
+                                }
                             }
+                        }
+                        if (logged_desync < 5) {
+                            logged_desync++;
+                            printf("zapret_root_win: desync#%u kind=%d len=%u fakes=%d/%d cut=%u drop_orig=%d\n",
+                                   logged_desync, kind, (unsigned int)payload_len,
+                                   fakes_ok, repeats, (unsigned int)applied_cut,
+                                   forward_original ? 0 : 1);
+                            fflush(stdout);
                         }
                     }
                 }

@@ -20,6 +20,7 @@ data class ZapretAutoTuneResult(
     val selectedStrategy: String,
     val resolvedConfig: ZapretConfig,
     val probes: List<ZapretAltProbeResult>,
+    val adminRequired: Boolean = false,
 )
 
 expect suspend fun probeZapretAltStrategies(

@@ -16,20 +16,26 @@ internal interface OlcRtcNativeLib : Library {
 
                 if (spec != null) {
                     val resourcePath = "native/${spec.fileName}"
-                    val inputStream = OlcRtcNativeLib::class.java.classLoader?.getResourceAsStream(resourcePath)
-
-                    if (inputStream == null) {
-                        println("OlcRtcNativeLib: Resource not found: $resourcePath")
-                        return@lazy null
+                    val cached = org.olcbox.app.vpn.desktop.DesktopNativeAssets.ensureCachedNativeLibrary(
+                        spec.fileName,
+                        resourcePath
+                    )
+                    val libPath = if (cached != null) {
+                        cached
+                    } else {
+                        val inputStream = OlcRtcNativeLib::class.java.classLoader?.getResourceAsStream(resourcePath)
+                        if (inputStream == null) {
+                            println("OlcRtcNativeLib: Resource not found: $resourcePath")
+                            return@lazy null
+                        }
+                        val tempFile = Files.createTempFile("olcrtc-native-", "-${spec.fileName}")
+                        tempFile.toFile().deleteOnExit()
+                        Files.copy(inputStream, tempFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        inputStream.close()
+                        tempFile
                     }
 
-                    val tempFile = Files.createTempFile("olcrtc-native-", "-${spec.fileName}")
-                    tempFile.toFile().deleteOnExit()
-
-                    Files.copy(inputStream, tempFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-                    inputStream.close()
-
-                    Native.load(tempFile.toAbsolutePath().toString(), OlcRtcNativeLib::class.java)
+                    Native.load(libPath.toAbsolutePath().toString(), OlcRtcNativeLib::class.java)
                 } else {
                     println("OlcRtcNativeLib: Unsupported platform")
                     null

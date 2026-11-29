@@ -369,4 +369,150 @@ class ZapretSocksServerTest {
         assertTrue("cat >/dev/null" in run)
         assertTrue("'/opt/yptun/zapret-root-linux-amd64'" in run)
     }
+
+    @Test
+    fun zapretSocketOpsBindToPhysicalInterfaceAndSetTtlOnHost() {
+        val physIndex = org.olcbox.app.vpn.desktop.PhysicalInterface.index()
+        Socket().use { sock ->
+            sock.bind(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(0, 0, 0, 0)), 0))
+            assertTrue(setZapretSocketTtl(sock, 3), "Expected setZapretSocketTtl to succeed on bound IPv4 socket")
+            assertTrue(setZapretSocketTtl(sock, 64), "Expected restoring IP_TTL=64 to succeed")
+            if (physIndex > 0) {
+                assertTrue(
+                    bindZapretSocketToInterface(sock, physIndex, ipv6 = false),
+                    "Expected bindZapretSocketToInterface to succeed on interface #$physIndex"
+                )
+            }
+        }
+        java.net.DatagramSocket().use { ds ->
+            if (physIndex > 0) {
+                assertTrue(
+                    bindZapretDatagramToInterface(ds, physIndex, ipv6 = false),
+                    "Expected bindZapretDatagramToInterface to succeed on interface #$physIndex"
+                )
+            }
+        }
+    }
+
+    @Test
+    fun conflictingVpnDetectorSnapshotDoesNotThrow() {
+        val found = org.olcbox.app.vpn.desktop.ConflictingVpnDetector.detect()
+        assertNotNull(found)
+    }
+
+    @Test
+    fun rootPqClientHelloSplitsAcrossTlsRecordsAndPreservesExactBytes() {
+        fun buildPqHello(sniAfterPadding: Boolean): ByteArray {
+            val host = "www.youtube.com".toByteArray(Charsets.US_ASCII)
+            val entryLen = 1 + 2 + host.size
+            val sniExt = ByteArrayOutputStream().apply {
+                write(0x00); write(0x00)
+                val sniListLen = 2 + entryLen
+                write((sniListLen shr 8) and 0xFF); write(sniListLen and 0xFF)
+                write((entryLen shr 8) and 0xFF); write(entryLen and 0xFF)
+                write(0x00)
+                write((host.size shr 8) and 0xFF); write(host.size and 0xFF)
+                write(host)
+            }.toByteArray()
+            val fakeKeyShareExt = ByteArrayOutputStream().apply {
+                val payloadLen = 1220
+                write(0x00); write(0x33) // key_share
+                write((payloadLen shr 8) and 0xFF); write(payloadLen and 0xFF)
+                write(ByteArray(payloadLen) { 0x42 })
+            }.toByteArray()
+            val exts = ByteArrayOutputStream().apply {
+                if (sniAfterPadding) {
+                    write(fakeKeyShareExt)
+                    write(sniExt)
+                } else {
+                    write(sniExt)
+                    write(fakeKeyShareExt)
+                }
+            }.toByteArray()
+            val body = ByteArrayOutputStream().apply {
+                write(0x03); write(0x03)
+                write(ByteArray(32) { 0x11 })
+                write(0x00)
+                write(0x00); write(0x02); write(0x13); write(0x01)
+                write(0x01); write(0x00)
+                write((exts.size shr 8) and 0xFF); write(exts.size and 0xFF)
+                write(exts)
+            }.toByteArray()
+            val hsLen = 4 + body.size
+            return ByteArrayOutputStream().apply {
+                write(0x16); write(0x03); write(0x01)
+                write((hsLen shr 8) and 0xFF); write(hsLen and 0xFF)
+                write(0x01); write(0x00)
+                write((body.size shr 8) and 0xFF); write(body.size and 0xFF)
+                write(body)
+            }.toByteArray()
+        }
+
+        val rootCfg = ZapretConfig(rootMode = true, rootSplitSni = true, tlsRecSplit = false, tcpSplit = false, splitDelayMs = 0)
+        for (sniAfter in listOf(false, true)) {
+            val pqHello = buildPqHello(sniAfter)
+            assertTrue(pqHello.size > 1250)
+            val sent = ByteArrayOutputStream()
+            ZapretSocksServer.writeDesyncedInitial(sent, pqHello, pqHello.size, rootCfg)
+            val out = sent.toByteArray()
+            val reassembled = ByteArrayOutputStream()
+            var pos = 0
+            var records = 0
+            var firstRecordWireLen = 0
+            while (pos < out.size) {
+                assertEquals(0x16, out[pos].toInt() and 0xFF)
+                val recLen = ((out[pos + 3].toInt() and 0xFF) shl 8) or (out[pos + 4].toInt() and 0xFF)
+                if (records == 0) firstRecordWireLen = 5 + recLen
+                reassembled.write(out, pos + 5, recLen)
+                pos += 5 + recLen
+                records++
+            }
+            assertTrue(records >= 2, "Expected PQ ClientHello to split across >=2 TLS records")
+            assertTrue(firstRecordWireLen in 12..1200, "Record 1 must fit inside one MSS packet, got $firstRecordWireLen")
+            assertTrue(ZapretSocksServer.isTlsClientHello(out, firstRecordWireLen))
+            assertContentEquals(pqHello.copyOfRange(5, pqHello.size), reassembled.toByteArray())
+        }
+    }
+
+    @Test
+    fun rootWithAltStrategyPreservesMinimumClientHelloPrefixForKernelDetection() {
+        val hello = ZapretSocksServer.buildProbeClientHello("www.youtube.com")
+        val alt3PlusRoot = ZapretConfig().withPreset(ZapretConfig.STRATEGY_ALT4)
+            .copy(rootMode = true, rootSplitSni = false, splitDelayMs = 0)
+        val capturedSlices = mutableListOf<Int>()
+        val recordingOut = object : java.io.OutputStream() {
+            override fun write(b: Int) { capturedSlices.add(1) }
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                if (len > 0) capturedSlices.add(len)
+            }
+        }
+        ZapretSocksServer.writeDesyncedInitial(recordingOut, hello, hello.size, alt3PlusRoot)
+        assertTrue(capturedSlices.isNotEmpty())
+        assertTrue(
+            capturedSlices.first() >= 12,
+            "First TCP slice under Root must be >= 12 bytes for WinDivert/NFQUEUE TLS ClientHello detection, got ${capturedSlices.first()}"
+        )
+    }
+
+    @Test
+    fun appBehaviorAlwaysRunAsAdminSerializesAndZapretProbeResultSupportsAdminFlag() {
+        val behavior = org.olcbox.app.data.model.AppBehaviorSettings(alwaysRunAsAdmin = true)
+        val encoded = kotlinx.serialization.json.Json.encodeToString(
+            org.olcbox.app.data.model.AppBehaviorSettings.serializer(),
+            behavior
+        )
+        val decoded = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(
+            org.olcbox.app.data.model.AppBehaviorSettings.serializer(),
+            encoded
+        )
+        assertTrue(decoded.alwaysRunAsAdmin)
+
+        val probeRes = ZapretAutoTuneResult(
+            selectedStrategy = ZapretConfig.STRATEGY_ALT1,
+            resolvedConfig = ZapretConfig(),
+            probes = emptyList(),
+            adminRequired = true,
+        )
+        assertTrue(probeRes.adminRequired)
+    }
 }

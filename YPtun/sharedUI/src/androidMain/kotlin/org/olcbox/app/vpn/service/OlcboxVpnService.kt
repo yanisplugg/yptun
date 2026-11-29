@@ -1420,23 +1420,36 @@ class OlcboxVpnService : VpnService() {
                 false
             }
             val effectiveZapret = if (rootActive && zapret.rootSplitSni) {
-                // Keep ClientHello unsplit in userspace so NFQUEUE injects decoy + splits cleanly at wire level.
+                // Keep ClientHello unsplit up to MTU in userspace so NFQUEUE injects decoy + splits cleanly at wire level;
+                // oversized Post-Quantum ClientHellos (>1250B) are still TLS-record split in ZapretSocksServer.
                 zapret.copy(
+                    rootMode = true,
+                    rootSplitSni = true,
                     tlsRecSplit = false,
                     tcpSplit = false,
                     disorder = false,
                     oob = false,
                 )
-            } else {
+            } else if (rootActive) {
                 withContext(Dispatchers.IO) {
                     ZapretSocksServer.resolveRuntimeConfig(
-                        config = zapret,
+                        config = zapret.copy(rootMode = true),
                         protectSocket = protectTcp,
                         protectDatagram = protectUdp,
                         forceRefresh = false,
                         log = { msg -> addLog(msg) },
                     )
-                }
+                }.copy(rootMode = true)
+            } else {
+                withContext(Dispatchers.IO) {
+                    ZapretSocksServer.resolveRuntimeConfig(
+                        config = zapret.copy(rootMode = false),
+                        protectSocket = protectTcp,
+                        protectDatagram = protectUdp,
+                        forceRefresh = false,
+                        log = { msg -> addLog(msg) },
+                    )
+                }.copy(rootMode = false)
             }
             coroutineContext.ensureActive()
             if (requestedGeneration != generation) {

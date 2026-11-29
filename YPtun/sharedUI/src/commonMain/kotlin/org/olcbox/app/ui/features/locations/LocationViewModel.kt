@@ -892,11 +892,17 @@ class LocationViewModel(
                 zapretProbeResults = res.probes
                 val winnerInfo = ZapretConfig.ALT_PRESETS.firstOrNull { it.key == res.selectedStrategy }
                 val winnerPassed = res.probes.firstOrNull { it.strategyKey == res.selectedStrategy }?.succeeded == true
-                zapretLastAutoPicked = if (winnerPassed && winnerInfo != null) {
-                    val rtt = res.probes.firstOrNull { it.strategyKey == res.selectedStrategy }?.rttMs
-                    "Рабочий профиль: ${winnerInfo.shortLabel}" + (rtt?.let { " ($it мс)" } ?: "")
-                } else {
-                    "Ни один ALT не получил TLS ServerHello (проверьте сеть или включённый VPN)"
+                zapretLastAutoPicked = when {
+                    winnerPassed && winnerInfo != null -> {
+                        val rtt = res.probes.firstOrNull { it.strategyKey == res.selectedStrategy }?.rttMs
+                        "Рабочий профиль: ${winnerInfo.shortLabel}" + (rtt?.let { " ($it мс)" } ?: "")
+                    }
+                    res.adminRequired -> {
+                        "Для проверки с Root-режимом (WinDivert) нужны права администратора"
+                    }
+                    else -> {
+                        "Ни один ALT не получил TLS ServerHello (проверьте сеть или включённый VPN)"
+                    }
                 }
                 if (applyWinner && winnerPassed) {
                     updateZapret { it.withPreset(res.selectedStrategy) }

@@ -31,7 +31,7 @@ static void on_sig(int sig) {
     g_running = 0;
 }
 
-static void send_raw_ipv4_tcp(
+static int send_raw_ipv4_tcp(
     int raw_fd,
     const uint8_t *orig_ip, size_t ip_len,
     const uint8_t *orig_tcp, size_t tcp_len,
@@ -45,7 +45,7 @@ static void send_raw_ipv4_tcp(
             pkt, sizeof(pkt), &tot_len,
             orig_ip, ip_len, orig_tcp, tcp_len, payload, payload_len,
             ttl, ip_id_offset, seq_offset, set_psh, corrupt_tcp_sum)) {
-        return;
+        return 0;
     }
 
     const struct iphdr *iph = (const struct iphdr *)pkt;
@@ -54,7 +54,37 @@ static void send_raw_ipv4_tcp(
     dst.sin_family = AF_INET;
     dst.sin_addr.s_addr = iph->daddr;
     dst.sin_port = 0;
-    (void)sendto(raw_fd, pkt, tot_len, 0, (struct sockaddr *)&dst, sizeof(dst));
+    return sendto(raw_fd, pkt, tot_len, 0, (struct sockaddr *)&dst, sizeof(dst)) >= 0 ? 1 : 0;
+}
+
+static int send_raw_ipv4_tcp_chunked(
+    int raw_fd,
+    const uint8_t *orig_ip, size_t ip_len,
+    const uint8_t *orig_tcp, size_t tcp_len,
+    const uint8_t *payload, size_t payload_len,
+    uint8_t ttl, uint16_t ip_id_base, uint32_t seq_base,
+    int set_psh, int corrupt_tcp_sum
+) {
+    const size_t max_payload = (ip_len + tcp_len < 1460) ? (1460u - ip_len - tcp_len) : 1200u;
+    size_t pos = 0;
+    uint16_t chunk_idx = 0;
+    int all_ok = 1;
+    while (pos < payload_len) {
+        size_t chunk = payload_len - pos;
+        if (chunk > max_payload) chunk = max_payload;
+        int is_last = (pos + chunk >= payload_len);
+        if (!send_raw_ipv4_tcp(
+                raw_fd,
+                orig_ip, ip_len, orig_tcp, tcp_len,
+                payload + pos, chunk,
+                ttl, (uint16_t)(ip_id_base + chunk_idx), seq_base + (uint32_t)pos,
+                (set_psh > 0 && is_last) ? 1 : 0, corrupt_tcp_sum)) {
+            all_ok = 0;
+        }
+        pos += chunk;
+        chunk_idx++;
+    }
+    return all_ok;
 }
 
 static size_t nfq_put_attr(uint8_t *buf, size_t off, uint16_t type, const void *data, size_t len) {
@@ -273,20 +303,27 @@ int main(int argc, char **argv) {
                             size_t fake_l = (kind == 1) ? fake_tls_len : fake_http_len;
                             if (fake_l > 0) {
                                 for (int r = 0; r < repeats; r++) {
-                                    send_raw_ipv4_tcp(
+                                    int mode = r % 3;
+                                    uint8_t use_ttl = (mode == 1) ? iph->ttl : fake_ttl;
+                                    uint32_t use_seq_off = (mode == 1) ? (uint32_t)(-66000) : 0u;
+                                    int use_badsum = (mode == 0) ? badsum : 0;
+                                    (void)send_raw_ipv4_tcp(
                                         raw_fd,
                                         pkt, ip_len,
                                         pkt + ip_len, tcp_len,
                                         fake_p, fake_l,
-                                        fake_ttl, (uint16_t)(100 + r), 0,
-                                        1, badsum
+                                        use_ttl, (uint16_t)(100 + r), use_seq_off,
+                                        1, use_badsum
                                     );
                                 }
                             }
-                            if (split_sni && kind == 1 && payload_len < 1400) {
-                                size_t cut = zapret_find_tls_midsld_offset(payload, payload_len);
+                            if (split_sni && payload_len > 2) {
+                                size_t cut = (kind == 1) ? zapret_find_tls_midsld_offset(payload, payload_len) : 0;
+                                if ((cut <= 1 || cut >= payload_len) && payload_len > 8) {
+                                    cut = 2;
+                                }
                                 if (cut > 1 && cut < payload_len) {
-                                    send_raw_ipv4_tcp(
+                                    int ok1 = send_raw_ipv4_tcp_chunked(
                                         raw_fd,
                                         pkt, ip_len,
                                         pkt + ip_len, tcp_len,
@@ -294,15 +331,25 @@ int main(int argc, char **argv) {
                                         iph->ttl, 200, (uint32_t)cut,
                                         tcph->psh, 0
                                     );
-                                    send_raw_ipv4_tcp(
+                                    int ok2 = send_raw_ipv4_tcp_chunked(
                                         raw_fd,
                                         pkt, ip_len,
                                         pkt + ip_len, tcp_len,
-                                        payload, cut,
-                                        iph->ttl, 201, 0,
+                                        payload + 1, cut - 1,
+                                        iph->ttl, 210, 1u,
                                         0, 0
                                     );
-                                    verdict = NF_DROP;
+                                    int ok3 = send_raw_ipv4_tcp_chunked(
+                                        raw_fd,
+                                        pkt, ip_len,
+                                        pkt + ip_len, tcp_len,
+                                        payload, 1,
+                                        iph->ttl, 220, 0u,
+                                        0, 0
+                                    );
+                                    if (ok1 && ok2 && ok3) {
+                                        verdict = NF_DROP;
+                                    }
                                 }
                             }
                         }
