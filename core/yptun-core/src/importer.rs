@@ -11,6 +11,7 @@ use crate::crypto;
 use crate::isotime;
 use crate::location::*;
 use crate::model::*;
+use crate::openvpn;
 use crate::panel;
 use crate::share_link;
 use crate::subscription::{decode_base64_chunk, to_link_text};
@@ -385,6 +386,9 @@ fn parse_import_plain(text: &str, sub_url: Option<&str>, interval: Option<i32>, 
     bundles.extend(parse_snolc_text(&link_text, sub_url));
 
     if bundles.is_empty() {
+        if let Some(b) = parse_openvpn_text(text, sub_url) {
+            return Some(ParsedImport { bundle: b, mode: ImportMode::Additive });
+        }
         if let Some(b) = parse_amneziawg_text(text, sub_url) {
             return Some(ParsedImport { bundle: b, mode: ImportMode::Additive });
         }
@@ -818,6 +822,24 @@ fn parse_snolc_text(text: &str, sub_url: Option<&str>) -> Option<LocationBundleV
         })
         .collect();
     bundle_of(entries)
+}
+
+fn parse_openvpn_text(text: &str, sub_url: Option<&str>) -> Option<LocationBundleV4> {
+    let p = openvpn::parse(text.trim())?;
+    let name = if p.tag.trim().is_empty() { "OpenVPN".to_string() } else { p.tag.clone() };
+    let id = unique_storage_id(
+        &format!("imported_openvpn_{}", endpoint_base(&format!("{}_{}", p.server, p.server_port))),
+        &mut HashSet::new(),
+    );
+    let loc = LocationConfig {
+        name,
+        engine: EngineType::Standard,
+        proxy: Some(p),
+        core: ProxyCore::SingBox,
+        ..Default::default()
+    }
+    .normalized();
+    bundle_of(vec![entry(&id, &loc, sub_url, None)])
 }
 
 fn parse_amneziawg_text(text: &str, sub_url: Option<&str>) -> Option<LocationBundleV4> {

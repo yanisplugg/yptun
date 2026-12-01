@@ -495,7 +495,7 @@ class IosVpnManager(
         return false
     }
 
-    private val xrayPingSemaphore = Semaphore(4)
+    private val xrayPingSemaphore = Semaphore(8)
     private val pingPortMutex = Mutex()
     private var pingPortCursor = 25_000
 
@@ -842,7 +842,8 @@ class IosVpnManager(
         if (profile.server.isBlank() ||
             profile.type == ProxyProfile.TYPE_HYSTERIA2 ||
             profile.type == ProxyProfile.TYPE_MIERU ||
-            profile.type == ProxyProfile.TYPE_TRUSTTUNNEL
+            profile.type == ProxyProfile.TYPE_TRUSTTUNNEL ||
+            profile.type == ProxyProfile.TYPE_OPENVPN
         ) return null
 
         val listenPort = nextPingListenPort()
@@ -862,6 +863,9 @@ class IosVpnManager(
         } ?: return null
 
         val resolvedIp = resolveServerIpv4ForPing(profile.server, connected = connected)
+        if (resolvedIp == null && !isIpv4Literal(profile.server.trim().removeSurrounding("[", "]"))) {
+            return null
+        }
         val configJson = patchPingXrayConfigForIos(baseConfigJson, resolvedIp)
 
         if (connected) {
