@@ -334,6 +334,8 @@ data class ProxyProfile(
         const val TYPE_NAIVE = "naive"
         const val TYPE_MIERU = "mieru"
         const val TYPE_SOCKS = "socks"
+        /** sing-box 1.14 OpenVPN client endpoint (stored in [rawOutbound]). */
+        const val TYPE_OPENVPN = "openvpn-client"
 
         const val NETWORK_TCP = "tcp"
         const val NETWORK_WS = "ws"

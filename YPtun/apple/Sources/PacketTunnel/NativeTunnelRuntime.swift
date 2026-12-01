@@ -32,6 +32,7 @@ final class NativeTunnelRuntime: @unchecked Sendable {
     private var lastPathInitialized = false
     private var lastPathSatisfied = true
     private var lastPrimaryInterface = ""
+    private var lastInterfaceKind = ""
     private weak var provider: NEPacketTunnelProvider?
     private var watchdog: DispatchSourceTimer?
     private var memoryPressureSource: DispatchSourceMemoryPressure?
@@ -578,12 +579,20 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         return -1
     }
 
+    private func interfaceKind(for path: NWPath) -> String {
+        if path.usesInterfaceType(.wifi) { return "wifi" }
+        if path.usesInterfaceType(.cellular) { return "cellular" }
+        if path.usesInterfaceType(.wiredEthernet) { return "wired" }
+        return path.availableInterfaces.first(where: { !$0.name.hasPrefix("utun") })?.name ?? ""
+    }
+
     private func startPathMonitoring() {
         pathMonitor?.cancel()
         lock.lock()
         lastPathInitialized = false
         lastPathSatisfied = true
         lastPrimaryInterface = ""
+        lastInterfaceKind = ""
         lock.unlock()
 
         let monitor = NWPathMonitor()
@@ -592,26 +601,32 @@ final class NativeTunnelRuntime: @unchecked Sendable {
             let satisfied = path.status == .satisfied
             let primaryIface = path.availableInterfaces
                 .first(where: { !$0.name.hasPrefix("utun") })?.name ?? ""
+            let ifaceKind = self.interfaceKind(for: path)
 
             self.lock.lock()
             let initialized = self.lastPathInitialized
             let prevSatisfied = self.lastPathSatisfied
             let prevIface = self.lastPrimaryInterface
+            let prevKind = self.lastInterfaceKind
             self.lastPathInitialized = true
             self.lastPathSatisfied = satisfied
             if !primaryIface.isEmpty {
                 self.lastPrimaryInterface = primaryIface
             }
+            if !ifaceKind.isEmpty {
+                self.lastInterfaceKind = ifaceKind
+            }
             self.lock.unlock()
 
             guard initialized else { return }
             let networkRestored = satisfied && !prevSatisfied
+            let kindChanged = satisfied && !ifaceKind.isEmpty && !prevKind.isEmpty && ifaceKind != prevKind
             let interfaceSwitched = satisfied && !primaryIface.isEmpty && !prevIface.isEmpty && primaryIface != prevIface
-            guard networkRestored || interfaceSwitched else { return }
+            guard networkRestored || kindChanged || interfaceSwitched else { return }
 
             let reason = networkRestored
-                ? "network restored (\(primaryIface))"
-                : "interface switched (\(prevIface) -> \(primaryIface))"
+                ? "network restored (\(ifaceKind.isEmpty ? primaryIface : ifaceKind))"
+                : "interface switched (\(prevKind.isEmpty ? prevIface : prevKind) -> \(ifaceKind.isEmpty ? primaryIface : ifaceKind))"
             self.log("Network path change: \(reason)")
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.0) { [weak self] in
                 self?.refreshProxyAfterNetworkChange(reason: reason)
@@ -621,8 +636,8 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         pathMonitor = monitor
     }
 
-    /// Soft-restarts active network engines (AmneziaWG / sing-box / xray / mieru / wdtt) in-place while
-    /// keeping `utun` and `hev-socks5-tunnel` alive. Fixes the iOS "10-minute sleep" freeze
+    /// Soft-restarts active network engines (AmneziaWG / FreeTurn / Turnable / sing-box / xray / mieru / wdtt)
+    /// in-place while keeping `utun` and `hev-socks5-tunnel` alive. Fixes the iOS idle sleep freeze
     /// and Wi-Fi <-> LTE handoff drops by discarding stale NAT / UDP / HTTP2 sockets.
     private func refreshProxyAfterNetworkChange(reason: String) {
         if CoreapiWdttRunning() {
@@ -631,6 +646,8 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         }
         let proxyToRefresh: AppleProxyRuntimePlan?
         let awgToRefresh: AppleAmneziaWgRuntimePlan?
+        let freeTurnAux: AppleAuxiliaryRuntimePlan?
+        let turnableToRefresh: AppleTurnableRuntimePlan?
         lock.lock()
         guard running, !isRefreshing else {
             lock.unlock()
@@ -638,11 +655,17 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         }
         proxyToRefresh = activePlan?.proxy
         awgToRefresh = activePlan?.amneziaWg
-        if proxyToRefresh == nil && (awgToRefresh == nil || !CoreapiAwgRunning()) {
+        freeTurnAux = activePlan?.auxiliary.first(where: { $0.kind == .freeTurn })
+        turnableToRefresh = activePlan?.turnable
+        let hasRefreshable = proxyToRefresh != nil ||
+            (awgToRefresh != nil && CoreapiAwgRunning()) ||
+            (freeTurnAux != nil && CoreapiAppleEngineRunning("freeturn")) ||
+            (turnableToRefresh != nil && CoreapiTurnableRunning())
+        if !hasRefreshable {
             lock.unlock()
             return
         }
-        if let lastRefresh = lastRefreshAt, Date().timeIntervalSince(lastRefresh) < 5 {
+        if let lastRefresh = lastRefreshAt, Date().timeIntervalSince(lastRefresh) < 2 {
             lock.unlock()
             return
         }
@@ -658,6 +681,29 @@ final class NativeTunnelRuntime: @unchecked Sendable {
                 self.lock.unlock()
             }
             guard self.isRunning else { return }
+            if let freeTurn = freeTurnAux, CoreapiAppleEngineRunning("freeturn") {
+                self.log("Refreshing FreeTurn relay (\(reason))...")
+                CoreapiFtStop()
+                let tunedOptions = self.tuneAuxiliaryOptionsForIOS(kind: "freeturn", optionsJson: freeTurn.optionsJson)
+                do {
+                    try self.callCore { CoreapiAppleEngineStart("freeturn", tunedOptions, $0) }
+                    self.resetWatchdogFailures()
+                    self.log("FreeTurn relay refreshed cleanly (\(reason))")
+                } catch {
+                    self.log("FreeTurn relay refresh failed (\(reason)): \(error.localizedDescription)")
+                }
+            }
+            if let turnable = turnableToRefresh, CoreapiTurnableRunning() {
+                self.log("Refreshing Turnable relay (\(reason))...")
+                CoreapiTurnableStop()
+                do {
+                    try self.callCore { CoreapiTurnableStart(turnable.config, turnable.listenAddress, $0) }
+                    self.resetWatchdogFailures()
+                    self.log("Turnable relay refreshed cleanly (\(reason))")
+                } catch {
+                    self.log("Turnable relay refresh failed (\(reason)): \(error.localizedDescription)")
+                }
+            }
             if let awg = awgToRefresh, CoreapiAwgRunning() {
                 self.log("Refreshing AmneziaWG core (\(reason))...")
                 CoreapiAwgStop()
@@ -1325,7 +1371,7 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         timer.schedule(deadline: .now() + 5, repeating: 5)
         timer.setEventHandler { [weak self] in
             guard let self else { return }
-            if os_proc_available_memory() < 16 * 1024 * 1024 {
+            if os_proc_available_memory() < 10 * 1024 * 1024 {
                 CoreapiFreeOSMemory()
             }
             guard let currentPlan = self.activePlan else { return }
@@ -1558,15 +1604,15 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         var levels = (policy["levels"] as? [String: Any]) ?? [:]
         var level0 = (levels["0"] as? [String: Any]) ?? [:]
         let currentBuf = (level0["bufferSize"] as? Int) ?? 512
-        if currentBuf <= 0 || currentBuf > 8 {
-            level0["bufferSize"] = 8
+        if currentBuf <= 0 || currentBuf > 4 {
+            level0["bufferSize"] = 4
         }
         let currentIdle = (level0["connIdle"] as? Int) ?? 300
-        if currentIdle <= 0 || currentIdle > 120 {
-            level0["connIdle"] = 120
+        if currentIdle <= 0 || currentIdle > 60 {
+            level0["connIdle"] = 60
         }
-        level0["uplinkOnly"] = 2
-        level0["downlinkOnly"] = 5
+        level0["uplinkOnly"] = 1
+        level0["downlinkOnly"] = 2
         levels["0"] = level0
         policy["levels"] = levels
         root["policy"] = policy
@@ -1710,14 +1756,14 @@ final class NativeTunnelRuntime: @unchecked Sendable {
             }
         }
 
-        // 2. scMaxEachPostBytes: clamp to 250 KB max ("150000-250000" or int 250000).
+        // 2. scMaxEachPostBytes: clamp to 128 KB max ("65536-131072") for iOS 50MB Jetsam safety.
         // Xray default is 1,000,000 (1 MB) if omitted!
         if !isNestedExtra || s["scMaxEachPostBytes"] != nil {
             s["scMaxEachPostBytes"] = clampRangeOrInt(
                 s["scMaxEachPostBytes"],
-                minVal: 100_000,
-                maxVal: 250_000,
-                defaultVal: "150000-250000"
+                minVal: 65_536,
+                maxVal: 131_072,
+                defaultVal: "65536-131072"
             )
         }
 
@@ -1733,20 +1779,21 @@ final class NativeTunnelRuntime: @unchecked Sendable {
                     defaultVal: "1-4"
                 )
             } else {
+                // Single H2 connection multiplexes all streams without doubling TLS/H2 memory.
                 xmux["maxConnections"] = clampRangeOrInt(
                     xmux["maxConnections"],
                     minVal: 1,
-                    maxVal: 2,
-                    defaultVal: "1-2"
+                    maxVal: 1,
+                    defaultVal: "1"
                 )
             }
-            // hMaxReusableSecs: retire idle H2 connections after 180-300s (3-5 min) so Go can collect memory
+            // hMaxReusableSecs: retire idle H2 connections after 120-240s (2-4 min) so Go can collect memory
             // Instead of desktop 1800-3000s (30-50 min)
             xmux["hMaxReusableSecs"] = clampRangeOrInt(
                 xmux["hMaxReusableSecs"],
                 minVal: 60,
-                maxVal: 300,
-                defaultVal: "180-300"
+                maxVal: 240,
+                defaultVal: "120-240"
             )
             s["xmux"] = xmux
         }

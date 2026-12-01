@@ -72,10 +72,11 @@ func init() {
 		PushLog("masterdns", line)
 	})
 	if runtime.GOOS == "ios" {
-		// Limit threads and Go memory strictly to stay under iOS NetworkExtension memory ceiling (15MB Jetsam limit).
-		runtime.GOMAXPROCS(1)
-		debug.SetGCPercent(10)
-		debug.SetMemoryLimit(12 << 20)
+		// Fit comfortably under iOS NetworkExtension's 50 MiB Jetsam ceiling without GC thrashing
+		// (geosite.dat + geoip.dat alone occupy ~20+ MiB in memory).
+		runtime.GOMAXPROCS(2)
+		debug.SetGCPercent(25)
+		debug.SetMemoryLimit(24 << 20)
 	}
 }
 

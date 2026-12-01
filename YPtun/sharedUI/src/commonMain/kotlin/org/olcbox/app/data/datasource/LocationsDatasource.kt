@@ -36,6 +36,7 @@ import org.olcbox.app.data.importer.AmneziaWgParser
 import org.olcbox.app.data.importer.CsqttUriParser
 import org.olcbox.app.data.importer.FreeturnUriParser
 import org.olcbox.app.data.importer.OpenFluxUriParser
+import org.olcbox.app.data.importer.OpenVpnParser
 import org.olcbox.app.data.importer.QwdttUriParser
 import org.olcbox.app.data.importer.ShareLinkParser
 import org.olcbox.app.data.importer.SubscriptionDecoder
@@ -1555,6 +1556,13 @@ class LocationsRepositoryImpl(
         parseOpenFluxText(linkText, text, subscriptionUrl, subscriptionMetadata)?.let { linkBundles += it }
 
         if (linkBundles.isEmpty()) {
+            // OpenVPN `.ovpn` is a whole multi-line document, not a share-link list. Convert a
+            // self-contained profile into sing-box 1.14's native `openvpn-client` endpoint before
+            // trying JSON/line parsers (which cannot preserve its inline certificate blocks).
+            parseOpenVpnText(text, subscriptionUrl, subscriptionMetadata)?.let {
+                return ParsedImport(it, ImportMode.Additive)
+            }
+
             // AmneziaWG .conf (whole wg-quick INI with obf knobs) → a Standard location whose proxy is
             // the AmneziaWG transport. Checked before the proxy parser (which splits into per-line links
             // and would not see the multi-line config).
@@ -2744,6 +2752,34 @@ class LocationsRepositoryImpl(
             location = location,
             subscriptionUrl = subscriptionUrl,
             metadata = locationMetadata,
+        )
+        return LocationBundleV4(activeLocationId = entry.storageId, locations = listOf(entry))
+    }
+
+    /** Parses a self-contained `.ovpn` into a sing-box/OpenVPN [EngineType.Standard] location. */
+    private fun parseOpenVpnText(
+        text: String,
+        subscriptionUrl: String? = null,
+        subscriptionMetadata: SubscriptionMetadata? = null,
+    ): LocationBundleV4? {
+        val profile = OpenVpnParser.parse(text.trim()) ?: return null
+        val name = profile.tag.ifBlank { "OpenVPN" }
+        val location = LocationConfig(
+            name = name,
+            engine = EngineType.Standard,
+            proxy = profile,
+            core = ProxyCore.SingBox,
+        ).normalized()
+        val base = "${profile.server}_${profile.serverPort}"
+            .lowercase()
+            .map { if (it.isLetterOrDigit()) it else '_' }
+            .joinToString("")
+        val storageId = uniqueStorageId("imported_openvpn_$base", mutableSetOf())
+        val entry = LocationEntry.from(
+            storageId = storageId,
+            location = location,
+            subscriptionUrl = subscriptionUrl,
+            metadata = subscriptionMetadata?.let { LocationMetadata(subscription = it) },
         )
         return LocationBundleV4(activeLocationId = entry.storageId, locations = listOf(entry))
     }

@@ -1000,6 +1000,12 @@ class HomeScreenViewModel(
             return "This OpenFlux link can't be imported: only Yandex / Mail.ru / cups.online / Avito / direct " +
                 "transports are supported (a session needs a secret), or the link is damaged."
         }
+        if (org.olcbox.app.data.importer.OpenVpnParser.looksLikeOpenVpn(text) &&
+            org.olcbox.app.data.importer.OpenVpnParser.parse(text) == null
+        ) {
+            return "This OpenVPN profile is not self-contained. Embed its CA/certificate/private key, " +
+                "control key and credentials in the .ovpn file instead of referencing separate files."
+        }
         return if (isSingleInboundLink && YptunInboundCodec.parse(text) == null) {
             "This YPtun link is damaged — characters were lost in transit. " +
                 "Scan the QR instead, or send the link as a file."

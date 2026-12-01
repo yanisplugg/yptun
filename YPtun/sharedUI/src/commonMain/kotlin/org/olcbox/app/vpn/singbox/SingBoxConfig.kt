@@ -409,14 +409,17 @@ object SingBoxConfig {
             val wgBaseEndpoint = wireguardBase?.let {
                 buildWireguardEndpoint(it, WG_BASE_TAG, autoDetectInterface)
             }
-            val mainIsWireguard = profile.type == "wireguard"
-            val wgExitEndpoint =
-                if (mainIsWireguard) buildWireguardEndpoint(profile, PROXY_TAG, autoDetectInterface) else null
+            val second = secondProfile?.takeIf { it.isComplete() }
+            val baseDetour = when {
+                wgBaseEndpoint != null -> WG_BASE_TAG
+                olcrtcChainPort != null -> OLCRTC_TAG
+                else -> null
+            }
+            val mainTag = if (second != null) PROXY_BASE_TAG else PROXY_TAG
+            val mainEndpoint = buildNativeEndpoint(profile, mainTag, autoDetectInterface, baseDetour)
+            val secondEndpoint = second?.let { buildNativeEndpoint(it, PROXY_TAG, autoDetectInterface, PROXY_BASE_TAG) }
 
             putJsonArray("outbounds") {
-                // The main proxy dials through the WG base (VK-TURN) when present, else olcRTC (Chain).
-                val baseDetour = if (wgBaseEndpoint != null) WG_BASE_TAG else null
-                val second = secondProfile?.takeIf { it.isComplete() }
                 if (second != null) {
                     if (warpRelay != null) {
                         // AWG WARP exit (Server mode): the exit is awgproxy's local SOCKS (tag PROXY_TAG, no
@@ -456,12 +459,12 @@ object SingBoxConfig {
                             )
                         )
                     }
-                } else if (!mainIsWireguard) {
+                } else if (mainEndpoint == null) {
                     // Single hop: the main proxy IS the exit (tag PROXY_TAG), dialing through olcRTC/WG.
                     add(
                         buildProxyOutbound(
                             profile,
-                            chained = olcrtcChainPort != null,
+                            chained = false,
                             traffic = traffic,
                             detourTagOverride = baseDetour,
                             advanced = advanced,
@@ -498,10 +501,9 @@ object SingBoxConfig {
                 }
             }
 
-            // WireGuard endpoints (sing-box 1.13 replacement for the removed wireguard outbound).
-            val wgEndpoints = listOfNotNull(wgExitEndpoint, wgBaseEndpoint)
-            if (wgEndpoints.isNotEmpty()) {
-                putJsonArray("endpoints") { wgEndpoints.forEach { add(it) } }
+            val endpoints = listOfNotNull(secondEndpoint, mainEndpoint, wgBaseEndpoint)
+            if (endpoints.isNotEmpty()) {
+                putJsonArray("endpoints") { endpoints.forEach { add(it) } }
             }
 
             // A sing-box JSON subscription carries its OWN `route` (normalized onto our tags at import
@@ -1179,10 +1181,40 @@ object SingBoxConfig {
         return h == "localhost" || h == "::1" || h.startsWith("127.")
     }
 
+    private fun buildNativeEndpoint(
+        profile: ProxyProfile,
+        tag: String,
+        autoDetectInterface: Boolean,
+        detour: String? = null,
+    ): JsonObject? = when (profile.type) {
+        "wireguard" -> buildWireguardEndpoint(profile, tag, autoDetectInterface, detour)
+        ProxyProfile.TYPE_OPENVPN -> buildOpenVpnEndpoint(profile, tag, detour)
+        else -> null
+    }
+
+    private fun buildOpenVpnEndpoint(
+        profile: ProxyProfile,
+        tag: String,
+        detour: String? = null,
+    ): JsonObject? {
+        val raw = profile.rawOutbound?.takeIf { it.isNotBlank() } ?: return null
+        val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        if (obj["type"]?.jsonPrimitive?.contentOrNull != ProxyProfile.TYPE_OPENVPN) return null
+        return buildJsonObject {
+            obj.forEach { (key, value) ->
+                if (key != "tag" && key != "detour") put(key, value)
+            }
+            put("tag", tag)
+            if (obj["system"] == null) put("system", false)
+            if (detour != null) put("detour", detour)
+        }
+    }
+
     private fun buildWireguardEndpoint(
         profile: ProxyProfile,
         tag: String,
         autoDetectInterface: Boolean = false,
+        detour: String? = null,
     ): JsonObject? {
         val raw = profile.rawOutbound?.takeIf { it.isNotBlank() } ?: return null
         val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
@@ -1215,6 +1247,7 @@ object SingBoxConfig {
             if (autoDetectInterface && isLoopbackHost(server)) {
                 put("inet4_bind_address", "0.0.0.0")
             }
+            if (detour != null) put("detour", detour)
             if (mtu != null && mtu > 0) put("mtu", mtu)
             putJsonArray("address") { localAddrs.forEach { add(it) } }
             put("private_key", privateKey)
