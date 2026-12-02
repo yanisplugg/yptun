@@ -1748,22 +1748,22 @@ final class NativeTunnelRuntime: @unchecked Sendable {
     private func sanitizeXhttpSettingsForIOS(_ original: [String: Any], isNestedExtra: Bool = false) -> [String: Any] {
         var s = original
 
-        // 1. scMaxBufferedPosts: default in Xray is 30! Clamp to 2 for iOS to prevent buffering tens of MBs.
+        // 1. scMaxBufferedPosts: default in Xray is 30! Clamp to 1 for iOS to prevent buffering tens of MBs.
         if !isNestedExtra || s["scMaxBufferedPosts"] != nil {
             let bufPosts = (s["scMaxBufferedPosts"] as? NSNumber)?.intValue ?? 0
-            if bufPosts <= 0 || bufPosts > 2 {
-                s["scMaxBufferedPosts"] = 2
+            if bufPosts <= 0 || bufPosts > 1 {
+                s["scMaxBufferedPosts"] = 1
             }
         }
 
-        // 2. scMaxEachPostBytes: clamp to 128 KB max ("65536-131072") for iOS 50MB Jetsam safety.
+        // 2. scMaxEachPostBytes: clamp to 64 KB max ("32768-65536") for iOS 50MB Jetsam safety.
         // Xray default is 1,000,000 (1 MB) if omitted!
         if !isNestedExtra || s["scMaxEachPostBytes"] != nil {
             s["scMaxEachPostBytes"] = clampRangeOrInt(
                 s["scMaxEachPostBytes"],
-                minVal: 65_536,
-                maxVal: 131_072,
-                defaultVal: "65536-131072"
+                minVal: 32_768,
+                maxVal: 65_536,
+                defaultVal: "32768-65536"
             )
         }
 
@@ -1854,6 +1854,15 @@ final class NativeTunnelRuntime: @unchecked Sendable {
             if !modified && (net == "xhttp" || net == "splithttp") {
                 let key = (net == "splithttp") ? "splithttpSettings" : "xhttpSettings"
                 stream[key] = sanitizeXhttpSettingsForIOS([:])
+            }
+            // Strip h3 ALPN on xhttp/splithttp on iOS so quic-go never allocates multi-MB QUIC buffers.
+            if (net == "xhttp" || net == "splithttp"),
+               var tls = stream["tlsSettings"] as? [String: Any],
+               let alpn = tls["alpn"] as? [String],
+               alpn.contains(where: { $0.lowercased() == "h3" }) {
+                let filtered = alpn.filter { $0.lowercased() != "h3" }
+                tls["alpn"] = filtered.isEmpty ? ["h2", "http/1.1"] : filtered
+                stream["tlsSettings"] = tls
             }
             out["streamSettings"] = stream
         }

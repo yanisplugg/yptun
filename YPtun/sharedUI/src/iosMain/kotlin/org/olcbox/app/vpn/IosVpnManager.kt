@@ -857,15 +857,15 @@ class IosVpnManager(
                     listenPort = listenPort,
                     listenHost = "127.0.0.1",
                     logLevel = "none",
+                    traffic = org.olcbox.app.data.model.TrafficSettings(remoteDns = "", directDns = "", domainStrategy = "as_is"),
                     blockQuic = false,
+                    forceFamilyResolve = false,
+                    bypassLan = false,
                 )
             }.getOrNull()
         } ?: return null
 
         val resolvedIp = resolveServerIpv4ForPing(profile.server, connected = connected)
-        if (resolvedIp == null && !isIpv4Literal(profile.server.trim().removeSurrounding("[", "]"))) {
-            return null
-        }
         val configJson = patchPingXrayConfigForIos(baseConfigJson, resolvedIp)
 
         if (connected) {
@@ -907,6 +907,20 @@ class IosVpnManager(
                 when (k) {
                     "outbounds" -> put("outbounds", patchedOutbounds)
                     "dns", "policy" -> Unit
+                    "routing" -> {
+                        val rObj = v as? JsonObject
+                        if (rObj != null) {
+                            putJsonObject("routing") {
+                                rObj.forEach { (rk, rv) ->
+                                    if (rk == "domainStrategy") put("domainStrategy", "AsIs")
+                                    else put(rk, rv)
+                                }
+                                if ("domainStrategy" !in rObj) put("domainStrategy", "AsIs")
+                            }
+                        } else {
+                            put(k, v)
+                        }
+                    }
                     else -> put(k, v)
                 }
             }

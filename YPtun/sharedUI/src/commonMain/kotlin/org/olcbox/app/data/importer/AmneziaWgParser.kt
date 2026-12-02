@@ -10,15 +10,24 @@ import org.olcbox.app.data.model.ProxyProfile
  */
 object AmneziaWgParser {
 
-    private val AWG_KEYS = setOf("jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4")
+    private val AWG_KEYS = setOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5")
 
-    /** True when [text] looks like an AmneziaWG wg-quick config (has [Interface] + an awg knob). */
+    /**
+     * True when [text] looks like an AmneziaWG or standard WireGuard wg-quick config:
+     * has `[Interface]` + either an AWG obfuscation knob or `[Peer]` with `PrivateKey` + `PublicKey`.
+     */
     fun looksLikeAmneziaWg(text: String): Boolean {
         if (!text.contains("[Interface]", ignoreCase = true)) return false
-        return text.lineSequence().any { line ->
+        var hasAwgKnob = false
+        var hasPrivateKey = false
+        var hasPublicKey = false
+        for (line in text.lineSequence()) {
             val key = line.substringBefore('=', "").trim().lowercase()
-            key in AWG_KEYS
+            if (key in AWG_KEYS) hasAwgKnob = true
+            if (key == "privatekey") hasPrivateKey = true
+            if (key == "publickey") hasPublicKey = true
         }
+        return hasAwgKnob || (text.contains("[Peer]", ignoreCase = true) && hasPrivateKey && hasPublicKey)
     }
 
     fun parse(text: String): ProxyProfile? {
