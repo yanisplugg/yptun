@@ -72,11 +72,28 @@ func init() {
 		PushLog("masterdns", line)
 	})
 	if runtime.GOOS == "ios" {
-		// Fit comfortably under iOS NetworkExtension's 50 MiB Jetsam ceiling without GC thrashing
-		// (geosite.dat + geoip.dat alone occupy ~20+ MiB in memory).
+		// Stay strictly under iOS NetworkExtension's 50 MiB Jetsam ceiling even under Speedtest/video bursts.
 		runtime.GOMAXPROCS(2)
-		debug.SetGCPercent(25)
-		debug.SetMemoryLimit(24 << 20)
+		debug.SetGCPercent(15)
+		debug.SetMemoryLimit(16 << 20)
+		go iosMemoryTrimmer()
+	}
+}
+
+// iosMemoryTrimmer periodically returns freed MADV_FREE pages to Darwin so iOS Jetsam doesn't
+// count idle Go heap pages toward the 50 MiB NetworkExtension ceiling during high-throughput bursts.
+func iosMemoryTrimmer() {
+	ticker := time.NewTicker(1500 * time.Millisecond)
+	defer ticker.Stop()
+	var ms runtime.MemStats
+	for range ticker.C {
+		if !XrayRunning() && !SbRunning() {
+			continue
+		}
+		runtime.ReadMemStats(&ms)
+		if ms.HeapInuse > (14<<20) || (ms.HeapIdle > ms.HeapReleased && (ms.HeapIdle-ms.HeapReleased) > (3<<20)) {
+			debug.FreeOSMemory()
+		}
 	}
 }
 
