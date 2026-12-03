@@ -302,6 +302,9 @@ func fetchVkCredsSerialized(ctx context.Context, link string, streamID int) (str
 // ─── Main credential fetcher (rotates through stable credential sets) ───
 
 func fetchVkCreds(ctx context.Context, link string, streamID int) (string, string, []string, error) {
+	if userAuth := getVkUserAuthInput(); userAuth != "" {
+		return fetchUserTokenVkCreds(ctx, link, streamID, userAuth)
+	}
 	if getVkAuthMode() == "account" {
 		return fetchAccountVkCreds(ctx, link, streamID)
 	}

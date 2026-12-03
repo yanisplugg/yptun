@@ -1088,13 +1088,19 @@ pub fn apple_native_runtime_plan(
                     }),
                 });
             }
+            let vk_auth_token = if behavior.vk_auth_enabled {
+                behavior.vk_auth_token.trim()
+            } else {
+                ""
+            };
             if vk.uses_wdtt() {
                 auxiliary.push(AppleAuxiliaryRuntimePlan {
                     kind: AppleAuxiliaryRuntimeKind::Wdtt,
                     options_json: serde_json::json!({
-                        "options_json": vk.wdtt_core_options_json(
+                        "options_json": vk.wdtt_core_options_json_with_auth(
                             &format!("127.0.0.1:{}", vk.listen_port),
                             &device_id,
+                            vk_auth_token,
                         )
                     })
                     .to_string(),
@@ -1109,6 +1115,7 @@ pub fn apple_native_runtime_plan(
                         "listen_addr": format!("127.0.0.1:{}", vk.listen_port),
                         "vk_link": vk.vk_link,
                         "streams": if vk.streams <= 0 { 2 } else { vk.streams.clamp(1, 3) },
+                        "vk_auth_token": vk_auth_token,
                     })
                     .to_string(),
                 });

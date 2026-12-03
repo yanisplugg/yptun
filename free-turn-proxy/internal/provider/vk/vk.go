@@ -36,6 +36,11 @@ type Provider struct {
 	auth *vkauth.Client
 }
 
+// SetUserAuthInput configures an optional user-supplied VK token or cookie header.
+func SetUserAuthInput(raw string) {
+	vkauth.SetUserAuthInput(raw)
+}
+
 // New создаёт провайдер авторизации VK.
 func New(cfg Config, solver ManualSolverFunc) (*Provider, error) {
 	if cfg.Link == "" {

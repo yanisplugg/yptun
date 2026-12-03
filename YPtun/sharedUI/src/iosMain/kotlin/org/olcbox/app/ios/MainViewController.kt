@@ -590,7 +590,9 @@ private fun IosApp(
                         }
                         val tunnelChanged = updated.globalProxyCore != prev.globalProxyCore ||
                             updated.telemostCookiesEnabled != prev.telemostCookiesEnabled ||
-                            updated.telemostCookies != prev.telemostCookies
+                            updated.telemostCookies != prev.telemostCookies ||
+                            updated.vkAuthEnabled != prev.vkAuthEnabled ||
+                            updated.vkAuthToken != prev.vkAuthToken
                         if (tunnelChanged && homeState.isVpnConnected) {
                             dependencies.homeViewModel.restartVpnIfRunning()
                         }

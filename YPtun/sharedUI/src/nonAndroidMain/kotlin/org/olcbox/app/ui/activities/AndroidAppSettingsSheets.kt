@@ -3824,7 +3824,93 @@ private fun PrivacyContent(
             subtitle = s.sendDeviceInfoSubtitle,
             checked = settings.sendDeviceInfoToSubscriptions
         ) { onChanged(settings.copy(sendDeviceInfoToSubscriptions = it)) }
+
+        SettingsSectionLabel("Сессия TURN-релея")
+        Text(
+            text = "Необязательный локальный токен или cookies для звонков, когда анонимный вход отключён. Данные хранятся только на устройстве.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        RoutingToggleRow(
+            title = "Использовать сессию релея",
+            subtitle = "Подключаться с сохранённым токеном или cookies вместо анонимного входа",
+            checked = settings.vkAuthEnabled
+        ) { onChanged(settings.copy(vkAuthEnabled = it)) }
+        OutlinedTextField(
+            value = settings.vkAuthToken,
+            onValueChange = { onChanged(settings.copy(vkAuthToken = it)) },
+            label = { Text("Токен, ссылка blank.html или Cookie (remixsid)") },
+            placeholder = { Text("vk1.a.… или remixsid=…") },
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth()
+        )
+        val vkAuthScope = rememberCoroutineScope()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    val clip = SettingsPlatform.readClipboard().trim()
+                    val normalized = normalizeVkAuthInput(clip)
+                    if (normalized.isBlank()) {
+                        SettingsPlatform.toast("Буфер обмена пуст")
+                    } else {
+                        onChanged(settings.copy(vkAuthToken = normalized, vkAuthEnabled = true))
+                        SettingsPlatform.toast("Сессия вставлена и включена")
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text("Вставить") }
+            OutlinedButton(
+                onClick = {
+                    SettingsPlatform.pickTextFile(s.loadFromFile) { text ->
+                        val parsed = text?.let(::normalizeVkAuthInput).orEmpty()
+                        vkAuthScope.launch {
+                            if (parsed.isBlank()) {
+                                SettingsPlatform.toast(s.cookiesReadFailed)
+                            } else {
+                                onChanged(settings.copy(vkAuthToken = parsed, vkAuthEnabled = true))
+                                SettingsPlatform.toast(s.cookiesLoaded)
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text(s.loadFromFile) }
+        }
+        OutlinedButton(
+            onClick = {
+                SettingsPlatform.openInAppBrowser(
+                    "https://oauth.vk.com/authorize?client_id=6121396&scope=offline&redirect_uri=https://oauth.vk.com/blank.html&display=mobile&response_type=token&v=5.199"
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Получить токен в системном браузере") }
+        Text(
+            text = "Войдите в системном браузере, нажмите «Разрешить», скопируйте адрес открывшейся страницы и нажмите «Вставить».",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
+}
+
+/** Extracts an OAuth access_token from a blank.html URL, or builds a Cookie header from cookies.txt / raw input. */
+private fun normalizeVkAuthInput(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    val tokenIdx = trimmed.indexOf("access_token=")
+    if (tokenIdx >= 0) {
+        val rest = trimmed.substring(tokenIdx + "access_token=".length)
+        val end = rest.indexOfFirst { it == '&' || it == '#' || it.isWhitespace() }
+        val token = (if (end >= 0) rest.substring(0, end) else rest).trim()
+        if (token.isNotEmpty()) return token
+    }
+    if (trimmed.contains("remixsid=") || trimmed.contains('\t')) {
+        val cookies = cookiesFromFile(trimmed)
+        if (cookies.isNotBlank()) return cookies
+    }
+    return trimmed
 }
 
 /** Hidden Experimental section (unlocked by tapping the connection timer 5×). */

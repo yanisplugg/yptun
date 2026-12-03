@@ -212,6 +212,7 @@ type Config struct {
 	DeviceID    string // [-device-id], default "unknown"
 	CaptchaMode string // auto/wv/rjs [-captcha-mode]
 	VKAuthMode  string // anonymous/account [-vk-auth], default anonymous
+	VKAuthToken string // user-supplied VK access_token, OAuth URL, or remixsid Cookie header
 	VKAnonPath  string // vkcalls/legacy [-vk-anon-path], default vkcalls
 	VKCredsFile string // TURN creds from a VK account [-vk-creds-file] (account mode)
 	GoDNS       string // DNS for VK: yandex/cloudflare/google, doh-*, custom:IP, doh:URL [-go-dns]
@@ -261,6 +262,7 @@ func Run(parent context.Context, cfg Config) error {
 		vkAuth = "anonymous"
 	}
 	activeVkAuthMode := setVkAuthMode(vkAuth)
+	setVkUserAuthInput(cfg.VKAuthToken)
 	anonPath := strings.TrimSpace(cfg.VKAnonPath)
 	if anonPath == "" {
 		anonPath = "vkcalls"

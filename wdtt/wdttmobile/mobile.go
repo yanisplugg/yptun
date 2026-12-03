@@ -39,6 +39,8 @@ type Options struct {
 	GoDNS string `json:"go_dns"`
 	// VKAnonPath is the anonymous TURN credential path: "vkcalls" (default) or "legacy".
 	VKAnonPath string `json:"vk_anon_path"`
+	// VKAuthToken is an optional user-provided VK access_token, OAuth redirect URL, or Cookie header (remixsid).
+	VKAuthToken string `json:"vk_auth_token"`
 	// Raw is qWDTT's Raw mode (no WireGuard): Peer is the server's raw port and Listen becomes a local
 	// SOCKS5; the sink then gets "RAWCONF:…" instead of a WireGuard config.
 	Raw bool `json:"raw"`
@@ -62,6 +64,7 @@ func (o Options) config() core.Config {
 		Obfs:           o.Obfs,
 		GoDNS:          o.GoDNS,
 		VKAnonPath:     o.VKAnonPath,
+		VKAuthToken:    o.VKAuthToken,
 		RawMode:        o.Raw,
 		RawTunFromHost: o.Raw && o.RawTun,
 		// Anonymous VK only: an account login needs upstream's WebView flow, which no host of ours has.
