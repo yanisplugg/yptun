@@ -147,6 +147,22 @@ func CheckHashes(vkHashes string) string {
 // PushCaptcha feeds a captcha token solved outside the core into the VK auth flow.
 func PushCaptcha(token string) { core.PushCaptchaResult(token) }
 
+// CaptchaSink is notified when VK asks for a captcha challenge.
+type CaptchaSink interface {
+	OnCaptcha(mode, redirectURI, sessionToken string)
+}
+
+// SetCaptchaSink installs a gomobile-safe callback invoked when VK requires a captcha challenge.
+func SetCaptchaSink(sink CaptchaSink) {
+	if sink == nil {
+		core.SetCaptchaRequestHook(nil)
+		return
+	}
+	core.SetCaptchaRequestHook(func(mode, redirectURI, sessionToken string) {
+		sink.OnCaptcha(mode, redirectURI, sessionToken)
+	})
+}
+
 // SetPaused toggles the worker-group pause (e.g. on Android Doze).
 func SetPaused(paused bool) { core.SetPaused(paused) }
 

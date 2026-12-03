@@ -476,6 +476,35 @@ class IosVpnManager(
         return best
     }
 
+    /**
+     * Verified proxy probe used by Free Servers search: fast TCP pre-check (1.2s) discards dead/blocked
+     * endpoints in milliseconds without spawning Xray, then verifies real HTTP traffic through Xray.
+     */
+    override suspend fun pingVerified(locationConfig: LocationConfig): Long? = withContext(Dispatchers.IO) {
+        val config = locationConfig.normalized()
+        val profile = config.proxy ?: return@withContext ping(config)
+        if (isLoopbackHost(profile.server)) return@withContext null
+        val port = profile.serverPort.takeIf { it in 1..65535 } ?: 443
+        val connected = status.value == VpnStatus.Connected
+        // 1. Fast TCP pre-filter so unreachable/blocked free servers fail quickly without spawning Xray.
+        val tcpMs = if (connected) {
+            directTcpPingViaExtension(profile.server, port, 1_500)
+        } else {
+            core.tcpPing(profile.server, port, 1_500).takeIf { it > 0 }
+        } ?: return@withContext null
+        // 2. Real HTTP-through-proxy verification.
+        val behavior = IosSharedStore.loadAppBehavior()
+        val method = if (behavior.pingMode == AppBehaviorSettings.PING_PROXY_GET) "GET" else "HEAD"
+        val timeoutMs = maxOf(pingTimeoutMs.toInt(), 4_000)
+        proxyUrlTest(
+            profile = profile,
+            url = behavior.effectivePingUrl(),
+            method = method,
+            timeoutMs = timeoutMs,
+            connected = connected,
+        )?.takeIf { it > 0 }
+    }
+
     private suspend fun isSameAsActiveLocation(config: LocationConfig): Boolean {
         val activeEntry = locationsRepository.getActiveLocation() ?: return false
         val active = activeEntry.location.normalized()
@@ -1295,9 +1324,11 @@ class IosVpnManager(
         if (captchaJob?.isActive == true) return
         captchaJob = scope.launch {
             val session = m.connection as? NETunnelProviderSession ?: return@launch
-            while (isActive && m.connection.status == NEVPNStatusConnecting) {
+            while (isActive && (m.connection.status == NEVPNStatusConnecting || m.connection.status == NEVPNStatusReasserting)) {
                 val url = askExtension(session, "status")
-                if (url.isNotBlank() && url != lastCaptchaUrl) {
+                if (url.isBlank()) {
+                    lastCaptchaUrl = null
+                } else if (url != lastCaptchaUrl) {
                     lastCaptchaUrl = url
                     addLog("VK просит капчу — открываю её")
                     NSURL.URLWithString(url)?.let {
