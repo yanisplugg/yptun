@@ -40,37 +40,34 @@ final class SwiftCoreBridge: NSObject, IosCoreBridge {
         hints.ai_family = AF_UNSPEC
         hints.ai_socktype = SOCK_STREAM
         var res: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(host, String(port), &hints, &res) == 0, let info = res else {
+        guard getaddrinfo(host, String(port), &hints, &res) == 0, let first = res else {
             return -1
         }
-        defer { freeaddrinfo(info) }
+        defer { freeaddrinfo(first) }
 
-        let fd = socket(info.pointee.ai_family, info.pointee.ai_socktype, info.pointee.ai_protocol)
+        // Prefer IPv4 when available; fall back to IPv6 (e.g. NAT64 cellular networks).
+        var chosen: UnsafeMutablePointer<addrinfo> = first
+        var cursor: UnsafeMutablePointer<addrinfo>? = first
+        while let cur = cursor {
+            if cur.pointee.ai_family == AF_INET {
+                chosen = cur
+                break
+            }
+            cursor = cur.pointee.ai_next
+        }
+
+        let fd = socket(chosen.pointee.ai_family, chosen.pointee.ai_socktype, chosen.pointee.ai_protocol)
         guard fd >= 0 else { return -1 }
         defer { close(fd) }
 
         let flags = fcntl(fd, F_GETFL, 0)
         _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
 
-        let IP_BOUND_IF: Int32 = 25
-        let IPV6_BOUND_IF: Int32 = 125
-        if let physical = SwiftCoreBridge.getPhysicalInterface(for: info.pointee.ai_family) {
-            var idx = physical.index
-            if info.pointee.ai_family == AF_INET {
-                _ = setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &idx, socklen_t(MemoryLayout<UInt32>.size))
-            } else if info.pointee.ai_family == AF_INET6 {
-                _ = setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &idx, socklen_t(MemoryLayout<UInt32>.size))
-            }
-            var addrStorage = physical.address
-            _ = withUnsafePointer(to: &addrStorage) { ptr in
-                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    bind(fd, sa, physical.addressLength)
-                }
-            }
-        }
-
+        // Note: SwiftCoreBridge.tcpPing runs in iOSApp when VPN is disconnected.
+        // Do NOT force IP_BOUND_IF / bind() to a guessed interface — on LTE/5G when en0 has a
+        // stale/link-local IP, binding to en0 breaks 100% of TCP connections. Let iOS route naturally.
         let start = DispatchTime.now()
-        let ret = connect(fd, info.pointee.ai_addr, info.pointee.ai_addrlen)
+        let ret = connect(fd, chosen.pointee.ai_addr, chosen.pointee.ai_addrlen)
         if ret == 0 {
             let elapsed = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
             return max(1, Int64(elapsed / 1_000_000))
