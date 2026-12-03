@@ -72,11 +72,18 @@ func init() {
 		PushLog("masterdns", line)
 	})
 	if runtime.GOOS == "ios" {
-		// Stay strictly under iOS NetworkExtension's 50 MiB Jetsam ceiling even under Speedtest/video bursts.
-		runtime.GOMAXPROCS(2)
-		debug.SetGCPercent(15)
-		debug.SetMemoryLimit(16 << 20)
-		go iosMemoryTrimmer()
+		isExtension := len(os.Args) > 0 && strings.Contains(os.Args[0], ".appex")
+		if isExtension {
+			// PacketTunnelExtension: stay strictly under iOS's 50 MiB Jetsam ceiling even under Speedtest/video bursts.
+			runtime.GOMAXPROCS(2)
+			debug.SetGCPercent(15)
+			debug.SetMemoryLimit(16 << 20)
+			go iosMemoryTrimmer()
+		} else {
+			// Main iOS app (used for free servers search & concurrent Xray pings): plenty of RAM available;
+			// avoid choking parallel XrayMeasureDelay probes on a 16 MiB extension cap.
+			debug.SetMemoryLimit(128 << 20)
+		}
 	}
 }
 
@@ -405,17 +412,28 @@ func FtConnectedStreams() int { return freeturn.ConnectedStreams() }
 // the host can simply block on WdttWaitConfig.
 
 var (
-	wdttMu       sync.Mutex
-	wdttConfigCh chan string
+	wdttMu         sync.Mutex
+	wdttConfigCh   chan string
+	wdttCaptchaURL atomic.Value
 )
 
 type wdttSink struct{ ch chan string }
 
 func (s wdttSink) OnConfig(wgConf string) {
+	wdttCaptchaURL.Store("")
 	PushLog("wdtt", "server WG config received")
 	select {
 	case s.ch <- wgConf:
 	default: // a config is already parked; the first one wins
+	}
+}
+
+type wdttCaptchaSink struct{}
+
+func (wdttCaptchaSink) OnCaptcha(mode, redirectURI, sessionToken string) {
+	if redirectURI != "" {
+		wdttCaptchaURL.Store(redirectURI)
+		PushLog("wdtt", "VK просит капчу — открываю "+redirectURI)
 	}
 }
 
@@ -424,8 +442,16 @@ func WdttStart(optionsJSON string) error {
 	wdttMu.Lock()
 	ch := make(chan string, 1)
 	wdttConfigCh = ch
+	wdttCaptchaURL.Store("")
 	wdttMu.Unlock()
+	wdttmobile.SetCaptchaSink(wdttCaptchaSink{})
 	return wdttmobile.Start(optionsJSON, wdttSink{ch: ch})
+}
+
+// WdttCaptchaURL returns the pending VK captcha redirect URI for qWDTT, or "" when none.
+func WdttCaptchaURL() string {
+	url, _ := wdttCaptchaURL.Load().(string)
+	return url
 }
 
 // WdttLastError is why the core stopped on its own ("" while fine).

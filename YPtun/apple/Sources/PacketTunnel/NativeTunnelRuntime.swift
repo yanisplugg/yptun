@@ -290,10 +290,21 @@ final class NativeTunnelRuntime: @unchecked Sendable {
             }
             return
         }
+        if message.hasPrefix("wdtt-captcha:") {
+            let token = String(message.dropFirst("wdtt-captcha:".count))
+            CoreapiWdttPushCaptcha(token)
+            completion("ok")
+            return
+        }
         switch message {
         case "status":
-            // IosVpnManager.watchCaptcha polls "status" expecting "" or an http:// captcha URL.
-            completion("")
+            // IosVpnManager.watchCaptcha polls "status" expecting "" or an http(s):// captcha URL.
+            let ftUrl = CoreapiFtCaptchaURL()
+            if !ftUrl.isEmpty {
+                completion(ftUrl)
+            } else {
+                completion(CoreapiWdttCaptchaURL())
+            }
         case "reload":
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self else {
