@@ -1327,7 +1327,7 @@ class IosVpnManager(
             while (isActive && (m.connection.status == NEVPNStatusConnecting || m.connection.status == NEVPNStatusReasserting)) {
                 val url = askExtension(session, "status")
                 if (url.isBlank()) {
-                    lastCaptchaUrl = null
+                    lastCaptchaUrl = ""
                 } else if (url != lastCaptchaUrl) {
                     lastCaptchaUrl = url
                     addLog("VK просит капчу — открываю её")
