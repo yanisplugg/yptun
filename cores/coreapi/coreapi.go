@@ -259,9 +259,12 @@ func XrayMeasureDelay(configJSON, url, method string, timeoutMs int) (result int
 		return -1
 	}
 	defer func() {
-		defer func() { _ = recover() }()
-		time.Sleep(50 * time.Millisecond)
-		_ = inst.Close()
+		// Close asynchronously so batch probes (Free Servers search) don't stall 50ms per server.
+		go func(i *core.Instance) {
+			defer func() { _ = recover() }()
+			time.Sleep(25 * time.Millisecond)
+			_ = i.Close()
+		}(inst)
 	}()
 
 	timeout := time.Duration(timeoutMs) * time.Millisecond
@@ -271,7 +274,9 @@ func XrayMeasureDelay(configJSON, url, method string, timeoutMs int) (result int
 	client := &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
-			DisableKeepAlives: true,
+			DisableKeepAlives:     true,
+			TLSHandshakeTimeout:   timeout,
+			ResponseHeaderTimeout: timeout,
 			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				dest, derr := xnet.ParseDestination(network + ":" + addr)
 				if derr != nil {

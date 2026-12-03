@@ -767,9 +767,9 @@ class HomeScreenViewModel(
                 val todo = parsedItems.withIndex().filter { it.index !in freeCheckedIdx }
 
                 withContext(Dispatchers.IO) {
-                    // Тот же ползунок «Потоки пинга» из настроек, что и у обычного пинга.
+                    // Бесплатных серверов сотни, поэтому минимум 16 параллельных потоков (или больше, если задано в настройках).
                     val sem = Semaphore(
-                        parallelism.coerceIn(
+                        maxOf(parallelism, 16).coerceIn(
                             org.olcbox.app.data.model.AppBehaviorSettings.MIN_PING_PARALLELISM,
                             org.olcbox.app.data.model.AppBehaviorSettings.MAX_PING_PARALLELISM,
                         )

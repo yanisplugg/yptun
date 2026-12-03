@@ -486,22 +486,23 @@ class IosVpnManager(
         if (isLoopbackHost(profile.server)) return@withContext null
         val port = profile.serverPort.takeIf { it in 1..65535 } ?: 443
         val connected = status.value == VpnStatus.Connected
-        // 1. Fast TCP pre-filter so unreachable/blocked free servers fail quickly without spawning Xray.
+        // 1. Fast TCP pre-filter (1.2s) discards dead/blocked free servers in milliseconds without spawning Xray.
         val tcpMs = if (connected) {
-            directTcpPingViaExtension(profile.server, port, 1_500)
+            directTcpPingViaExtension(profile.server, port, 1_200)
         } else {
-            core.tcpPing(profile.server, port, 1_500).takeIf { it > 0 }
+            core.tcpPing(profile.server, port, 1_200).takeIf { it > 0 }
         } ?: return@withContext null
-        // 2. Real HTTP-through-proxy verification.
+        // 2. Real HTTP-through-proxy verification (3.5s snappy timeout for free-server batch scanning).
         val behavior = IosSharedStore.loadAppBehavior()
         val method = if (behavior.pingMode == AppBehaviorSettings.PING_PROXY_GET) "GET" else "HEAD"
-        val timeoutMs = maxOf(pingTimeoutMs.toInt(), 4_000)
+        val timeoutMs = minOf(maxOf(pingTimeoutMs.toInt(), 3_500), 4_500)
         proxyUrlTest(
             profile = profile,
             url = behavior.effectivePingUrl(),
             method = method,
             timeoutMs = timeoutMs,
             connected = connected,
+            preferAppProcessWhenTight = true,
         )?.takeIf { it > 0 }
     }
 
@@ -524,7 +525,7 @@ class IosVpnManager(
         return false
     }
 
-    private val xrayPingSemaphore = Semaphore(8)
+    private val xrayPingSemaphore = Semaphore(20)
     private val pingPortMutex = Mutex()
     private var pingPortCursor = 25_000
 
@@ -866,7 +867,8 @@ class IosVpnManager(
         url: String,
         method: String,
         timeoutMs: Int = PING_TIMEOUT_MS,
-        connected: Boolean = false
+        connected: Boolean = false,
+        preferAppProcessWhenTight: Boolean = false
     ): Long? {
         if (profile.server.isBlank() ||
             profile.type == ProxyProfile.TYPE_HYSTERIA2 ||
@@ -897,7 +899,7 @@ class IosVpnManager(
         val resolvedIp = resolveServerIpv4ForPing(profile.server, connected = connected)
         val configJson = patchPingXrayConfigForIos(baseConfigJson, resolvedIp)
 
-        if (connected) {
+        if (connected && !preferAppProcessWhenTight) {
             val ms = directXrayPingViaExtension(configJson, url, method, timeoutMs)
             if (ms != null && ms > 0) return ms
             if (ms == -2L) {
@@ -914,9 +916,13 @@ class IosVpnManager(
     }
 
     /**
-     * Rewrites the proxy outbound's hostname to its pre-resolved IPv4 (while preserving TLS/Reality
-     * SNI = original hostname) and injects compact iOS memory policy + explicit IPv4 DNS so Go's
-     * xray-core never stalls for 5s on missing /etc/resolv.conf on iOS.
+     * Patches a throwaway Xray ping config for iOS:
+     * - Strips `inbounds` (empty array): XrayMeasureDelay uses `core.Dial` directly, so no local
+     *   SOCKS listener is needed (eliminates port binding overhead and collisions during batch scans).
+     * - Injects explicit IPv4 DNS (`1.1.1.1`, `8.8.8.8`, `77.88.8.8`) so Go's Xray core NEVER falls
+     *   back to missing `/etc/resolv.conf` -> `127.0.0.1:53` on iOS.
+     * - Only rewrites `outbound.address` to pre-resolved IPv4 for plain TCP/Reality/TLS configs
+     *   (never touching WS/XHTTP/HTTPUpgrade/gRPC where CDN Host headers depend on the domain).
      */
     private fun patchPingXrayConfigForIos(configJson: String, resolvedIp: String?): String {
         val root = runCatching { Json.parseToJsonElement(configJson).jsonObject }.getOrNull() ?: return configJson
@@ -925,7 +931,14 @@ class IosVpnManager(
             outbounds.forEachIndexed { index, el ->
                 val obj = el as? JsonObject
                 if (index == 0 && obj != null && !resolvedIp.isNullOrBlank()) {
-                    add(rewriteOutboundAddressPreservingSni(obj, resolvedIp))
+                    val net = (obj["streamSettings"] as? JsonObject)
+                        ?.get("network")?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
+                    val isCdnHostTransport = net == "ws" || net == "xhttp" || net == "splithttp" || net == "httpupgrade" || net == "grpc"
+                    if (!isCdnHostTransport) {
+                        add(rewriteOutboundAddressPreservingSni(obj, resolvedIp))
+                    } else {
+                        add(el)
+                    }
                 } else {
                     add(el)
                 }
@@ -934,6 +947,7 @@ class IosVpnManager(
         val patched = buildJsonObject {
             root.forEach { (k, v) ->
                 when (k) {
+                    "inbounds" -> putJsonArray("inbounds") {}
                     "outbounds" -> put("outbounds", patchedOutbounds)
                     "dns", "policy" -> Unit
                     "routing" -> {
@@ -953,12 +967,19 @@ class IosVpnManager(
                     else -> put(k, v)
                 }
             }
+            putJsonObject("dns") {
+                putJsonArray("servers") {
+                    add(JsonPrimitive("1.1.1.1"))
+                    add(JsonPrimitive("8.8.8.8"))
+                    add(JsonPrimitive("77.88.8.8"))
+                }
+            }
             putJsonObject("policy") {
                 putJsonObject("levels") {
                     putJsonObject("0") {
                         put("bufferSize", 8)
                         put("connIdle", 15)
-                        put("handshake", 6)
+                        put("handshake", 4)
                     }
                 }
             }
