@@ -377,6 +377,8 @@ func TgAwgRunning() bool {
 
 func FtVersion() string { return freeturn.Version() }
 
+func FtSetVKAuthToken(raw string) { freeturn.SetVKAuthToken(raw) }
+
 func FtStart(uri, listenAddr, vkLink string, nStreams int) error {
 	freeturn.SetLogWriter(tagWriter{"vkturn"})
 	// Without a presenter freeturn opens the captcha in a browser itself and never raises

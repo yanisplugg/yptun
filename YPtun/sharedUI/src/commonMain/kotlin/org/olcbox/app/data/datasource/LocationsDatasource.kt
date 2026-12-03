@@ -500,6 +500,12 @@ class LocationsRepositoryImpl(
                     activeAfter = storageId
                     activeReusedHere = true
                 }
+                val preservedVkLink = reusedEntry?.metadata?.vkLinkOverride?.takeIf { it.isNotBlank() }
+                    ?: reusedEntry?.vkturn?.vkLink?.takeIf { it.isNotBlank() && entry.vkturn?.vkLink.isNullOrBlank() }
+                    ?: previousEntries.firstNotNullOfOrNull { prev ->
+                        prev.metadata?.vkLinkOverride?.takeIf { it.isNotBlank() }
+                            ?: prev.vkturn?.vkLink?.takeIf { it.isNotBlank() }
+                    }?.takeIf { entry.vkturn != null && entry.vkturn.vkLink.isBlank() }
                 entry.copy(
                     storageId = storageId,
                     subscriptionUrl = url,
@@ -512,7 +518,7 @@ class LocationsRepositoryImpl(
                         cascadeLink = previousCascadeLink
                     )
                 ).let { if (previousCascade != null) it.withCascade(previousCascade) else it }
-                    .withVkLinkOverride(reusedEntry?.metadata?.vkLinkOverride)
+                    .withVkLinkOverride(preservedVkLink)
                     .normalized()
             }
 
@@ -739,11 +745,20 @@ class LocationsRepositoryImpl(
             val normalizedId = storageId.ifBlank { location.storageSlug() }
             val bundle = getBundleUnlocked()
             val current = bundle.locations.firstOrNull { it.storageId == normalizedId }
+            val savedVkLink = location.vkturn?.vkLink?.trim()
+            val updatedMetadata = when {
+                savedVkLink == null -> current?.metadata
+                savedVkLink.isNotBlank() && (current?.subscriptionUrl != null || savedVkLink != current?.vkturn?.vkLink?.trim()) ->
+                    (current?.metadata ?: LocationMetadata()).copy(vkLinkOverride = savedVkLink)
+                savedVkLink.isBlank() && !current?.metadata?.vkLinkOverride.isNullOrBlank() ->
+                    current?.metadata?.copy(vkLinkOverride = null)
+                else -> current?.metadata
+            }
             val entry = LocationEntry.from(
                 storageId = normalizedId,
                 location = location,
                 subscriptionUrl = current?.subscriptionUrl,
-                metadata = current?.metadata
+                metadata = updatedMetadata
             )
             // Replace in place to preserve list order; append only when it's a new entry.
             // (Editing an existing location — e.g. switching its core — must not reorder it.)

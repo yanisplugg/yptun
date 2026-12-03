@@ -6,10 +6,11 @@ import (
 )
 
 type appleFreeTurnOptions struct {
-	URI        string `json:"uri"`
-	ListenAddr string `json:"listen_addr"`
-	VKLink     string `json:"vk_link"`
-	Streams    int    `json:"streams"`
+	URI         string `json:"uri"`
+	ListenAddr  string `json:"listen_addr"`
+	VKLink      string `json:"vk_link"`
+	Streams     int    `json:"streams"`
+	VKAuthToken string `json:"vk_auth_token"`
 }
 
 type appleMasterDNSOptions struct {
@@ -53,6 +54,7 @@ func AppleEngineStart(kind, optionsJSON string) error {
 		if err := decodeAppleOptions(optionsJSON, &o); err != nil {
 			return err
 		}
+		FtSetVKAuthToken(o.VKAuthToken)
 		return FtStart(o.URI, o.ListenAddr, o.VKLink, o.Streams)
 	case "wdtt":
 		var o struct {

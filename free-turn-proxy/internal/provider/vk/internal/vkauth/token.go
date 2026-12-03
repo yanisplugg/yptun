@@ -18,6 +18,10 @@ func (c *Client) getTokenChain(ctx context.Context, link string, streamID int, c
 		return "", "", nil, fmt.Errorf("failed to initialize tls_client: %w", err)
 	}
 
+	if userAuth := GetUserAuthInput(); userAuth != "" {
+		return c.fetchUserTokenVkCreds(ctx, httpClient, profile, link, streamID, userAuth)
+	}
+
 	name := namegen.Generate()
 	escapedName := neturl.QueryEscape(name)
 

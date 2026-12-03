@@ -142,6 +142,11 @@ func TotalRelays() int {
 	return len(relayStreams)
 }
 
+// SetVKAuthToken configures an optional user-supplied VK session token or Cookie header.
+func SetVKAuthToken(raw string) {
+	vk.SetUserAuthInput(raw)
+}
+
 // Start launches the freeturn client described by uri (a freeturn://... share
 // link). listenAddr is the local ip:port the client raises (WireGuard/Xray
 // entry, e.g. 127.0.0.1:9000); vkLink is the VK Calls join link (per-client,

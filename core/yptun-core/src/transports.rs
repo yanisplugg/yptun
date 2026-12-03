@@ -310,6 +310,15 @@ impl VkTurnConfig {
     /// qWDTT core options (wdttmobile.Options JSON). `listen` = local UDP for WireGuard, or the
     /// SOCKS5 the core serves in Raw mode.
     pub fn wdtt_core_options_json(&self, listen: &str, device_id: &str) -> String {
+        self.wdtt_core_options_json_with_auth(listen, device_id, "")
+    }
+
+    pub fn wdtt_core_options_json_with_auth(
+        &self,
+        listen: &str,
+        device_id: &str,
+        vk_auth_token: &str,
+    ) -> String {
         let p = &self.wdtt_plus;
         json!({
             "peer": self.wdtt_dial_addr(),
@@ -326,6 +335,7 @@ impl VkTurnConfig {
             "obfs": if p.obfs_video { "video" } else { "audio" },
             "go_dns": p.go_dns.trim(),
             "vk_anon_path": if p.vk_anon_legacy { "legacy" } else { "vkcalls" },
+            "vk_auth_token": vk_auth_token.trim(),
         })
         .to_string()
     }

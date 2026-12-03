@@ -5,6 +5,12 @@ internal expect object SettingsPlatform {
     fun toast(message: String)
     fun openUri(uri: String)
 
+    /** Opens [uri] in the platform's system in-app browser (SFSafariViewController on iOS). */
+    fun openInAppBrowser(uri: String)
+
+    /** Reads plain text from the system clipboard ("" when empty/unavailable). */
+    fun readClipboard(): String
+
     /** True when some app handles [scheme] (e.g. "tg"), so a deep link beats the https fallback. */
     fun schemeRegistered(scheme: String): Boolean
 

@@ -89,6 +89,10 @@ data class AppBehaviorSettings(
     val telemostCookies: String = "",
     /** Whether the stored Telemost cookies are applied on connect. */
     val telemostCookiesEnabled: Boolean = false,
+    /** Optional local VK session token, OAuth redirect URL, or Cookie header (remixsid) for VK-TURN. */
+    val vkAuthToken: String = "",
+    /** Whether the stored VK-TURN session credential is applied on connect. */
+    val vkAuthEnabled: Boolean = false,
     /**
      * EXPERIMENTAL (root): after the tunnel is up, rename the `tun0` interface so apps that detect a
      * VPN by enumerating interface names no longer see it. Requires root (`su`); best-effort.

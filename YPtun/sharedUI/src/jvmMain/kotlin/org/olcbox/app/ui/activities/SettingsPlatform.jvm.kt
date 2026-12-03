@@ -11,6 +11,15 @@ internal actual object SettingsPlatform {
         DesktopUriLauncher.open(uri)
     }
 
+    actual fun openInAppBrowser(uri: String) {
+        DesktopUriLauncher.open(uri)
+    }
+
+    actual fun readClipboard(): String = runCatching {
+        val clip = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+        clip.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String
+    }.getOrNull().orEmpty()
+
     actual fun schemeRegistered(scheme: String): Boolean = DesktopUriLauncher.schemeRegistered(scheme)
 
     actual val telegramProxyEndpoint: String

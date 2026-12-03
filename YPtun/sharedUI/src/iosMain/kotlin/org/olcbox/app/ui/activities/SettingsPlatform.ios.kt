@@ -2,7 +2,10 @@ package org.olcbox.app.ui.activities
 
 import org.olcbox.app.ios.IosPlatformHooks
 import platform.Foundation.NSURL
+import platform.SafariServices.SFSafariViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.UIPasteboard
+import platform.UIKit.UIViewController
 
 internal actual object SettingsPlatform {
     actual fun toast(message: String) {
@@ -11,6 +14,26 @@ internal actual object SettingsPlatform {
 
     actual fun openUri(uri: String) {
         NSURL.URLWithString(uri)?.let { UIApplication.sharedApplication.openURL(it, emptyMap<Any?, Any?>(), null) }
+    }
+
+    actual fun openInAppBrowser(uri: String) {
+        val url = NSURL.URLWithString(uri) ?: return
+        val rootVc = topMostViewController()
+        if (rootVc != null) {
+            val safari = SFSafariViewController(uRL = url)
+            rootVc.presentViewController(safari, animated = true, completion = null)
+        } else {
+            openUri(uri)
+        }
+    }
+
+    actual fun readClipboard(): String =
+        UIPasteboard.generalPasteboard.string.orEmpty()
+
+    private fun topMostViewController(): UIViewController? {
+        var vc = UIApplication.sharedApplication.keyWindow?.rootViewController
+        while (vc?.presentedViewController != null) vc = vc.presentedViewController
+        return vc
     }
 
     actual fun schemeRegistered(scheme: String): Boolean =
