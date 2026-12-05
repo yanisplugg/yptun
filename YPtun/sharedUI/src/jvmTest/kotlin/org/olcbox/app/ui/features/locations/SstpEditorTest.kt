@@ -78,6 +78,44 @@ class SstpEditorTest {
     }
 
     @Test
+    fun httpsNetcrazeUrlAcceptedInSstpModeAndJsonEncoded() {
+        assertEquals("xxxxx.netcraze.link", org.olcbox.app.vpn.SstpConfigJson.sanitizeServerHost("https://xxxxx.netcraze.link/"))
+        Dispatchers.setMain(StandardTestDispatcher())
+        try {
+            val vm = LocationViewModel(LocationsRepositoryImpl(Source()))
+            vm.startEditing(null)
+            vm.onSstpEngineSelected()
+            vm.onProxyLinkChanged("https://xxxxx.netcraze.link/")
+            val p = vm.editingConfig.proxy
+            assertNotNull(p)
+            assertEquals(ProxyProfile.TYPE_SSTP, p.type)
+            assertEquals("xxxxx.netcraze.link", p.server)
+            assertEquals(443, p.serverPort)
+            val json = org.olcbox.app.vpn.SstpConfigJson.encode(p.copy(username = "Sam", password = "pw"))
+            assertTrue(json.contains("\"server\":\"xxxxx.netcraze.link\""))
+            assertTrue(json.contains("\"username\":\"Sam\""))
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun plainWireGuardDistinguishedFromAmneziaWg() {
+        val wg = ProxyProfile(
+            type = ProxyProfile.TYPE_AMNEZIAWG,
+            awgConfig = "[Interface]\nPrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=\nEndpoint = 1.2.3.4:51820\n"
+        )
+        assertTrue(wg.isPlainWireGuard())
+        assertFalse(wg.hasAmneziaObfuscation())
+        assertEquals("WireGuard", wg.protocolDisplayName())
+
+        val awg = wg.copy(awgConfig = wg.awgConfig.replace("[Peer]", "Jc = 4\nS1 = 10\n[Peer]"))
+        assertFalse(awg.isPlainWireGuard())
+        assertTrue(awg.hasAmneziaObfuscation())
+        assertEquals("AmneziaWG", awg.protocolDisplayName())
+    }
+
+    @Test
     fun sstpEngineSelectionSwitchesCleanly() {
         Dispatchers.setMain(StandardTestDispatcher())
         try {

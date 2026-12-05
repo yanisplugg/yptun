@@ -13,6 +13,38 @@ import (
 
 const workersPerGroup = 9
 
+// Режим аккаунта VK: у каждой ссылки свои TURN-креды и своя квота VK —
+// 10 relay на ссылку, квоты разных ссылок независимы.
+const (
+	accountDefaultWorkersPerHash = 8
+	accountMaxWorkersPerHash     = 10
+)
+
+func clampAccountPerHash(n int) int {
+	if n <= 0 {
+		return accountDefaultWorkersPerHash
+	}
+	if n > accountMaxWorkersPerHash {
+		return accountMaxWorkersPerHash
+	}
+	return n
+}
+
+func accountWorkerPlan(requested, perHash, hashCount int) (total, groupSize int) {
+	groupSize = clampAccountPerHash(perHash)
+	if hashCount < 1 {
+		hashCount = 1
+	}
+	total = requested
+	if max := groupSize * hashCount; total > max {
+		total = max
+	}
+	if total < 1 {
+		total = 1
+	}
+	return total, groupSize
+}
+
 const allocateGateInterval = 100 * time.Millisecond
 
 // WorkerGroup:

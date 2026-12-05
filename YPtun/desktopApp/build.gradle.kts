@@ -444,6 +444,26 @@ val buildOpenFluxHost = tasks.register<Exec>("buildOpenFluxHost") {
     doFirst { outputFile.get().asFile.parentFile.mkdirs() }
 }
 
+// Mieru client executable (../mieru/cmd/mieru), driven as a SOCKS5 subprocess on Desktop. Pure Go (CGO=0).
+val mieruRepoDir = rootProject.layout.projectDirectory.asFile.parentFile.resolve("mieru")
+val buildMieruHost = tasks.register<Exec>("buildMieruHost") {
+    val goos = when {
+        currentBuildOs.isWindows -> "windows"
+        currentBuildOs.isMacOsX -> "darwin"
+        else -> "linux"
+    }
+    val suffix = if (currentBuildOs.isWindows) ".exe" else ""
+    val outputFile = generatedNativeResources.map { it.file("native/mieru-$goos-$hostDesktopArch$suffix") }
+    inputs.files(fileTree(mieruRepoDir) { include("**/*.go", "go.mod", "go.sum"); exclude("**/*_test.go") })
+    outputs.file(outputFile)
+    workingDir = mieruRepoDir
+    environment("GOOS", goos)
+    environment("GOARCH", hostDesktopArch)
+    environment("CGO_ENABLED", "0")
+    commandLine("go", "build", "-trimpath", "-ldflags", "-s -w", "-o", outputFile.get().asFile.absolutePath, "./cmd/mieru")
+    doFirst { outputFile.get().asFile.parentFile.mkdirs() }
+}
+
 // snolc client: the vendored Rust engine with every module linked in (../snolc, prebuilt by
 // snolc/build-all.sh — Rust 1.98.1 isn't a CI requirement). Copied only where a build exists for the host.
 val snolcPrebuiltDir = rootProject.layout.projectDirectory.asFile.parentFile.resolve("snolc/prebuilt")
@@ -478,6 +498,7 @@ val desktopNativeAssetTasks = mutableListOf<Any>(
     copyCsqttHost,
     copySnolcHost,
     buildOpenFluxHost,
+    buildMieruHost,
     buildOlcRtcDarwinArm64,
     buildOlcRtcDarwinAmd64,
     buildOlcRtcWindowsAmd64,
@@ -496,7 +517,8 @@ val hostDesktopNativeAssetTasks = mutableListOf<Any>(
     copyOlcRtcDataAssets,
     copyCsqttHost,
     copySnolcHost,
-    buildOpenFluxHost
+    buildOpenFluxHost,
+    buildMieruHost
 )
 
 when {
@@ -638,6 +660,7 @@ fun registerYpTunCoreBuildTask(
     inputs.dir(coresRepoDir.resolve("cmd"))
     // cmd/yptuncore is only the C-ABI wrapper; the cores live in coreapi (shared with iOS).
     inputs.dir(coresRepoDir.resolve("coreapi"))
+    inputs.dir(coresRepoDir.resolve("sstp"))
     inputs.file(coresRepoDir.resolve("go.mod"))
     // olcrtc/mobile is compiled into this core through the path-replace in
     // cores/go.mod, so a core re-sync has to invalidate it as well.
@@ -876,6 +899,7 @@ fun requiredHostNativeResourcePaths(): List<String> = buildList {
         currentBuildOs.isMacOsX -> {
             add("native/olcrtc-darwin-$hostDesktopArch")
             add("native/libolcrtc-darwin-$hostDesktopArch.dylib")
+            add("native/mieru-darwin-$hostDesktopArch")
         }
         currentBuildOs.isWindows -> {
             add("native/olcrtc-windows-$hostDesktopArch.exe")
@@ -886,6 +910,7 @@ fun requiredHostNativeResourcePaths(): List<String> = buildList {
             add("native/trusttunnel-client-windows-$hostDesktopArch.exe")
             add("native/trusttunnel-wizard-windows-$hostDesktopArch.exe")
             add("native/openflux-windows-$hostDesktopArch.exe")
+            add("native/mieru-windows-$hostDesktopArch.exe")
             if (hostDesktopArch == "amd64") {
                 add("native/zapret-root-windows-amd64.exe")
                 add("native/WinDivert.dll")
@@ -896,6 +921,7 @@ fun requiredHostNativeResourcePaths(): List<String> = buildList {
         }
         currentBuildOs.isLinux -> {
             add("native/openflux-linux-$hostDesktopArch")
+            add("native/mieru-linux-$hostDesktopArch")
             add("native/zapret-root-linux-$hostDesktopArch")
             snolcHostName?.let { add("native/$it") }
             csqttHostNames.forEach { add("native/$it") }

@@ -322,14 +322,57 @@ func Probe(iniConfig string) int64 {
 	}
 	protectBind(bind, cfg.endpoint)
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
+
+	// Watch WireGuard peer handshake counters in parallel: private/split-route WG servers may accept
+	// the authenticated handshake cleanly while blocking or not routing 1.1.1.1:443.
+	handshakeCh := make(chan int64, 1)
+	go func() {
+		tick := time.NewTicker(40 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if _, _, hs := peerCounters(d); hs > 0 {
+					ms := time.Since(start).Milliseconds()
+					if ms < 1 {
+						ms = 1
+					}
+					select {
+					case handshakeCh <- ms:
+					default:
+					}
+					return
+				}
+			}
+		}
+	}()
+
 	c, err := tnet.DialContext(ctx, "tcp", "1.1.1.1:443")
-	if err != nil {
-		return -1
+	if err == nil {
+		_ = c.Close()
+		ms := time.Since(start).Milliseconds()
+		if ms < 1 {
+			ms = 1
+		}
+		return ms
 	}
-	_ = c.Close()
-	return time.Since(start).Milliseconds()
+	select {
+	case ms := <-handshakeCh:
+		return ms
+	default:
+	}
+	if _, _, hs := peerCounters(d); hs > 0 {
+		ms := time.Since(start).Milliseconds()
+		if ms < 1 {
+			ms = 1
+		}
+		return ms
+	}
+	return -1
 }
 
 // MeasureDelay brings up a THROWAWAY AmneziaWG tunnel from [iniConfig], fetches [url] (HTTP
@@ -369,8 +412,30 @@ func MeasureDelay(iniConfig, url, method string, timeoutMs int) int64 {
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			DisableKeepAlives: true,
-			// Every connection (incl. DNS) rides the AmneziaWG netstack tunnel.
-			DialContext: tnet.DialContext,
+			// Dial via the WireGuard netstack; if the config's own DNS server fails (e.g. a LAN
+			// gateway IP), resolve via default resolver and still route TCP through the tunnel.
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := tnet.DialContext(ctx, network, addr)
+				if err == nil {
+					return conn, nil
+				}
+				host, port, splitErr := net.SplitHostPort(addr)
+				if splitErr != nil || net.ParseIP(host) != nil {
+					return nil, err
+				}
+				ips, rerr := net.DefaultResolver.LookupIPAddr(ctx, host)
+				if rerr != nil || len(ips) == 0 {
+					return nil, err
+				}
+				for _, ip := range ips {
+					if ip.IP.To4() != nil {
+						if c2, err2 := tnet.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port)); err2 == nil {
+							return c2, nil
+						}
+					}
+				}
+				return nil, err
+			},
 		},
 	}
 	if method == "" {

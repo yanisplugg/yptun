@@ -93,6 +93,8 @@ type path struct {
 	lastAckTime   time.Time  // last ACK that acknowledged something new
 	lastEliciting time.Time  // last ack-eliciting send, for keepalives
 	lastProbe     time.Time  // last probe sent on a dead path
+	ptoCount      int        // consecutive probe timeouts without an ACK, backing the timeout off
+	lastPTO       time.Time  // when the last probe timeout fired
 
 	srtt            time.Duration // smoothed RTT
 	rttvar          time.Duration // RTT variation
@@ -100,6 +102,8 @@ type path struct {
 	minCur, minPrev time.Duration // lowest RTT in the current and previous window
 	minRotate       time.Time     // when the current window ends
 	hasRTT          bool          // srtt holds a real sample
+	qMin            time.Duration // lowest queueing delay (RTT above the baseline) seen since the shared controller last looked
+	qSeen           bool          // qMin holds a sample
 
 	bw             bwFilter  // windowed max delivery rate
 	ceiling        float64   // loss-derived rate cap, 0 for none
@@ -126,6 +130,11 @@ type path struct {
 	ackFirstTime time.Time // when the oldest unacknowledged packet arrived
 
 	stats PathStats // counters
+
+	capLoss, capDelay int       // ceilings set by loss (policer) and by queue delay, for debug logs
+	logged            PathStats // counters at the last debug log
+	loggedAt          time.Time // when they were taken
+	loggedCaps        [2]int    // capLoss and capDelay at the last debug log
 }
 
 // PathStats are per-path counters
@@ -336,6 +345,7 @@ func (p *path) onAck(now time.Time, largest uint32, delay time.Duration, bitmap 
 	}
 
 	if newlyAcked > 0 {
+		p.ptoCount = 0
 		p.lastAckTime = now
 		if p.inflight <= 0 {
 			p.waitingSince = time.Time{}
@@ -351,8 +361,7 @@ func (p *path) onAck(now time.Time, largest uint32, delay time.Duration, bitmap 
 	return lost, acked, newlyAcked
 }
 
-// lossDelay is how old an unacknowledged packet must be, with a later one acked, to be declared lost
-// it allows for RTT jitter, so a delayed packet on a mobile link is not resent and counted as lost
+// lossDelay is how old an unacknowledged packet must be, with a later one acked, to be declared lost; it absorbs RTT jitter
 func (p *path) lossDelay() time.Duration {
 	rtt := p.rtt()
 	return rtt + max(rtt/8, 2*p.rttvar) + p.cfg.MaxAckDelay
@@ -372,6 +381,9 @@ func (p *path) updateRTT(sample, delay time.Duration) {
 	p.noteMinRTT(sample)
 	if sample-delay >= p.minRTT {
 		sample -= delay
+	}
+	if q := sample - p.minRTT; !p.qSeen || q < p.qMin {
+		p.qMin, p.qSeen = max(q, 0), true
 	}
 	if !p.hasRTT {
 		p.srtt, p.rttvar, p.hasRTT = sample, sample/2, true
@@ -411,8 +423,7 @@ func (p *path) queueDelayed() bool {
 	return p.hasRTT && p.minRTT > 0 && p.srtt-p.minRTT > max(p.cfg.DelayTarget, p.minRTT/2, 4*p.rttvar)
 }
 
-// delayControl keeps the standing queue short: while the RTT sits above the baseline the path is capped just under its recent delivery rate, and the cap relaxes once the queue drains
-// the paths share one bottleneck and each carries little of the load, so this must not wait for per-path packet counts
+// delayControl caps the path just under its recent delivery rate while the RTT sits above the baseline, keeping the queue short
 func (p *path) delayControl(now time.Time) {
 	if p.delayStart.IsZero() {
 		p.delayStart, p.delayDelivered = now, p.delivered
@@ -430,6 +441,7 @@ func (p *path) delayControl(now time.Time) {
 			// only a real drop lowers an existing cap, otherwise it ratchets down on its own delivery rate
 			if c := max(0.9*max(got, p.bw.max(now)), p.cfg.MinRate/4); p.ceiling == 0 || c < 0.7*p.ceiling {
 				p.ceiling = c
+				p.capDelay++
 				p.bw.reset(now, c)
 			}
 		}
@@ -462,6 +474,7 @@ func (p *path) advanceCycle(now time.Time) {
 		// a policer is dropping us while we were actually pushing: cap just under what got through
 		p.ceiling = max(min(deliveryRate, sentRate*(1-lossRate))*0.95, p.cfg.MinRate)
 		p.capFound = true
+		p.capLoss++
 		p.bw.reset(now, p.ceiling)
 	case p.ceiling > 0 && lossRate < p.cfg.LossThreshold/2:
 		p.ceiling *= 1.15 // creep back up so a lifted throttle is rediscovered
@@ -472,10 +485,14 @@ func (p *path) advanceCycle(now time.Time) {
 	p.epochStart, p.epochSent, p.epochLost, p.epochBytes, p.epochAcked = now, 0, 0, 0, 0
 }
 
-// takeTimedOut removes packets past the probe timeout, as on a tail loss with no later ACK
+// maxProbeLoss is how many of the oldest silent packets one probe timeout declares lost; the rest wait for their ACK, since a stalled link holds them all
+const maxProbeLoss = 2
+
+// takeTimedOut declares the oldest packets past the probe timeout lost, as on a tail loss with no later ACK; at most once per backed-off timeout
 func (p *path) takeTimedOut(now time.Time) []*sentPkt {
-	pto := p.rtt() + max(4*p.rttvar, p.cfg.MinPTO) + p.cfg.MaxAckDelay
+	pto := (p.rtt() + max(4*p.rttvar, p.cfg.MinPTO) + p.cfg.MaxAckDelay) << min(p.ptoCount, 3)
 	var lost []*sentPkt
+	armed := now.Sub(p.lastPTO) >= pto
 	kept := p.sent[:0]
 	for _, sp := range p.sent {
 		switch {
@@ -483,7 +500,7 @@ func (p *path) takeTimedOut(now time.Time) []*sentPkt {
 			if now.Sub(sp.sendTime) < lostRetention {
 				kept = append(kept, sp)
 			}
-		case now.Sub(sp.sendTime) > pto:
+		case armed && len(lost) < maxProbeLoss && now.Sub(sp.sendTime) > pto:
 			sp.lost = true
 			lost = append(lost, sp)
 			p.inflight -= sp.size
@@ -496,6 +513,8 @@ func (p *path) takeTimedOut(now time.Time) []*sentPkt {
 	p.sent = kept
 	if len(lost) > 0 {
 		p.onLoss(len(lost))
+		p.ptoCount++
+		p.lastPTO = now
 	}
 	return lost
 }

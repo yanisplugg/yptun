@@ -28,6 +28,8 @@ pub fn parse(uri: &str) -> Option<ProxyProfile> {
         parse_hysteria2(t)
     } else if starts_ci(t, "naive+") || starts_ci(t, "naive://") {
         parse_naive(t)
+    } else if starts_ci(t, "sstp://") {
+        parse_sstp(t)
     } else if starts_ci(t, "amneziawg://") {
         // amneziawg://<base64url(wg-quick INI)>#name — the `#name` (the panel's host name) wins
         // over the INI's own comment.
@@ -355,6 +357,54 @@ fn parse_hysteria2(uri: &str) -> Option<ProxyProfile> {
 }
 
 // --- naive+https://user:pass@host:port?sni=#name (naive+quic:// for QUIC) ---
+// --- sstp://user:pass@host:port?sni=...&insecure=1#name ---
+fn parse_sstp(uri: &str) -> Option<ProxyProfile> {
+    let rest = &uri["sstp://".len()..];
+    let remark = percent_decode(after(rest, '#')).trim().to_string();
+    let before_fragment = before(rest, '#');
+    let query = after(before_fragment, '?');
+    let mut authority = before(before_fragment, '?').trim_end_matches('/').to_string();
+    let (mut user, mut pass) = (String::new(), String::new());
+    if let Some(at) = authority.rfind('@') {
+        let user_info = authority[..at].to_string();
+        if let Some(c) = user_info.find(':') {
+            user = percent_decode(&user_info[..c]);
+            pass = percent_decode(&user_info[c + 1..]);
+        } else {
+            user = percent_decode(&user_info);
+        }
+        authority = authority[at + 1..].to_string();
+    }
+    let host_port = split_host_port(&authority);
+    let host = host_port.as_ref().map(|h| h.0.clone()).unwrap_or_else(|| authority.trim_matches(['[', ']']).to_string());
+    let port = host_port.map(|h| h.1).unwrap_or(443);
+    if host.trim().is_empty() {
+        return None;
+    }
+    let params = parse_query(query);
+    let allow_insecure = matches!(get(&params, "allowInsecure"), "1" | "true")
+        || matches!(get(&params, "insecure"), "1" | "true");
+    let sni = sni_of(&params);
+    Some(ProxyProfile {
+        tag: if remark.is_empty() { format!("SSTP {host}") } else { remark },
+        kind: TYPE_SSTP.into(),
+        server: host,
+        server_port: port,
+        username: if user.is_empty() {
+            let u = get(&params, "user");
+            if u.is_empty() { get(&params, "username").to_string() } else { u.to_string() }
+        } else { user },
+        password: if pass.is_empty() {
+            let pw = get(&params, "pass");
+            if pw.is_empty() { get(&params, "password").to_string() } else { pw.to_string() }
+        } else { pass },
+        security: SECURITY_TLS.into(),
+        sni,
+        allow_insecure,
+        ..Default::default()
+    })
+}
+
 fn parse_naive(uri: &str) -> Option<ProxyProfile> {
     let scheme = ["naive+https://", "naive+quic://", "naive://"].into_iter().find(|s| starts_ci(uri, s))?;
     let quic = scheme == "naive+quic://";

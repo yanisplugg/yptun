@@ -7,7 +7,7 @@
 
 use crate::location::LocationConfig;
 use crate::model::{
-    EngineType, ProxyCore, ProxyProfile, TYPE_AMNEZIAWG, TYPE_HYSTERIA2, TYPE_NAIVE, TYPE_OPENVPN,
+    EngineType, ProxyCore, ProxyProfile, TYPE_AMNEZIAWG, TYPE_HYSTERIA2, TYPE_NAIVE, TYPE_OPENVPN, TYPE_SSTP,
     TYPE_SHADOWSOCKS, TYPE_TROJAN, TYPE_TRUSTTUNNEL, TYPE_VLESS, TYPE_VMESS,
 };
 use crate::routing::{RoutingProfile, TrafficSettings};
@@ -304,7 +304,7 @@ pub struct CoreChoice {
 
 /// Types that run as a local UDP-capable tunnel and therefore always on sing-box.
 pub fn forces_singbox(kind: &str) -> bool {
-    matches!(kind, TYPE_AMNEZIAWG | TYPE_HYSTERIA2 | TYPE_NAIVE | TYPE_TRUSTTUNNEL | TYPE_OPENVPN)
+    matches!(kind, TYPE_AMNEZIAWG | TYPE_HYSTERIA2 | TYPE_NAIVE | TYPE_TRUSTTUNNEL | TYPE_OPENVPN | TYPE_SSTP)
 }
 
 pub struct CoreInputs<'a> {

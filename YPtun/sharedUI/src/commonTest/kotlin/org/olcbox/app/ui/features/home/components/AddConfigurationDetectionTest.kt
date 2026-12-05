@@ -42,4 +42,18 @@ class AddConfigurationDetectionTest {
     fun keepsUnknownJsonGeneric() {
         assertEquals(RuStrings.addDetectedJson, describeImportText("""{"version":5,"locations":[]}""", RuStrings))
     }
+
+    @Test
+    fun distinguishesPlainWireGuardFromAmneziaWg() {
+        val plainWg = """
+            [Interface]
+            PrivateKey = private
+            Address = 10.8.0.2/32
+            [Peer]
+            PublicKey = public
+            Endpoint = 203.0.113.7:51820
+            AllowedIPs = 0.0.0.0/0
+        """.trimIndent()
+        assertEquals(RuStrings.addDetectedConfig("WireGuard"), describeImportText(plainWg, RuStrings))
+    }
 }

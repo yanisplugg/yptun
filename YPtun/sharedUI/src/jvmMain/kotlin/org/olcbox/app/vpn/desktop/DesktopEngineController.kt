@@ -53,11 +53,15 @@ internal class DesktopEngineController(
     /** Trust Tunnel's local SOCKS port (AdGuard client, SOCKS-only mode). Matches Android's offset. */
     private fun trustTunnelLocalPort(socksPort: Int) = socksPort + 5
 
+    /** SSTP's local SOCKS port (kazcores/sstp). Matches Android's offset. */
+    private fun sstpLocalPort(socksPort: Int) = socksPort + 7
+
     private val trustTunnel = DesktopTrustTunnel(log)
     private val openFlux = DesktopOpenFlux(log)
     private val snolc = DesktopSnolc(log)
     private val csqtt = org.olcbox.app.vpn.csqtt.CsqttBridge(log)
     private val zapretRoot = DesktopZapretRoot(log)
+    private val mieru = DesktopMieru(log)
 
     val isSupported: Boolean get() = YpTunCore.isAvailable
 
@@ -118,6 +122,7 @@ internal class DesktopEngineController(
         openFluxProxyActive = false
         snolcProxyActive = false
         singBoxFrontActive = false
+        mieruActive = false
         val config = location.normalized()
         when (config.engine) {
             EngineType.Stealth -> startStealth(config, listenHost, listenPort, socksUsername, socksPassword, deviceId)
@@ -165,6 +170,7 @@ internal class DesktopEngineController(
         trustTunnel.stop()
         openFlux.stop()
         snolc.stop()
+        mieru.stop()
         zapretServer.stop()
         zapretRoot.stop()
         csqtt.stop()
@@ -180,11 +186,13 @@ internal class DesktopEngineController(
         openFluxProxyActive = false
         snolcProxyActive = false
         singBoxFrontActive = false
+        mieruActive = false
+        mieruActive = false
     }
 
     fun coreRunning(engine: EngineType): Boolean = when (engine) {
         EngineType.Stealth -> olcrtcRunning()
-        EngineType.Standard -> proxyCoreRunning()
+        EngineType.Standard -> if (mieruActive) mieru.isRunning() && (!singBoxFrontActive || YpTunCore.sbRunning()) else proxyCoreRunning()
         EngineType.Chain -> olcrtcRunning() && proxyCoreRunning()
         EngineType.VkTurn -> (YpTunCore.ftRunning() || YpTunCore.wdttRunning() || csqtt.isRunning()) && proxyCoreRunning()
         // MasterDNS raises its own local forwarder; with a proxy-over-MasterDNS a proxy core fronts it.
@@ -208,6 +216,9 @@ internal class DesktopEngineController(
 
     /** True while a sing-box front owns the TUN in front of the Xray core (see [startSingBoxFront]). */
     private var singBoxFrontActive: Boolean = false
+
+    /** True while the standalone Mieru subprocess serves the active Standard location. */
+    private var mieruActive: Boolean = false
 
     private fun proxyCoreRunning(): Boolean = if (activeProxyCore == ProxyCore.Xray) {
         // With a front, the tunnel is only alive while BOTH halves are — a dead front means the TUN
@@ -369,8 +380,35 @@ internal class DesktopEngineController(
     ) {
         val profile = config.proxy
         check(profile != null && profile.isComplete()) { "No proxy configured" }
-        check(profile.type != ProxyProfile.TYPE_MIERU) {
-            "Mieru is currently available only in the Android build (standalone client process)."
+        if (profile.type == ProxyProfile.TYPE_MIERU) {
+            check(config.engine == EngineType.Standard) { "Mieru supports Standard mode only (not olcRTC Chain)" }
+            check(!config.warpEnabled) { "WARP chaining is not supported for the standalone Mieru core" }
+            val mieruPort = if (requestedTun) listenPort + 8 else listenPort
+            log("Starting Mieru on 127.0.0.1:$mieruPort")
+            mieru.start(
+                shareLink = profile.mieruConfig,
+                listenPort = mieruPort,
+                username = if (requestedTun) null else socksUsername,
+                password = if (requestedTun) null else socksPassword,
+            )
+            mieruActive = true
+            if (requestedTun) {
+                val routing = loadRoutingExpandingAsn()
+                val traffic = JvmVpnSettings.loadTraffic()
+                startSingBoxFront(
+                    xrayPort = mieruPort,
+                    listenHost = listenHost,
+                    listenPort = listenPort,
+                    socksUsername = socksUsername,
+                    socksPassword = socksPassword,
+                    routing = routing,
+                    traffic = traffic,
+                    blockQuic = false,
+                )
+                singBoxFrontActive = true
+                tunHandledInCore = true
+            }
+            return
         }
 
         val chained = config.engine == EngineType.Chain
@@ -507,12 +545,14 @@ internal class DesktopEngineController(
         // Trust Tunnel (AdGuard) — like AmneziaWG, raises a local SOCKS5 (its own client, SOCKS-only)
         // that the proxy routes through; a full TCP/UDP tunnel over HTTP2/QUIC.
         val isTrustTunnel = profile.type == ProxyProfile.TYPE_TRUSTTUNNEL
+        val isSstp = profile.type == ProxyProfile.TYPE_SSTP
         val isOpenVpn = profile.type == ProxyProfile.TYPE_OPENVPN
         val hasOpenVpn = isOpenVpn || secondProfile?.type == ProxyProfile.TYPE_OPENVPN
         val effectiveProfile = when {
             isClientWarp -> localSocksProfile("WARP", awgLocalPort(listenPort))
             isAwg -> prepareAmneziaWgProxy(profile, listenPort)
             isTrustTunnel -> prepareTrustTunnelProxy(profile, listenPort)
+            isSstp -> prepareSstpProxy(profile, listenPort)
             isHy2 -> profile
             // Dial the proxy server by its host-resolved IP (keeping the original host as TLS SNI) so
             // sing-box never re-resolves the server domain per-connection through the bootstrap DNS.
@@ -521,7 +561,7 @@ internal class DesktopEngineController(
             // (Telegram) survived. The host OS resolver does this once, reliably.
             else -> dialByServerIp(profile)
         }
-        val isLocalUdpTunnel = isAwg || isHy2 || isTrustTunnel || hasOpenVpn || isClientWarp
+        val isLocalUdpTunnel = isAwg || isHy2 || isTrustTunnel || isSstp || hasOpenVpn || isClientWarp
 
         val traffic = JvmVpnSettings.loadTraffic()
         val routing = loadRoutingExpandingAsn()
@@ -537,7 +577,7 @@ internal class DesktopEngineController(
         // per-server choice still wins (resolvedCore decides).
         val globalCore = JvmVpnSettings.loadAppBehavior().globalProxyCore
         activeProxyCore = when {
-            isAwg || isHy2 || isTrustTunnel || hasOpenVpn -> ProxyCore.SingBox
+            isAwg || isHy2 || isTrustTunnel || isSstp || hasOpenVpn -> ProxyCore.SingBox
             isClientWarp && profile.requiresXray() -> ProxyCore.Xray
             isClientWarp -> config.copy(proxy = profile, proxy2 = null).resolvedCore(globalCore)
             else -> config.resolvedCore(globalCore)
@@ -741,7 +781,7 @@ internal class DesktopEngineController(
                     // Trust Tunnel's SOCKS listener doesn't carry UDP-ASSOCIATE DNS ("Failed to send UDP ...
                     // -> 8.8.8.8:53: handler returned -1" in its log → every lookup stalls → page loads crawl).
                     // Resolve over TCP (SOCKS CONNECT) like Android does for local UDP tunnels.
-                    preferTcpRemoteDns = isTrustTunnel && secondProfile == null,
+                    preferTcpRemoteDns = (isTrustTunnel || isSstp) && secondProfile == null,
                     // Let the exit server resolve destination domains instead of forcing a client-side
                     // re-resolve per connection (which made every web connection wait on the single, flaky
                     // DoH-over-proxy channel → 30s stalls). No routing profile here = no geoip rules need a
@@ -1351,6 +1391,7 @@ internal class DesktopEngineController(
         requirePortFree(listenPort) { "SOCKS port $listenPort is still in use" }
 
         val listenAddr = "127.0.0.1:${vk.listenPort}"
+        val vkBehavior = JvmVpnSettings.loadAppBehavior()
         if (usesCsqtt) {
             // csqtt core: the Rust client behind the Go bridge, which serves the tunnel as a SOCKS5 on
             // the AmneziaWG exit's port. Awaited at the gate below, after the settings preparation.
@@ -1383,6 +1424,8 @@ internal class DesktopEngineController(
                 vk.wdttCoreOptionsJson(
                     listen = coreListen,
                     deviceId = deviceId,
+                    vkCookies = vkBehavior.vkAccountCookies,
+                    vkUserAgent = vkBehavior.vkAccountUserAgent,
                 )
             )
         } else {
@@ -1390,6 +1433,7 @@ internal class DesktopEngineController(
             val freeturnUri = vk.uri
             log("Starting VK-TURN freeturn listener on $listenAddr")
             YpTunCore.ftSetAutoCaptcha(vk.autoCaptcha)
+            YpTunCore.ftSetVkSession(vkBehavior.vkAccountCookies, vkBehavior.vkAccountUserAgent)
             YpTunCore.ftStart(freeturnUri, listenAddr, vk.vkLink, vk.streams)
         }
 
@@ -1800,6 +1844,22 @@ internal class DesktopEngineController(
             throw IllegalStateException("AmneziaWG SOCKS port $port did not open")
         }
         return localSocksProfile(profile.tag.ifBlank { "AmneziaWG" }, port)
+    }
+
+    private suspend fun prepareSstpProxy(profile: ProxyProfile, socksPort: Int): ProxyProfile {
+        if (profile.type != ProxyProfile.TYPE_SSTP) return profile
+        runCatching { YpTunCore.sstpStop() }
+        val port = sstpLocalPort(socksPort)
+        val listen = "127.0.0.1:$port"
+        val cfgJson = org.olcbox.app.vpn.SstpConfigJson.encode(profile)
+        log("Starting SSTP SOCKS on $listen -> ${profile.server}:${profile.serverPort}")
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            YpTunCore.sstpStart(cfgJson, listen)
+        }
+        if (!awaitSocksPortOpen(port, MOBILE_READY_TIMEOUT_MS)) {
+            throw IllegalStateException("SSTP SOCKS port $port did not open")
+        }
+        return localSocksProfile(profile.tag.ifBlank { "SSTP" }, port)
     }
 
     /** A SOCKS5 outbound to a loopback listener one of our cores serves (AmneziaWG, qWDTT Raw). */

@@ -17,6 +17,10 @@ object CoreVersions {
     const val TRUSTTUNNEL_DESKTOP = "1.1.11"
     /** mieru/UPSTREAM_COMMIT; upstream release containing this revision. */
     const val MIERU = "3.39.0 (1367cf2)"
-    /** turnable/UPSTREAM_COMMIT (upstream currently has no semantic release tag). */
-    const val TURNABLE = "c7b9b92"
+    /** free-turn-proxy/UPSTREAM.txt — https://github.com/hackdiaz-dev/free-turn-proxy */
+    const val FREETURN = "4.2.1 (11f8134)"
+    /** turnable/UPSTREAM_COMMIT (v0.8.7). */
+    const val TURNABLE = "v0.8.7 (dc94532)"
+    /** In-process DPI bypass + Root NFQUEUE/WinDivert engine aligned with bol-van/zapret2. */
+    const val ZAPRET = "2.0 (zapret2 1.0.8)"
 }

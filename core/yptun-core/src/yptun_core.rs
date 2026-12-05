@@ -71,6 +71,11 @@ pub trait YpTunCoreLib: Send + Sync {
     fn tg_awg_start(&self, ini_config: &str, listen_addr: &str, user: &str, pass: &str) -> Option<String>;
     fn tg_awg_stop(&self);
     fn tg_awg_running(&self) -> i32;
+    fn sstp_version(&self) -> Option<String>;
+    fn sstp_start(&self, config_json: &str, listen_addr: &str) -> Option<String>;
+    fn sstp_stop(&self);
+    fn sstp_running(&self) -> i32;
+    fn sstp_probe(&self, config_json: &str) -> i64;
 
     fn ft_version(&self) -> Option<String>;
     fn ft_set_auto_captcha(&self, enabled: i32);
@@ -379,6 +384,23 @@ impl YpTunCore {
     pub fn awg_generate_key_pair(&self) -> CoreResult<String> {
         Ok(self.lib()?.awg_generate_key_pair().unwrap_or_default())
     }
+    pub fn sstp_start(&self, config_json: &str, listen_addr: &str) -> CoreResult<()> {
+        check(self.lib()?.sstp_start(config_json, listen_addr), "SSTP start failed")
+    }
+    pub fn sstp_version(&self) -> CoreResult<String> {
+        Ok(self.lib()?.sstp_version().unwrap_or_default())
+    }
+    pub fn sstp_stop(&self) {
+        if let Some(l) = self.opt() {
+            l.sstp_stop();
+        }
+    }
+    pub fn sstp_running(&self) -> bool {
+        self.opt().map_or(false, |l| l.sstp_running() == 1)
+    }
+    pub fn sstp_probe(&self, config_json: &str) -> CoreResult<i64> {
+        Ok(self.lib()?.sstp_probe(config_json))
+    }
 
     // Telegram-over-WARP proxy (its OWN AmneziaWG instance) ----------------------------------
 
@@ -632,6 +654,7 @@ impl YpTunCore {
         self.wdtt_stop();
         self.master_dns_stop();
         self.awg_stop();
+        self.sstp_stop();
         self.rtc_stop();
         self.rtc_stop_all_rooms();
     }

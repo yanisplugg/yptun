@@ -42,12 +42,19 @@ internal interface YpTunCoreLib : Library {
     fun YpAwgMeasureDelay(iniConfig: String, url: String, method: String, timeoutMs: Int): Long
     fun YpAwgGenerateKeyPair(): Pointer?
 
+    fun YpSstpVersion(): Pointer?
+    fun YpSstpStart(configJson: String, listenAddr: String): Pointer?
+    fun YpSstpStop()
+    fun YpSstpRunning(): Int
+    fun YpSstpProbe(configJson: String): Long
+
     fun YpTgAwgStart(iniConfig: String, listenAddr: String, user: String, pass: String): Pointer?
     fun YpTgAwgStop()
     fun YpTgAwgRunning(): Int
 
     fun YpFtVersion(): Pointer?
     fun YpFtSetAutoCaptcha(enabled: Int)
+    fun YpFtSetVkSession(cookies: String, ua: String)
     fun YpFtStart(uri: String, listenAddr: String, vkLink: String, nStreams: Int): Pointer?
     fun YpFtStop()
     fun YpFtRunning(): Int
@@ -316,6 +323,15 @@ internal object YpTunCore {
     /** "privateKey|publicKey", base64 — for the WARP generator's direct-registration fallback. */
     fun awgGenerateKeyPair(): String = takeString(lib().YpAwgGenerateKeyPair()).orEmpty()
 
+    // SSTP (kazcores/sstp) ------------------------------------------------------------------
+    fun sstpStart(configJson: String, listenAddr: String) =
+        check(lib().YpSstpStart(configJson, listenAddr), "SSTP start failed")
+
+    fun sstpVersion(): String = takeString(lib().YpSstpVersion()).orEmpty()
+    fun sstpStop() = libOrNull?.YpSstpStop() ?: Unit
+    fun sstpRunning(): Boolean = libOrNull?.YpSstpRunning() == 1
+    fun sstpProbe(configJson: String): Long = lib().YpSstpProbe(configJson)
+
     // Telegram-over-WARP proxy (its OWN AmneziaWG instance, never the main transport's) ----------
     fun tgAwgStart(iniConfig: String, listenAddr: String, user: String, pass: String) =
         check(lib().YpTgAwgStart(iniConfig, listenAddr, user, pass), "Telegram WARP start failed")
@@ -326,6 +342,7 @@ internal object YpTunCore {
     // VK-TURN -------------------------------------------------------------------------------
     fun ftVersion(): String = takeString(lib().YpFtVersion()).orEmpty()
     fun ftSetAutoCaptcha(enabled: Boolean) = lib().YpFtSetAutoCaptcha(if (enabled) 1 else 0)
+    fun ftSetVkSession(cookies: String, userAgent: String) = lib().YpFtSetVkSession(cookies, userAgent)
     fun ftStart(uri: String, listenAddr: String, vkLink: String, nStreams: Int) =
         check(lib().YpFtStart(uri, listenAddr, vkLink, nStreams), "VK-TURN start failed")
 
@@ -468,6 +485,7 @@ internal object YpTunCore {
         runCatching { wdttStop() }
         runCatching { masterDnsStop() }
         runCatching { awgStop() }
+        runCatching { sstpStop() }
         runCatching { rtcStop() }
         runCatching { rtcStopAllRooms() }
     }

@@ -291,18 +291,20 @@ class DesktopSettingsController {
         val state = _routingProfiles.value
         _geoUpdateStatus.value = GeoUpdateStatus.Running
         scope.launch {
-            // Force a refresh: drop the current files so ensureAssets re-downloads.
-            runCatching {
-                JvmGeoAssets.assetDir().listFiles()?.forEach { it.delete() }
-            }
-            val ok = JvmGeoAssets.ensureAssets(state.geoipUrl, state.geositeUrl)
-            if (ok) {
+            val proxyInfo = JvmGeoAssets.activeProxy
+            val res = JvmGeoAssets.download(
+                geoipUrl = state.geoipUrl,
+                geositeUrl = state.geositeUrl,
+                httpProxyHost = proxyInfo?.first,
+                httpProxyPort = proxyInfo?.second ?: 0,
+                proxyAuth = proxyInfo?.third,
+            )
+            if (res.success) {
                 val now = System.currentTimeMillis()
                 setRoutingProfilesState(_routingProfiles.value.copy(geoLastUpdated = now))
-                val bytes = JvmGeoAssets.assetDir().listFiles()?.sumOf { it.length() } ?: 0L
-                _geoUpdateStatus.value = GeoUpdateStatus.Success(now, bytes)
+                _geoUpdateStatus.value = GeoUpdateStatus.Success(now, res.bytes)
             } else {
-                _geoUpdateStatus.value = GeoUpdateStatus.Failed("download failed")
+                _geoUpdateStatus.value = GeoUpdateStatus.Failed(res.error ?: "download failed")
             }
         }
     }

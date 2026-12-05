@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"os"
 	"strings"
@@ -109,22 +108,40 @@ func (V *Handler) authorize() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	messagesToken, anonymToken, err := V.authorizeAnonymous(ctx, joinURL, name)
-	if err != nil {
-		slog.Warn("vk authorize anonymous flow failed", "error", err)
-		return err
-	}
+	var (
+		messagesToken string
+		anonymToken   string
+		sessionKey    string
+		info          vkStartedConversationInfo
+		err           error
+	)
 
-	sessionKey, err := V.callsLogin(ctx)
-	if err != nil {
-		slog.Warn("vk calls login failed", "error", err)
-		return err
-	}
+	if vkCookies := strings.TrimSpace(os.Getenv("TURNABLE_VK_COOKIES")); vkCookies != "" {
+		vkUA := strings.TrimSpace(os.Getenv("TURNABLE_VK_UA"))
+		V.logger().Info("vk authorizing with account web-session")
+		messagesToken, sessionKey, info, err = V.authorizeWithWebSession(ctx, callID, vkCookies, vkUA)
+		if err != nil {
+			V.logger().Warn("vk account web-session auth failed", "error", err)
+			return err
+		}
+	} else {
+		messagesToken, anonymToken, err = V.authorizeAnonymous(ctx, joinURL, name)
+		if err != nil {
+			V.logger().Warn("vk authorize anonymous flow failed", "error", err)
+			return err
+		}
 
-	info, err := V.joinConversation(ctx, callID, anonymToken, sessionKey)
-	if err != nil {
-		slog.Warn("vk join conversation failed", "error", err)
-		return err
+		sessionKey, err = V.callsLogin(ctx)
+		if err != nil {
+			V.logger().Warn("vk calls login failed", "error", err)
+			return err
+		}
+
+		info, err = V.joinConversation(ctx, callID, anonymToken, sessionKey)
+		if err != nil {
+			V.logger().Warn("vk join conversation failed", "error", err)
+			return err
+		}
 	}
 
 	turnAddrs := normalizeTurnAddresses(info.TurnServer.Urls)
@@ -145,25 +162,129 @@ func (V *Handler) authorize() error {
 	V.turnInfos = turnInfos
 	V.mu.Unlock()
 
-	slog.Info("vk authorize completed", "turn_servers", strings.Join(turnAddrs, ","))
+	V.logger().Info("vk authorize completed", "turn_servers", strings.Join(turnAddrs, ","))
 	return nil
+}
+
+// authorizeWithWebSession authenticates via logged-in VK web cookies (login.vk.ru/?act=web_token ->
+// execute API.messages.getCallToken -> ok.ru auth.anonymLogin -> vchat.joinConversationByLink).
+func (V *Handler) authorizeWithWebSession(ctx context.Context, callID, cookies, ua string) (string, string, vkStartedConversationInfo, error) {
+	hdrs := map[string]string{
+		"Origin":  "https://vk.ru",
+		"Referer": "https://vk.ru/",
+		"Cookie":  cookies,
+	}
+	if ua != "" {
+		hdrs["User-Agent"] = ua
+	}
+	wtResp, err := V.postVKForm(ctx, vkLoginEndpoint+"/?act=web_token", common.NewValues(
+		"version", "1",
+		"app_id", "6287487",
+	), hdrs)
+	if err != nil {
+		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk web_token: %w", err)
+	}
+	webToken, ok := common.NestedString(wtResp, "data", "access_token")
+	if !ok || webToken == "" {
+		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk web_token missing access_token (type=%v info=%v)", wtResp["type"], wtResp["error_info"])
+	}
+
+	execHdrs := map[string]string{
+		"Origin":  "https://vk.ru",
+		"Referer": "https://vk.ru/",
+	}
+	if ua != "" {
+		execHdrs["User-Agent"] = ua
+	}
+	execResp, err := V.postVKForm(ctx, vkAPIEndpoint+"/execute?v=5.282&client_id=6287487", common.NewValues(
+		"code", `return API.messages.getCallToken({"env":"production"});`,
+		"access_token", webToken,
+	), execHdrs)
+	if err != nil {
+		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk getCallToken: %w", err)
+	}
+	if apiErr := parseVKAPIError(execResp); apiErr.Code != 0 {
+		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk getCallToken error %d: %s", apiErr.Code, apiErr.Message)
+	}
+	okAuthToken, ok := common.NestedString(execResp, "response", "token")
+	if !ok || okAuthToken == "" {
+		return "", "", vkStartedConversationInfo{}, errors.New("vk getCallToken: empty token")
+	}
+
+	sessionPayload := struct {
+		Version       int     `json:"version"`
+		DeviceID      string  `json:"device_id"`
+		ClientVersion float64 `json:"client_version"`
+		ClientType    string  `json:"client_type"`
+		AuthToken     string  `json:"auth_token"`
+	}{
+		Version:       3,
+		DeviceID:      uuid.NewString(),
+		ClientVersion: 1.1,
+		ClientType:    "SDK_JS",
+		AuthToken:     okAuthToken,
+	}
+	sdBytes, err := json.Marshal(sessionPayload)
+	if err != nil {
+		return "", "", vkStartedConversationInfo{}, err
+	}
+	okLoginResp, err := V.postVKForm(ctx, vkCallsEndpoint, common.NewValues(
+		"session_data", string(sdBytes),
+		"method", "auth.anonymLogin",
+		"format", "JSON",
+		"application_key", vkCallsAppKey,
+	), execHdrs)
+	if err != nil {
+		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk ok anonymLogin: %w", err)
+	}
+	if err := checkVKCallsError(okLoginResp); err != nil {
+		return "", "", vkStartedConversationInfo{}, err
+	}
+	sessionKey, ok := okLoginResp["session_key"].(string)
+	if !ok || sessionKey == "" {
+		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk ok anonymLogin missing session_key: %v", okLoginResp)
+	}
+
+	joinVals := common.NewValues(
+		"method", "vchat.joinConversationByLink",
+		"format", "JSON",
+		"application_key", vkCallsAppKey,
+		"joinLink", callID,
+		"isVideo", "false",
+		"protocolVersion", "5",
+		"capabilities", "2F7F",
+		"session_key", sessionKey,
+	)
+	joinResp, err := V.postVKForm(ctx, vkCallsEndpoint, joinVals, execHdrs)
+	if err != nil {
+		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk vchat join: %w", err)
+	}
+	if err := checkVKCallsError(joinResp); err != nil {
+		return "", "", vkStartedConversationInfo{}, err
+	}
+	info, err := parseStartedConversation(joinResp)
+	if err != nil {
+		return "", "", vkStartedConversationInfo{}, err
+	}
+	return webToken, sessionKey, info, nil
 }
 
 // authorizeAnonymous performs the full VK anonymous auth flow, returning the messages token and call token
 func (V *Handler) authorizeAnonymous(ctx context.Context, joinURL, username string) (string, string, error) {
-	if os.Getenv("VK_FORCE_MANUAL") == "1" {
-		slog.Info("vk captcha manual solve forced")
+	if _, ok := os.LookupEnv("VK_FORCE_MANUAL"); ok {
+		V.logger().Info("vk captcha manual solve forced")
 		return V.solveManualCaptcha(ctx, joinURL)
 	}
 
-	slog.Debug("vk authorize anonymous started")
+	V.logger().Debug("vk authorize anonymous started")
 
 	var (
 		messagesToken string
 		form          *common.Values
 	)
 
-	for attempt := 0; attempt < vkCaptchaRetries; attempt++ {
+	// One more request than solves, so the answer to the last solve is still submitted
+	for attempt := 0; attempt <= vkCaptchaRetries; attempt++ {
 		if messagesToken == "" {
 			token, err := V.fetchMessagesToken(ctx)
 			if err != nil {
@@ -191,31 +312,32 @@ func (V *Handler) authorizeAnonymous(ctx context.Context, joinURL, username stri
 			if apiErr.Code != 14 {
 				return "", "", fmt.Errorf("vk api error %d: %s", apiErr.Code, apiErr.Message)
 			}
-			if attempt > 0 {
-				slog.Info("vk captcha challenge received", "request_attempt", attempt+1, "max_attempts", vkCaptchaRetries)
-			} else {
-				slog.Debug("vk captcha challenge received")
+			if attempt == vkCaptchaRetries {
+				V.logger().Info("vk captcha still required after the last auto solve")
+				break
 			}
+
+			V.logger().Info("vk captcha challenge received", "request_attempt", attempt+1, "max_attempts", vkCaptchaRetries)
 
 			solveStartedAt := time.Now()
 			successToken, solveErr := V.solveCaptcha(ctx, apiErr)
 
 			if solveErr != nil {
-				slog.Warn("vk auto captcha solve failed, attempting manual solve fallback", "error", solveErr)
+				V.logger().Warn("vk auto captcha solve failed, attempting manual solve fallback", "error", solveErr)
 				manualToken, manualErr := V.solveManualChallenge(ctx, apiErr)
 				if manualErr == nil && manualToken != "" {
-					slog.Info("vk manual captcha fallback succeeded", "duration_ms", time.Since(solveStartedAt).Milliseconds())
+					V.logger().Info("vk manual captcha fallback succeeded", "duration_ms", time.Since(solveStartedAt).Milliseconds())
 					successToken = manualToken
 					solveErr = nil
 				} else {
-					slog.Warn("vk manual captcha fallback failed", "error", manualErr)
+					V.logger().Warn("vk manual captcha fallback failed", "error", manualErr)
 				}
 			}
 
 			if solveErr != nil {
-				slog.Warn("vk captcha solve failed", "duration_ms", time.Since(solveStartedAt).Milliseconds(), "error", solveErr)
+				V.logger().Warn("vk captcha solve failed", "request_attempt", attempt+1, "duration_ms", time.Since(solveStartedAt).Milliseconds(), "error", solveErr)
 				if errors.Is(solveErr, errCaptchaRateLimit) {
-					slog.Info("vk captcha rate limited, retrying", "delay", 60*time.Second)
+					V.logger().Info("vk captcha rate limited, retrying", "delay", 60*time.Second)
 					select {
 					case <-ctx.Done():
 						return "", "", ctx.Err()
@@ -224,10 +346,13 @@ func (V *Handler) authorizeAnonymous(ctx context.Context, joinURL, username stri
 				}
 
 				messagesToken = ""
+				if attempt+1 == vkCaptchaRetries {
+					break
+				}
 				continue
 			}
 
-			slog.Info("vk captcha solved", "duration_ms", time.Since(solveStartedAt).Milliseconds(), "request_attempt", attempt+1)
+			V.logger().Info("vk captcha solved", "duration_ms", time.Since(solveStartedAt).Milliseconds(), "request_attempt", attempt+1)
 			form.Set("captcha_key", "")
 			form.Set("captcha_sid", apiErr.CaptchaSID)
 			form.Set("is_sound_captcha", "0")
@@ -242,11 +367,11 @@ func (V *Handler) authorizeAnonymous(ctx context.Context, joinURL, username stri
 			return "", "", errors.New("field response.token is missing")
 		}
 
-		slog.Debug("vk authorize anonymous call token acquired")
+		V.logger().Debug("vk authorize anonymous call token acquired")
 		return messagesToken, token, nil
 	}
 
-	slog.Info("all auto captcha attempts exhausted, falling back to manual solve")
+	V.logger().Info("all auto captcha attempts exhausted, falling back to manual solve")
 	return V.solveManualCaptcha(ctx, joinURL)
 }
 
@@ -268,7 +393,7 @@ func (V *Handler) fetchMessagesToken(ctx context.Context) (string, error) {
 		return "", errors.New("field data.access_token is missing")
 	}
 
-	slog.Debug("vk anonymous messages token acquired")
+	V.logger().Debug("vk anonymous messages token acquired")
 	return token, nil
 }
 
@@ -284,7 +409,7 @@ func (V *Handler) callsLogin(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	slog.Debug("vk calls login request prepared", "session_data_bytes", len(sessionDataJSON))
+	V.logger().Debug("vk calls login request prepared", "session_data_bytes", len(sessionDataJSON))
 
 	resp, err := V.postVKForm(ctx, vkCallsEndpoint, common.NewValues(
 		"method", "auth.anonymLogin",
@@ -306,7 +431,7 @@ func (V *Handler) callsLogin(ctx context.Context) (string, error) {
 	if !ok || sessionKey == "" {
 		return "", fmt.Errorf("unexpected anonym login response: %v", resp)
 	}
-	slog.Debug("vk calls login completed")
+	V.logger().Debug("vk calls login completed")
 	return sessionKey, nil
 }
 
@@ -335,7 +460,7 @@ func (V *Handler) joinConversation(ctx context.Context, callID, anonymToken, ses
 
 	info, err := parseStartedConversation(resp)
 	if err == nil {
-		slog.Debug("vk join conversation completed", "turn_urls_count", len(info.TurnServer.Urls))
+		V.logger().Debug("vk join conversation completed", "turn_urls_count", len(info.TurnServer.Urls))
 	}
 
 	return info, err

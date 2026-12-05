@@ -365,9 +365,13 @@ func Run(parent context.Context, cfg Config) error {
 		deviceID = "unknown"
 	}
 
-	numGroups := (numW + workersPerGroup - 1) / workersPerGroup
+	groupSize := workersPerGroup
+	if activeVkAuthMode == "account" {
+		numW, groupSize = accountWorkerPlan(numW, 0, len(hashes))
+	}
+	numGroups := (numW + groupSize - 1) / groupSize
 	log.Println("[КЛИЕНТ] ═══════════════════════════════════════")
-	log.Printf("[КЛИЕНТ] qWDTT: воркеров %d (групп %d), хешей %d", numW, numGroups, len(hashes))
+	log.Printf("[КЛИЕНТ] qWDTT: воркеров %d (групп %d по %d), хешей %d", numW, numGroups, groupSize, len(hashes))
 	log.Printf("[КЛИЕНТ] Слушаю: %s | Пир: %s | TURN: %s | obfs: %s | режим: %s", listen, peerAddr,
 		map[bool]string{true: "TCP", false: "UDP"}[cfg.TurnTCP], tp.ObfsMode,
 		map[bool]string{true: "Raw", false: "WG"}[cfg.RawMode])
@@ -460,16 +464,16 @@ func Run(parent context.Context, cfg Config) error {
 			mySignalReady = ch
 			prevWaitReady = ch
 		}
-		startIdx := g * workersPerGroup
-		endIdx := startIdx + workersPerGroup
+		startIdx := g * groupSize
+		endIdx := startIdx + groupSize
 		if endIdx > numW {
 			endIdx = numW
 		}
-		groupSize := endIdx - startIdx
-		if groupSize <= 0 {
+		thisGroupSize := endIdx - startIdx
+		if thisGroupSize <= 0 {
 			continue
 		}
-		ids := make([]int, groupSize)
+		ids := make([]int, thisGroupSize)
 		for i := range ids {
 			ids[i] = workerIDCounter
 			workerIDCounter++

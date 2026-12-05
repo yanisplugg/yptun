@@ -113,6 +113,8 @@ val buildCoresAndroidAar by tasks.registering(Exec::class) {
     inputs.dir(coresRepoDir.resolve("../masterdns/mdnsmobile"))
     // AmneziaWG SOCKS bridge (sibling module) + its local amneziawg-go fork.
     inputs.dir(coresRepoDir.resolve("../awgproxy/awg"))
+    // SSTP SOCKS bridge (kazcores/sstp).
+    inputs.dir(coresRepoDir.resolve("sstp"))
     // NOTE: the old hysteria2proxy SOCKS bridge is gone — hysteria2 is native in sing-box
     // since the 1.13 upgrade (with_quic no longer clashes with xray's quic fork).
     // olcrtc (sibling replace module) bound packages — track so edits (e.g. telemost cookies)
@@ -152,6 +154,7 @@ val buildCoresAndroidAar by tasks.registering(Exec::class) {
             "wg-turn-client/wdttmobile",
             "masterdnsvpn-go/mdnsmobile",
             "github.com/olc/awgproxy/awg",
+            "kazcores/sstp",
             "kazcores/xraybridge"
         )
     }
@@ -178,6 +181,7 @@ val buildCoresIosXcframework by tasks.registering(Exec::class) {
     inputs.dir(coresRepoDir.resolve("../masterdns/internal"))
     inputs.dir(coresRepoDir.resolve("../masterdns/mdnsmobile"))
     inputs.dir(coresRepoDir.resolve("../awgproxy/awg"))
+    inputs.dir(coresRepoDir.resolve("sstp"))
     inputs.dir(olcrtcRepoDir.resolve("mobile"))
     inputs.dir(olcrtcRepoDir.resolve("internal"))
     inputs.property("tags", coresIosBuildTags)

@@ -229,6 +229,9 @@ class ZapretSocksServer {
             remote.bind(InetSocketAddress(wildcard, 0))
             protectTcp(remote)
             remote.tcpNoDelay = true
+            if (cfg.wssizeKb > 0) {
+                runCatching { remote.receiveBufferSize = (cfg.wssizeKb * 1024).coerceIn(1024, 32768) }
+            }
             remote.connect(InetSocketAddress(targetAddr, dstPort), CONNECT_TIMEOUT_MS)
         } catch (e: Exception) {
             logLimited("Zapret connect failed $dstHost (${targetAddr.hostAddress}):$dstPort -> ${e.javaClass.simpleName}: ${e.message}")
@@ -359,7 +362,11 @@ class ZapretSocksServer {
                     val key = "${dstAddr.hostAddress}:${parsed.port}"
                     if (cfg.udpFakeCount > 0 && parsed.port != 53 && seenTargets.add(key)) {
                         repeat(cfg.udpFakeCount) {
-                            val dummy = ByteArray(Random.nextInt(16, 48))
+                            val dummy = if (parsed.port == 443 && cfg.quicFakeProfile) {
+                                buildQuicInitialFakePacket()
+                            } else {
+                                ByteArray(Random.nextInt(16, 48))
+                            }
                             runCatching {
                                 outbound.send(DatagramPacket(dummy, dummy.size, dstAddr, parsed.port))
                             }
@@ -707,6 +714,9 @@ class ZapretSocksServer {
                     s.bind(InetSocketAddress(wildcard, 0))
                     protectSocket(s)
                     s.tcpNoDelay = true
+                    if (cfg.wssizeKb > 0) {
+                        runCatching { s.receiveBufferSize = (cfg.wssizeKb * 1024).coerceIn(1024, 32768) }
+                    }
                     s.connect(InetSocketAddress(addr, port), PROBE_TIMEOUT_MS)
                     connected = true
                     s.soTimeout = PROBE_TIMEOUT_MS
@@ -850,11 +860,13 @@ class ZapretSocksServer {
                     return
                 }
 
+                val prepared = if (cfg.tlsModPadding) applyTlsModPadding(buf, len) else buf.copyOf(len)
+                val preparedLen = prepared.size
                 val minRootFirstSlice = if (cfg.rootMode) 12 else 1
                 val framed = if (cfg.tlsRecSplit) {
-                    splitTlsClientHelloRecords(buf, len, cfg.splitSize, cfg.tlsRecCount, minRootFirstSlice)
+                    splitTlsClientHelloRecords(prepared, preparedLen, cfg.splitSize, cfg.tlsRecCount, minRootFirstSlice)
                 } else {
-                    buf.copyOf(len)
+                    prepared
                 }
                 val sniSpanInFramed = if (!cfg.tlsRecSplit) {
                     val recLen = ((framed[3].toInt() and 0xFF) shl 8) or (framed[4].toInt() and 0xFF)
@@ -1029,6 +1041,7 @@ class ZapretSocksServer {
                 ZapretConfig.SPLIT_MODE_ONE -> listOf(1)
                 ZapretConfig.SPLIT_MODE_MIDSLD -> listOf(mid)
                 ZapretConfig.SPLIT_MODE_SNI_HOLE -> listOf(start, end)
+                ZapretConfig.SPLIT_MODE_HOST_FAKE -> listOf(1, start, mid, end)
                 ZapretConfig.SPLIT_MODE_MULTI_SNI -> listOf(1, 2, start, (start + mid) / 2, mid, (mid + 2).coerceAtMost(len - 1))
                 ZapretConfig.SPLIT_MODE_FIXED -> buildList {
                     add(1)
@@ -1045,6 +1058,67 @@ class ZapretSocksServer {
                 else -> listOf(1, mid) // SPLIT_MODE_ONE_PLUS_MIDSLD
             }
             return raw.filter { it in 1 until len }.distinct().sorted()
+        }
+
+        internal fun buildQuicInitialFakePacket(): ByteArray {
+            val pkt = ByteArray(1200)
+            Random.nextBytes(pkt)
+            pkt[0] = (0xC0 or (Random.nextInt(16) and 0x0F)).toByte() // QUIC Initial long header
+            pkt[1] = 0x00; pkt[2] = 0x00; pkt[3] = 0x00; pkt[4] = 0x01 // QUIC v1
+            pkt[5] = 0x08 // DCID len = 8
+            return pkt
+        }
+
+        /**
+         * Zapret2 `tls_mod=pad`: appends a TLS Padding extension (0x0015) with randomized length
+         * (32..95 bytes) to a single-record TLS ClientHello, updating record, handshake, and
+         * extensions lengths. Returns the original slice untouched if the payload is not a single
+         * ClientHello with an extensions block.
+         */
+        internal fun applyTlsModPadding(buf: ByteArray, len: Int): ByteArray {
+            if (len < 44 || len > buf.size || !isTlsClientHello(buf, len)) return buf.copyOf(len)
+            val recLen = ((buf[3].toInt() and 0xFF) shl 8) or (buf[4].toInt() and 0xFF)
+            if (5 + recLen != len) return buf.copyOf(len)
+            val hsLen = ((buf[6].toInt() and 0xFF) shl 16) or ((buf[7].toInt() and 0xFF) shl 8) or (buf[8].toInt() and 0xFF)
+            if (4 + hsLen != recLen) return buf.copyOf(len)
+
+            var pos = 5 + 4 + 2 + 32 // record + handshake + version + random
+            if (pos >= len) return buf.copyOf(len)
+            val sidLen = buf[pos].toInt() and 0xFF
+            pos += 1 + sidLen
+            if (pos + 2 > len) return buf.copyOf(len)
+            val csLen = ((buf[pos].toInt() and 0xFF) shl 8) or (buf[pos + 1].toInt() and 0xFF)
+            pos += 2 + csLen
+            if (pos >= len) return buf.copyOf(len)
+            val compLen = buf[pos].toInt() and 0xFF
+            pos += 1 + compLen
+            if (pos + 2 > len) return buf.copyOf(len)
+            val extLenOffset = pos
+            val extLen = ((buf[pos].toInt() and 0xFF) shl 8) or (buf[pos + 1].toInt() and 0xFF)
+            pos += 2
+            if (pos + extLen != len) return buf.copyOf(len)
+
+            val padDataLen = Random.nextInt(32, 96)
+            val addLen = 4 + padDataLen
+            val newRecLen = recLen + addLen
+            val newHsLen = hsLen + addLen
+            val newExtLen = extLen + addLen
+            if (newRecLen > 0xFFFF || newExtLen > 0xFFFF) return buf.copyOf(len)
+
+            val out = ByteArray(len + addLen)
+            System.arraycopy(buf, 0, out, 0, len)
+            out[3] = ((newRecLen shr 8) and 0xFF).toByte()
+            out[4] = (newRecLen and 0xFF).toByte()
+            out[6] = ((newHsLen shr 16) and 0xFF).toByte()
+            out[7] = ((newHsLen shr 8) and 0xFF).toByte()
+            out[8] = (newHsLen and 0xFF).toByte()
+            out[extLenOffset] = ((newExtLen shr 8) and 0xFF).toByte()
+            out[extLenOffset + 1] = (newExtLen and 0xFF).toByte()
+            out[len] = 0x00
+            out[len + 1] = 0x15 // TLS extension: padding
+            out[len + 2] = ((padDataLen shr 8) and 0xFF).toByte()
+            out[len + 3] = (padDataLen and 0xFF).toByte()
+            return out
         }
 
         private fun collectTlsRecordBoundaries(framed: ByteArray): List<Int> {

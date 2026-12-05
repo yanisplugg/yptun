@@ -17,6 +17,7 @@
 -keep class freeturn.** { *; }
 -keep class wdttmobile.** { *; }
 -keep class awg.** { *; }
+-keep class sstp.** { *; }
 
 # --- Rust yptun-core (UniFFI/JNA) ---
 # UniFFI registers its generated native entrypoints and callback classes by their runtime names. Keep

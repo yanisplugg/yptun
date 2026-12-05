@@ -276,7 +276,12 @@ data class VkTurnConfig(
      * Android gomobile binding and the desktop/iOS core. [listen] is the local UDP address WireGuard dials
      * — or, in Raw mode, the local SOCKS5 (TCP) the core serves the tunnel on.
      */
-    fun wdttCoreOptionsJson(listen: String, deviceId: String): String {
+    fun wdttCoreOptionsJson(
+        listen: String,
+        deviceId: String,
+        vkCookies: String = "",
+        vkUserAgent: String = "",
+    ): String {
         val p = wdttPlus
         return buildJsonObject {
             put("peer", wdttDialAddr())
@@ -293,6 +298,13 @@ data class VkTurnConfig(
             put("obfs", if (p.obfsVideo) "video" else "audio")
             put("go_dns", p.goDns.trim())
             put("vk_anon_path", if (p.vkAnonLegacy) "legacy" else "vkcalls")
+            if (vkCookies.isNotBlank()) {
+                put("vk_auth_mode", "account")
+                put("vk_cookies", vkCookies.trim())
+                if (vkUserAgent.isNotBlank()) {
+                    put("vk_user_agent", vkUserAgent.trim())
+                }
+            }
         }.toString()
     }
 
@@ -707,6 +719,7 @@ data class OpenFluxConfig(
     } else when (transport) {
         TRANSPORT_MAX -> "MAX · звонок $maxUid"
         TRANSPORT_VYANDEX -> "Яндекс Документы (новый редактор)"
+        TRANSPORT_BOARDS -> "Яндекс Доски"
         TRANSPORT_MAILRU -> "Mail.ru Документы"
         TRANSPORT_CUPS -> "cups.online"
         TRANSPORT_AVITO -> "Avito Code"
@@ -718,6 +731,8 @@ data class OpenFluxConfig(
         const val TRANSPORT_YANDEX = "yandex"
         /** Upstream's "vyandex": Yandex Docs in the new Volga editor. */
         const val TRANSPORT_VYANDEX = "vyandex"
+        /** Yandex Boards (core `boards` transport). */
+        const val TRANSPORT_BOARDS = "boards"
         /** Upstream calls the MAX transport "oneme". */
         const val TRANSPORT_MAX = "oneme"
         /** Mail.ru Cloud documents (public link to a doc/sheet in cloud.mail.ru). */
@@ -730,12 +745,12 @@ data class OpenFluxConfig(
         const val TRANSPORT_AVITO = "avito"
         /** Plain TCP to the exit's own port — only inside a multi-transport session. */
         const val TRANSPORT_DIRECT = "direct"
-        val TRANSPORTS = listOf(TRANSPORT_YANDEX, TRANSPORT_VYANDEX, TRANSPORT_MAILRU, TRANSPORT_CUPS, TRANSPORT_AVITO, TRANSPORT_TELEMOST, TRANSPORT_MAX)
+        val TRANSPORTS = listOf(TRANSPORT_YANDEX, TRANSPORT_VYANDEX, TRANSPORT_BOARDS, TRANSPORT_MAILRU, TRANSPORT_CUPS, TRANSPORT_AVITO, TRANSPORT_TELEMOST, TRANSPORT_MAX)
         /** Carriers a multi-transport session can mix (each takes one coordinate: a URL, or `host:port` for direct). */
-        val SESSION_CARRIERS = listOf(TRANSPORT_DIRECT, TRANSPORT_YANDEX, TRANSPORT_VYANDEX, TRANSPORT_MAILRU, TRANSPORT_CUPS, TRANSPORT_AVITO)
+        val SESSION_CARRIERS = listOf(TRANSPORT_DIRECT, TRANSPORT_YANDEX, TRANSPORT_VYANDEX, TRANSPORT_BOARDS, TRANSPORT_MAILRU, TRANSPORT_CUPS, TRANSPORT_AVITO, TRANSPORT_TELEMOST)
         const val DEFAULT_DNS = "1.1.1.1:53"
         const val DEFAULT_PRIORITY = 50
-        private val ROOM_LIST = Regex("[A-Za-z0-9_-]{16,}")
+        private val ROOM_LIST = Regex("[A-Za-z0-9_-]{4,}")
         private val COORD_SPLIT = Regex("[\\s|]+|,(?=https?://|[A-Za-z0-9_-]{16,}(?:,|\\s|$))")
 
         /** Splits multi-room/multi-link coordinates separated by newlines, spaces, `|`, or commas between entries. */
@@ -757,7 +772,7 @@ data class OpenFluxConfig(
             val items = splitCoordinates(raw)
             if (items.isEmpty()) return false
             return when (type) {
-                TRANSPORT_CUPS, TRANSPORT_AVITO -> items.all { it.startsWith("http", ignoreCase = true) || ROOM_LIST.matches(it) }
+                TRANSPORT_CUPS, TRANSPORT_AVITO, TRANSPORT_BOARDS -> items.all { it.startsWith("http", ignoreCase = true) || ROOM_LIST.matches(it) }
                 else -> items.all { it.startsWith("http", ignoreCase = true) }
             }
         }
@@ -765,9 +780,11 @@ data class OpenFluxConfig(
         fun carrierLabel(type: String): String = when (type) {
             TRANSPORT_DIRECT -> "Напрямую"
             TRANSPORT_VYANDEX -> "Яндекс (новый редактор)"
+            TRANSPORT_BOARDS -> "Яндекс Доски"
             TRANSPORT_MAILRU -> "Mail.ru"
             TRANSPORT_CUPS -> "cups.online"
             TRANSPORT_AVITO -> "Avito Code"
+            TRANSPORT_TELEMOST -> "Яндекс Телемост"
             TRANSPORT_MAX -> "MAX"
             else -> "Яндекс Документы"
         }
@@ -937,6 +954,15 @@ data class ZapretConfig(
     /** Split intercepted real TLS ClientHello at midsld out-of-order inside the NFQUEUE daemon. */
     @SerialName("root_split_sni")
     val rootSplitSni: Boolean = true,
+    /** Zapret2 tls_mod=pad: append randomized TLS ClientHello padding extension (0x0015). */
+    @SerialName("tls_mod_padding")
+    val tlsModPadding: Boolean = false,
+    /** Zapret2 wssize: clamp upstream TCP receive window in KB (0 = off, 1..32 KB). */
+    @SerialName("wssize_kb")
+    val wssizeKb: Int = 0,
+    /** Zapret2 fake:blob=quic_initial: send QUIC Initial-shaped dummy packets for UDP/443 when QUIC is enabled. */
+    @SerialName("quic_fake_profile")
+    val quicFakeProfile: Boolean = true,
 ) {
     fun normalized(): ZapretConfig {
         val rawStrategy = strategy.trim().lowercase()
@@ -951,14 +977,16 @@ data class ZapretConfig(
         val cleanProbes = probeTargets.trim().ifBlank { DEFAULT_PROBE_TARGETS }
         val cleanSplitMode = splitMode.trim().lowercase().takeIf { it in SPLIT_MODES } ?: SPLIT_MODE_ONE_PLUS_MIDSLD
         return when (mappedStrategy) {
-            STRATEGY_AUTO -> applyPresetFields(STRATEGY_AUTO, DEFAULT_SPLIT_SIZE, true, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 4, false, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
-            STRATEGY_ALT1 -> applyPresetFields(STRATEGY_ALT1, 2, true, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 4, false, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
-            STRATEGY_ALT2 -> applyPresetFields(STRATEGY_ALT2, 2, false, 2, true, SPLIT_MODE_MIDSLD, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
-            STRATEGY_ALT3 -> applyPresetFields(STRATEGY_ALT3, 2, false, 2, true, SPLIT_MODE_SNI_HOLE, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
-            STRATEGY_ALT4 -> applyPresetFields(STRATEGY_ALT4, 2, true, 3, true, SPLIT_MODE_SNI_HOLE, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
-            STRATEGY_ALT5 -> applyPresetFields(STRATEGY_ALT5, 2, false, 2, true, SPLIT_MODE_MIDSLD, 4, 3, true, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
-            STRATEGY_ALT6 -> applyPresetFields(STRATEGY_ALT6, 2, false, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 3, true, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes)
-            STRATEGY_ALT7 -> applyPresetFields(STRATEGY_ALT7, 2, true, 2, true, SPLIT_MODE_MIDSLD, 4, 3, false, true, 1, true, false, 3, cleanDns, cleanTargets, cleanProbes)
+            STRATEGY_AUTO -> applyPresetFields(STRATEGY_AUTO, DEFAULT_SPLIT_SIZE, true, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 4, false, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes, tlsModPadding = false, wssizeKb = 0)
+            STRATEGY_ALT1 -> applyPresetFields(STRATEGY_ALT1, 2, true, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 4, false, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes, tlsModPadding = false, wssizeKb = 0)
+            STRATEGY_ALT2 -> applyPresetFields(STRATEGY_ALT2, 2, false, 2, true, SPLIT_MODE_MIDSLD, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes, tlsModPadding = false, wssizeKb = 0)
+            STRATEGY_ALT3 -> applyPresetFields(STRATEGY_ALT3, 2, false, 2, true, SPLIT_MODE_SNI_HOLE, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes, tlsModPadding = false, wssizeKb = 0)
+            STRATEGY_ALT4 -> applyPresetFields(STRATEGY_ALT4, 2, true, 3, true, SPLIT_MODE_SNI_HOLE, 4, 4, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes, tlsModPadding = false, wssizeKb = 0)
+            STRATEGY_ALT5 -> applyPresetFields(STRATEGY_ALT5, 2, false, 2, true, SPLIT_MODE_MIDSLD, 4, 3, true, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes, tlsModPadding = false, wssizeKb = 0)
+            STRATEGY_ALT6 -> applyPresetFields(STRATEGY_ALT6, 2, false, 2, true, SPLIT_MODE_ONE_PLUS_MIDSLD, 4, 3, true, false, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes, tlsModPadding = false, wssizeKb = 0)
+            STRATEGY_ALT7 -> applyPresetFields(STRATEGY_ALT7, 2, true, 2, true, SPLIT_MODE_MIDSLD, 4, 3, false, true, 1, true, false, 3, cleanDns, cleanTargets, cleanProbes, tlsModPadding = false, wssizeKb = 0)
+            STRATEGY_ALT8 -> applyPresetFields(STRATEGY_ALT8, 2, true, 2, true, SPLIT_MODE_HOST_FAKE, 4, 3, false, true, 1, true, true, 0, cleanDns, cleanTargets, cleanProbes, tlsModPadding = true, wssizeKb = 0)
+            STRATEGY_ALT9 -> applyPresetFields(STRATEGY_ALT9, 2, true, 3, true, SPLIT_MODE_SNI_HOLE, 4, 3, false, true, 1, true, false, 2, cleanDns, cleanTargets, cleanProbes, tlsModPadding = true, wssizeKb = 4)
             else -> applyPresetFields(
                 STRATEGY_CUSTOM,
                 splitSize.coerceIn(1, 64),
@@ -977,6 +1005,8 @@ data class ZapretConfig(
                 cleanDns,
                 cleanTargets,
                 cleanProbes,
+                tlsModPadding = tlsModPadding,
+                wssizeKb = wssizeKb.coerceIn(0, 32),
             )
         }
     }
@@ -999,6 +1029,8 @@ data class ZapretConfig(
         dns: String,
         targets: String,
         probes: String,
+        tlsModPadding: Boolean,
+        wssizeKb: Int,
     ) = copy(
         strategy = strategy,
         splitSize = splitSize,
@@ -1023,6 +1055,9 @@ data class ZapretConfig(
         rootFakeCount = rootFakeCount.coerceIn(1, 5),
         rootBadSum = rootBadSum,
         rootSplitSni = rootSplitSni,
+        tlsModPadding = tlsModPadding,
+        wssizeKb = wssizeKb.coerceIn(0, 32),
+        quicFakeProfile = quicFakeProfile,
     )
 
     fun withPreset(preset: String): ZapretConfig = copy(strategy = preset).normalized()
@@ -1077,6 +1112,8 @@ data class ZapretConfig(
         const val STRATEGY_ALT5 = "alt5"
         const val STRATEGY_ALT6 = "alt6"
         const val STRATEGY_ALT7 = "alt7"
+        const val STRATEGY_ALT8 = "alt8"
+        const val STRATEGY_ALT9 = "alt9"
         const val STRATEGY_CUSTOM = "custom"
         // Legacy keys from earlier Zapret builds, automatically migrated in normalized().
         const val STRATEGY_LEGACY_TLSREC = "tlsrec"
@@ -1087,8 +1124,9 @@ data class ZapretConfig(
         const val SPLIT_MODE_MIDSLD = "midsld"
         const val SPLIT_MODE_MULTI_SNI = "multi_sni"
         const val SPLIT_MODE_SNI_HOLE = "sni_hole"
+        const val SPLIT_MODE_HOST_FAKE = "hostfakesplit"
         const val SPLIT_MODE_FIXED = "fixed"
-        val SPLIT_MODES = listOf(SPLIT_MODE_ONE, SPLIT_MODE_ONE_PLUS_MIDSLD, SPLIT_MODE_MIDSLD, SPLIT_MODE_MULTI_SNI, SPLIT_MODE_SNI_HOLE, SPLIT_MODE_FIXED)
+        val SPLIT_MODES = listOf(SPLIT_MODE_ONE, SPLIT_MODE_ONE_PLUS_MIDSLD, SPLIT_MODE_MIDSLD, SPLIT_MODE_MULTI_SNI, SPLIT_MODE_SNI_HOLE, SPLIT_MODE_HOST_FAKE, SPLIT_MODE_FIXED)
 
         val ALT_PRESETS: List<PresetInfo> = listOf(
             PresetInfo(STRATEGY_ALT1, "ALT 1 · TLSRec + Split SNI", "ALT 1 (TLSRec + Split)", "2 TLS-записи + резка в 1 и середине SNI, QUIC выкл."),
@@ -1098,10 +1136,12 @@ data class ZapretConfig(
             PresetInfo(STRATEGY_ALT5, "ALT 5 · Disorder + OOB", "ALT 5 (Disorder + OOB)", "Комбо: Disorder TTL=1 по SNI + Urgent OOB-байт"),
             PresetInfo(STRATEGY_ALT6, "ALT 6 · OOB (URG + Split)", "ALT 6 (OOB + Split)", "TCP-сегмент до SNI + Urgent OOB-байт (ByeDPI -o), QUIC выкл."),
             PresetInfo(STRATEGY_ALT7, "ALT 7 · TLSRec + Disorder + UDP", "ALT 7 (Disorder + UDP)", "TLS Record + Disorder TTL=1 с разрешённым QUIC и UDP-фейками"),
+            PresetInfo(STRATEGY_ALT8, "ALT 8 · Zapret2 HostFakeSplit", "ALT 8 (HostFakeSplit)", "Zapret2: TLSMod Padding + резка вокруг SNI + фейковый SNI в Root/Admin"),
+            PresetInfo(STRATEGY_ALT9, "ALT 9 · Zapret2 TLSMod + WSSize", "ALT 9 (TLSMod + WSSize)", "Zapret2: TLSMod Padding + WSSize=4KB + SNI-Hole + QUIC Initial"),
         )
 
         val PRESETS: List<PresetInfo> = listOf(
-            PresetInfo(STRATEGY_AUTO, "Авто (автоподбор ALT)", "Авто (подбор ALT)", "При подключении сам проверяет ALT 1–7 и выбирает рабочий"),
+            PresetInfo(STRATEGY_AUTO, "Авто (автоподбор ALT)", "Авто (подбор ALT)", "При подключении сам проверяет ALT 1–9 и выбирает рабочий"),
         ) + ALT_PRESETS + listOf(
             PresetInfo(STRATEGY_CUSTOM, "Свой (ручной)", "Свой", "Ручная настройка TLSRec, Disorder TTL, Split, OOB, QUIC и пауз"),
         )
@@ -1316,7 +1356,7 @@ data class LocationConfig(
     fun resolvedCore(globalCore: ProxyCore = ProxyCore.Auto): ProxyCore = when {
         // OpenVPN is a sing-box 1.14 endpoint, not an Xray outbound. This is absolute: even a stale
         // stored Xray choice (or malformed legacy raw field) must not route it into Xray.
-        listOfNotNull(proxy, proxy2).any { it.type == ProxyProfile.TYPE_OPENVPN } -> ProxyCore.SingBox
+        listOfNotNull(proxy, proxy2).any { it.type == ProxyProfile.TYPE_OPENVPN || it.type == ProxyProfile.TYPE_SSTP } -> ProxyCore.SingBox
         // A full raw Xray config can only be run by xray-core, regardless of the stored choice.
         !proxy?.rawXrayConfig.isNullOrBlank() -> ProxyCore.Xray
         // Explicit per-location override beats the global default.

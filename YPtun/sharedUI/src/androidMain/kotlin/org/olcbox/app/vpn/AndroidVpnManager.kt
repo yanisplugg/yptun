@@ -842,16 +842,26 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             locationConfig.engine == EngineType.VkTurn || locationConfig.engine == EngineType.MasterDns ||
                 locationConfig.engine == EngineType.OpenFlux || locationConfig.engine == EngineType.Snolc ||
                 locationConfig.engine == EngineType.Zapret
+        val proxyType = locationConfig.proxy?.type
         if (!tunnelOnlyEngine) {
             when (behavior.pingMode) {
-                AppBehaviorSettings.PING_TCP -> if (hasProxy) return tcpPing(server, serverPort)
+                AppBehaviorSettings.PING_TCP -> if (hasProxy) {
+                    return when (proxyType) {
+                        ProxyProfile.TYPE_AMNEZIAWG ->
+                            if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
+                            else awgProbePing(locationConfig.proxy?.awgConfig.orEmpty())
+                        ProxyProfile.TYPE_HYSTERIA2 ->
+                            if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
+                            else icmpPing(server)
+                        else -> tcpPing(server, serverPort)
+                    }
+                }
                 AppBehaviorSettings.PING_ICMP -> if (hasProxy) return icmpPing(server)
                 AppBehaviorSettings.PING_PROXY_GET -> if (hasProxy) return proxyUrlTest(locationConfig, behavior.effectivePingUrl(), "GET", isActive)
                 AppBehaviorSettings.PING_PROXY_HEAD -> if (hasProxy) return proxyUrlTest(locationConfig, behavior.effectivePingUrl(), "HEAD", isActive)
                 else -> { /* PING_AUTO → fall through to the engine-specific default below */ }
             }
         }
-        val proxyType = locationConfig.proxy?.type
         return when {
             // Obfuscated transports whose real endpoint is blocked/hidden (VK-TURN, AmneziaWG):
             // the only meaningful probe is end-to-end through the live tunnel.
@@ -884,6 +894,9 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             proxyType == ProxyProfile.TYPE_OPENVPN ->
                 if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
                 else icmpPing(locationConfig.proxy?.server.orEmpty())
+            proxyType == ProxyProfile.TYPE_SSTP ->
+                if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
+                else sstpProbePing(locationConfig.proxy)
             proxyType == ProxyProfile.TYPE_NAIVE ->
                 if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
                 else naiveReachabilityPing(locationConfig.proxy)
@@ -912,6 +925,13 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
     private suspend fun awgProbePing(awgConfig: String): Long? = withContext(Dispatchers.IO) {
         if (awgConfig.isBlank()) return@withContext null
         val ms = runCatching { awg.Awg.probe(awgConfig) }.getOrDefault(-1L)
+        if (ms >= 0) ms else null
+    }
+
+    /** Pre-connection SSTP latency: TLS + HTTP SSTP_DUPLEX_POST + CALL_CONNECT_ACK handshake RTT. */
+    private suspend fun sstpProbePing(profile: ProxyProfile?): Long? = withContext(Dispatchers.IO) {
+        if (profile == null || profile.server.isBlank()) return@withContext null
+        val ms = runCatching { sstp.Sstp.probe(SstpConfigJson.encode(profile)) }.getOrDefault(-1L)
         if (ms >= 0) ms else null
     }
 
@@ -1102,8 +1122,26 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                 OlcboxVpnState.addLog("Proxy $method ping: location has no proxy")
                 return@withContext null
             }
-            // AmneziaWG isn't xray-serviceable — raise a throwaway AWG tunnel and fetch through it.
+            // AmneziaWG/WireGuard: while this location is connected, probe THROUGH its live SOCKS
+            // instead of raising a second WireGuard device with the same private key (which conflicts
+            // on the server and reports offline). While disconnected, run throwaway MeasureDelay.
             if (profile.type == ProxyProfile.TYPE_AMNEZIAWG) {
+                val activeSock = if (isActiveLocation) OlcboxVpnState.activeSocks else null
+                if (activeSock != null) {
+                    val liveJson = PingProbeHelpers.buildLiveSocksPingConfig(
+                        tag = "awg-live-ping",
+                        host = AndroidSocksProxySettings.connectHost(activeSock.host),
+                        port = activeSock.port,
+                        username = activeSock.username,
+                        password = activeSock.password,
+                    )
+                    val ms = runCatching {
+                        xraybridge.Xraybridge.measureDelay(liveJson, url, method, pingTimeoutMs)
+                    }.getOrDefault(-1L)
+                    if (ms >= 0) return@withContext ms
+                    val fallbackRtt = tunnelPing()
+                    if (fallbackRtt != null && fallbackRtt >= 0) return@withContext fallbackRtt
+                }
                 val awgConfig = profile.awgConfig.orEmpty()
                 if (awgConfig.isBlank()) {
                     OlcboxVpnState.addLog("Proxy $method ping: AmneziaWG config missing")
@@ -1115,10 +1153,12 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                     OlcboxVpnState.addLog("Proxy $method ping (AmneziaWG) error: ${it.message}")
                     -1L
                 }
-                return@withContext if (ms >= 0) ms else {
-                    OlcboxVpnState.addLog("Proxy $method ping: no response via AmneziaWG for $url")
-                    null
-                }
+                if (ms >= 0) return@withContext ms
+                // If HTTP URL test failed (e.g. private LAN WG without internet access), check WG handshake.
+                val handshakeMs = runCatching { awg.Awg.probe(awgConfig) }.getOrDefault(-1L)
+                if (handshakeMs >= 0) return@withContext handshakeMs
+                OlcboxVpnState.addLog("Proxy $method ping: no response via AmneziaWG for $url")
+                return@withContext null
             }
             // Trust Tunnel isn't xray-serviceable either — raise a throwaway client (SOCKS-only subprocess) and
             // fetch through it with xray's SOCKS outbound, so GET/HEAD measure the real tunnel.

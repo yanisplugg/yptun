@@ -152,6 +152,8 @@ object CsStrings : Strings {
     override val community = "Komunita"
     override val termsOfUse = "Podmínky použití"
     override val howToConnect = "Jak se připojit?"
+    override val featuresGuideTitle = "Informace o funkcích aplikace"
+    override val featuresGuideSubtitle = "Popis všech nastavení a protokolů na GitHubu"
     override val donate = "Podpořit projekt"
     override val donateSubtitle = "USDT · TON · GRAM — klepnutím zkopírujete adresu"
     override val donateAddressCopied = "Adresa peněženky zkopírována"

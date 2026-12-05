@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Dns
@@ -373,6 +374,7 @@ fun AppSettingsSheet(
                     dynamicThemeEnabled = dynamicThemeEnabled,
                     lightThemeEnabled = lightThemeEnabled,
                     appBehavior = appBehavior,
+                    onAppBehaviorChanged = onAppBehaviorChanged,
                     language = language,
                     enabled = enabled,
                     onOpen = { route = it },
@@ -801,6 +803,7 @@ private fun AppSettingsHubContent(
     dynamicThemeEnabled: Boolean,
     lightThemeEnabled: Boolean,
     appBehavior: AppBehaviorSettings,
+    onAppBehaviorChanged: (AppBehaviorSettings) -> Unit,
     language: AppLanguage,
     enabled: Boolean,
     onOpen: (AppSettingsRoute) -> Unit,
@@ -855,6 +858,49 @@ private fun AppSettingsHubContent(
                 icon = Icons.Outlined.Dns,
                 onClick = { onOpen(AppSettingsRoute.Traffic) }
             )
+            SettingsCardDivider()
+            var showHubVkLoginDialog by remember { mutableStateOf(false) }
+            val vkLoggedIn = appBehavior.hasVkAccountSession()
+            SettingsCardRow(
+                title = "Аккаунт VK",
+                subtitle = if (vkLoggedIn) {
+                    "Сессия VK сохранена ✓ (freeturn, qWDTT)"
+                } else {
+                    "Указать Cookie аккаунта VK (freeturn, qWDTT)"
+                },
+                icon = Icons.Outlined.AccountCircle,
+                onClick = { showHubVkLoginDialog = true }
+            )
+            if (showHubVkLoginDialog) {
+                org.olcbox.app.ui.components.VkAccountLoginDialog(
+                    initialCookies = appBehavior.vkAccountCookies,
+                    initialUserAgent = appBehavior.vkAccountUserAgent,
+                    disclaimerAccepted = appBehavior.vkAuthDisclaimerAccepted,
+                    onAcceptDisclaimer = {
+                        onAppBehaviorChanged(appBehavior.copy(vkAuthDisclaimerAccepted = true))
+                    },
+                    onDismiss = { showHubVkLoginDialog = false },
+                    onSave = { cookies, ua ->
+                        showHubVkLoginDialog = false
+                        onAppBehaviorChanged(
+                            appBehavior.copy(
+                                vkAccountCookies = cookies,
+                                vkAccountUserAgent = ua,
+                                vkAuthDisclaimerAccepted = true,
+                            )
+                        )
+                    },
+                    onClear = {
+                        showHubVkLoginDialog = false
+                        onAppBehaviorChanged(
+                            appBehavior.copy(
+                                vkAccountCookies = "",
+                                vkAccountUserAgent = "",
+                            )
+                        )
+                    },
+                )
+            }
         }
 
         SettingsCaption(s.settingsSectionApp)
@@ -1218,6 +1264,51 @@ private fun ConnectionSettingsContent(
                         }
                     }
                 }
+            }
+
+            var showVkLoginDialog by remember { mutableStateOf(false) }
+            SettingsCaption("VK-TURN")
+            SettingsCard {
+                val loggedIn = appBehavior.hasVkAccountSession()
+                SettingsCardRow(
+                    title = "Аккаунт VK",
+                    subtitle = if (loggedIn) {
+                        "Сессия VK сохранена ✓ (freeturn, qWDTT). Нажмите для настройки"
+                    } else {
+                        "Указать Cookie аккаунта VK (если анонимный вход отключён)"
+                    },
+                    onClick = { showVkLoginDialog = true },
+                )
+            }
+            if (showVkLoginDialog) {
+                org.olcbox.app.ui.components.VkAccountLoginDialog(
+                    initialCookies = appBehavior.vkAccountCookies,
+                    initialUserAgent = appBehavior.vkAccountUserAgent,
+                    disclaimerAccepted = appBehavior.vkAuthDisclaimerAccepted,
+                    onAcceptDisclaimer = {
+                        onAppBehaviorChanged(appBehavior.copy(vkAuthDisclaimerAccepted = true))
+                    },
+                    onDismiss = { showVkLoginDialog = false },
+                    onSave = { cookies, ua ->
+                        showVkLoginDialog = false
+                        onAppBehaviorChanged(
+                            appBehavior.copy(
+                                vkAccountCookies = cookies,
+                                vkAccountUserAgent = ua,
+                                vkAuthDisclaimerAccepted = true,
+                            )
+                        )
+                    },
+                    onClear = {
+                        showVkLoginDialog = false
+                        onAppBehaviorChanged(
+                            appBehavior.copy(
+                                vkAccountCookies = "",
+                                vkAccountUserAgent = "",
+                            )
+                        )
+                    },
+                )
             }
         }
     }
@@ -3705,6 +3796,13 @@ private fun AboutContent(
             )
             SettingsCardDivider()
             SettingsCardRow(
+                title = s.featuresGuideTitle,
+                subtitle = s.featuresGuideSubtitle,
+                icon = Icons.Outlined.Info,
+                onClick = { SettingsPlatform.openUri(org.olcbox.app.DonationInfo.FEATURES_DOCS_URL) }
+            )
+            SettingsCardDivider()
+            SettingsCardRow(
                 title = s.community,
                 value = "t.me/YPtun",
                 icon = Icons.Rounded.Person,
@@ -3746,6 +3844,8 @@ private fun AboutContent(
             "Trust Tunnel" to org.olcbox.app.vpn.CoreVersions.TRUSTTUNNEL_DESKTOP,
             "Snolc" to org.olcbox.app.vpn.CoreVersions.SNOLC,
             "csqtt" to org.olcbox.app.vpn.CoreVersions.CSQTT,
+            "Mieru" to org.olcbox.app.vpn.CoreVersions.MIERU,
+            "Zapret" to org.olcbox.app.vpn.CoreVersions.ZAPRET,
         )
         SettingsCard {
             cores.forEachIndexed { index, (name, version) ->

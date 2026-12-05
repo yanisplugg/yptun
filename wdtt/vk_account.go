@@ -228,5 +228,8 @@ func fetchAccountVkCreds(ctx context.Context, link string, streamID int) (string
 		log.Printf("[STREAM %d] [VK Auth] Using injected account creds (urls=%d)", streamID, len(urls))
 		return u, p, urls, nil
 	}
+	if cookies, ua := getVkSession(); cookies != "" {
+		return fetchTurnCredsByWebSession(ctx, link, cookies, ua, streamID)
+	}
 	return requestAccountTurnCreds(ctx, link, streamID)
 }

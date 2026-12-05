@@ -67,6 +67,10 @@ var (
 	dones       []chan struct{}
 	debug       atomic.Bool
 	autoCaptcha atomic.Bool
+
+	vkSessionMu sync.Mutex
+	vkCookies   string
+	vkUserAgent string
 	// relayStreams holds ONE live-stream counter per active relay (per freeturn server). A relay's
 	// counter >0 means its VK TURN path (DTLS + TURN allocation) is up. ConnectedStreams sums them
 	// (readiness gate); ActiveRelays counts how many servers are actually connected (for the
@@ -98,10 +102,18 @@ func SetLogWriter(w LogWriter) {
 
 // freeturnVersion is the vendored upstream free-turn-proxy release this client is built from.
 // Bump it whenever the vendored core is updated; surfaced in the app's settings.
-const freeturnVersion = "4.1.5"
+const freeturnVersion = "4.2.1"
 
 // Version returns the free-turn-proxy (VK-TURN) core version for display in the app.
 func Version() string { return freeturnVersion }
+
+// SetVkSession sets logged-in VK web-session cookies and optional User-Agent for subsequent Start calls.
+func SetVkSession(cookies, userAgent string) {
+	vkSessionMu.Lock()
+	vkCookies = strings.TrimSpace(cookies)
+	vkUserAgent = strings.TrimSpace(userAgent)
+	vkSessionMu.Unlock()
+}
 
 // SetDebug toggles verbose logging for subsequent Start calls.
 func SetDebug(enabled bool) { debug.Store(enabled) }
@@ -414,6 +426,9 @@ func buildProvider(cfg *config.Client, links []string, dialer net.Dialer, connec
 				func() { captchaActive.Store(false); p.Hide() },
 			)
 		}
+		vkSessionMu.Lock()
+		cookies, ua := vkCookies, vkUserAgent
+		vkSessionMu.Unlock()
 		provs := make([]provider.Provider, 0, len(links))
 		for _, link := range links {
 			p, err := vk.New(vk.Config{
@@ -427,6 +442,8 @@ func buildProvider(cfg *config.Client, links []string, dialer net.Dialer, connec
 				ManualOnly:      cfg.VK.ManualCaptcha || !cfg.VK.AutoCaptcha,
 				StreamsPerCache: cfg.VK.StreamsPerCred,
 				StreamsAlive:    connected.Load,
+				Cookies:         cookies,
+				UserAgent:       ua,
 				Log:             logger,
 				Debug:           cfg.Log.Debug,
 			}, solver)

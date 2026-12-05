@@ -2313,12 +2313,13 @@ class LocationsRepositoryImpl(
         return LocationBundleV4(activeLocationId = entries.first().storageId, locations = entries)
     }
 
-    /** Parses a whole AmneziaWG wg-quick .conf into a [EngineType.Standard] location. */
+    /** Parses a whole AmneziaWG or plain WireGuard wg-quick .conf into a [EngineType.Standard] location. */
     private fun parseAmneziaWgText(text: String, subscriptionUrl: String? = null): LocationBundleV4? {
         val trimmed = text.trim()
-        if (!AmneziaWgParser.looksLikeAmneziaWg(trimmed)) return null
+        if (!AmneziaWgParser.looksLikeWgOrAmnezia(trimmed)) return null
         val profile = AmneziaWgParser.parse(trimmed) ?: return null
-        val name = profile.tag.ifBlank { "AmneziaWG" }
+        val defaultName = if (profile.isPlainWireGuard()) "WireGuard" else "AmneziaWG"
+        val name = profile.tag.ifBlank { defaultName }
         val location = LocationConfig(
             name = name,
             engine = EngineType.Standard,
@@ -2328,7 +2329,8 @@ class LocationsRepositoryImpl(
             .lowercase()
             .map { if (it.isLetterOrDigit()) it else '_' }
             .joinToString("")
-        val storageId = uniqueStorageId("imported_awg_$base", mutableSetOf())
+        val prefix = if (profile.isPlainWireGuard()) "imported_wg_" else "imported_awg_"
+        val storageId = uniqueStorageId("$prefix$base", mutableSetOf())
         val entry = LocationEntry.from(
             storageId = storageId,
             location = location,

@@ -1057,7 +1057,7 @@ class LocationViewModel(
             proxyError = null
             return
         }
-        val profile = ShareLinkParser.parse(trimmed) ?: rawOutboundProfile(trimmed)
+        val profile = ShareLinkParser.parse(trimmed) ?: rawOutboundProfile(trimmed) ?: sstpHostFallback(trimmed)
         if (profile != null && profile.isComplete()) {
             editingConfig = editingConfig.copy(proxy = profile)
             if (profile.type == ProxyProfile.TYPE_VLESS) isVlessEngine = true
@@ -1069,6 +1069,22 @@ class LocationViewModel(
             editingConfig = editingConfig.copy(proxy = null)
             proxyError = "Unrecognized proxy link or sing-box config"
         }
+    }
+
+    /** In SSTP mode, allow pasting `https://xxxxx.netcraze.link/` or bare `host[:port]` into the link box. */
+    private fun sstpHostFallback(trimmed: String): ProxyProfile? {
+        if (!isSstpEngine && editingConfig.proxy?.type != ProxyProfile.TYPE_SSTP) return null
+        if (trimmed.contains("://") && !trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) {
+            return null
+        }
+        val host = org.olcbox.app.vpn.SstpConfigJson.sanitizeServerHost(trimmed)
+        if (host.isBlank() || host.contains(' ')) return null
+        val cur = editingConfig.proxy?.takeIf { it.type == ProxyProfile.TYPE_SSTP }
+        return (cur ?: ProxyProfile(type = ProxyProfile.TYPE_SSTP, serverPort = 443)).copy(
+            type = ProxyProfile.TYPE_SSTP,
+            server = host,
+            serverPort = cur?.serverPort?.takeIf { it in 1..65535 } ?: 443,
+        )
     }
 
     /**

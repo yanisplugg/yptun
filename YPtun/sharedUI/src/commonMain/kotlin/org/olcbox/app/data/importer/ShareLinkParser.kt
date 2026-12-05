@@ -23,15 +23,15 @@ object ShareLinkParser {
             trimmed.startsWith("naive+", true) || trimmed.startsWith("naive://", true) -> parseNaive(trimmed)
             trimmed.startsWith("sstp://", true) -> parseSstp(trimmed)
             trimmed.startsWith("mieru://", true) || trimmed.startsWith("mierus://", true) -> parseMieru(trimmed)
-            // amneziawg://<base64url(wg-quick INI)> — the compact link form produced by sharing.
-            trimmed.startsWith("amneziawg://", true) -> {
-                val rest = trimmed.substring("amneziawg://".length)
+            // amneziawg://<base64url(wg-quick INI)> or wireguard://<base64url(wg-quick INI)>
+            trimmed.startsWith("amneziawg://", true) || trimmed.startsWith("wireguard://", true) -> {
+                val rest = trimmed.substringAfter("://")
                 // `#name` after the payload (the panel puts the host name there) wins over the conf's own comment.
                 val name = UriCodec.percentDecode(rest.substringAfter('#', "")).trim()
                 SubscriptionDecoder.decodeBase64Chunk(rest.substringBefore('#'))?.let { AmneziaWgParser.parse(it) }
                     ?.let { if (name.isEmpty()) it else it.copy(tag = name) }
             }
-            AmneziaWgParser.looksLikeAmneziaWg(trimmed) -> AmneziaWgParser.parse(trimmed)
+            AmneziaWgParser.looksLikeWgOrAmnezia(trimmed) -> AmneziaWgParser.parse(trimmed)
             // tt://<base64> — AdGuard Trust Tunnel deep-link (decoded natively at connect time).
             TrustTunnelParser.looksLikeTrustTunnel(trimmed) -> TrustTunnelParser.parse(trimmed)
             else -> null

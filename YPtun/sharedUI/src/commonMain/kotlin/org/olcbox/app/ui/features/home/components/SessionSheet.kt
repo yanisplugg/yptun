@@ -296,7 +296,7 @@ private fun resolveIngressProtocol(config: LocationConfig?): String {
     if (config == null) return "—"
     return when (config.engine) {
         EngineType.Stealth -> "olcRTC (${config.bypassProvider})"
-        EngineType.Chain -> "olcRTC + ${(config.proxy?.type?.uppercase() ?: "PROXY")}"
+        EngineType.Chain -> "olcRTC + ${(config.proxy?.protocolDisplayName() ?: "PROXY")}"
         EngineType.VkTurn -> "VK-TURN (WebRTC)"
         EngineType.MasterDns -> "MasterDNS (DNS Tunnel)"
         EngineType.OpenFlux -> "OpenFlux"
@@ -305,12 +305,14 @@ private fun resolveIngressProtocol(config: LocationConfig?): String {
         EngineType.Standard -> {
             val p = config.proxy
             val baseType = when (p?.type?.lowercase()) {
-                ProxyProfile.TYPE_AMNEZIAWG -> "AmneziaWG"
+                ProxyProfile.TYPE_AMNEZIAWG -> if (p.isPlainWireGuard()) "WireGuard" else "AmneziaWG"
                 "wireguard" -> "WireGuard"
                 ProxyProfile.TYPE_HYSTERIA2 -> "Hysteria 2"
                 ProxyProfile.TYPE_MIERU -> "Mieru"
                 ProxyProfile.TYPE_TRUSTTUNNEL -> "TrustTunnel"
                 ProxyProfile.TYPE_NAIVE -> "NaïveProxy"
+                ProxyProfile.TYPE_SSTP -> "SSTP"
+                ProxyProfile.TYPE_OPENVPN -> "OpenVPN"
                 ProxyProfile.TYPE_SHADOWSOCKS -> "Shadowsocks"
                 ProxyProfile.TYPE_TROJAN -> "Trojan"
                 ProxyProfile.TYPE_VMESS -> "VMess"
