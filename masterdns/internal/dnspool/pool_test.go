@@ -133,3 +133,48 @@ func TestPoolFillAndRelayWithLocalMockDNS(t *testing.T) {
 		t.Fatalf("pool local query failed: %v", err)
 	}
 }
+
+func TestFillStrictWantCapAndWavePriority(t *testing.T) {
+	pool, err := StartPool(nil, PoolOptions{LoadBalance: "auto", Duplicate: 1}, nil)
+	if err != nil {
+		t.Fatalf("StartPool: %v", err)
+	}
+	defer pool.Close()
+
+	historyPath := filepath.Join(t.TempDir(), "history.json")
+	history := LoadHistory(historyPath)
+	cands := []Candidate{
+		{Address: "127.0.0.1:10001", Auto: true, Tier: TierDiscovery},
+		{Address: "127.0.0.1:10002", Auto: true, Tier: TierDiscovery},
+		{Address: "127.0.0.1:10003", Auto: true, Tier: TierDiscovery},
+		{Address: "127.0.0.1:10004", Auto: true, Tier: TierDiscovery},
+		{Address: "127.0.0.1:20001", Auto: true, Tier: TierBuiltin},
+		{Address: "127.0.0.1:20002", Auto: true, Tier: TierBuiltin},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	builtinTouched := false
+	added := pool.Fill(ctx, FillOptions{
+		Candidates:  cands,
+		Want:        2,
+		Concurrency: 6,
+		History:     history,
+		Probe: func(_ context.Context, addr string) error {
+			if addr >= "127.0.0.1:20000" {
+				builtinTouched = true
+			}
+			time.Sleep(15 * time.Millisecond)
+			return nil
+		},
+		OnFirst: func() { cancel() },
+	})
+	if added > 2 || pool.Working() > 2 {
+		t.Fatalf("expected strict cap <= 2, got added=%d working=%d", added, pool.Working())
+	}
+	if builtinTouched {
+		t.Fatal("TierBuiltin should not be probed when TierDiscovery satisfies Want")
+	}
+}
+

@@ -54,16 +54,20 @@ const (
 	TierBuiltin          // Remaining bundled resolvers across all countries
 )
 
-// Well-known public anycast resolvers tried before scanning country/global lists.
+// Well-known reliable public / regional DNS resolvers tried before scanning the full global catalog.
 var discoverySeeds = []string{
-	"1.1.1.1:53",
-	"1.0.0.1:53",
-	"8.8.8.8:53",
-	"8.8.4.4:53",
-	"9.9.9.9:53",
-	"149.112.112.112:53",
 	"77.88.8.8:53",
 	"77.88.8.1:53",
+	"77.88.8.88:53",
+	"195.208.4.1:53",
+	"195.208.5.1:53",
+	"193.58.251.251:53",
+	"8.8.8.8:53",
+	"8.8.4.4:53",
+	"1.1.1.1:53",
+	"1.0.0.1:53",
+	"9.9.9.9:53",
+	"149.112.112.112:53",
 	"94.140.14.14:53",
 	"94.140.15.15:53",
 	"208.67.222.222:53",

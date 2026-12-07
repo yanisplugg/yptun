@@ -61,9 +61,13 @@ func (p *Pool) Fill(ctx context.Context, options FillOptions) int {
 		need := options.Want - p.Working()
 		if need > 0 {
 			var added int
-			added, pending = p.fillRound(ctx, options, pending, need, &firstOnce)
+			added, pending = p.fillWave(ctx, options, pending, need, &firstOnce)
 			total += added
-			_ = history.Save()
+			if total > 0 {
+				// Persist history only when at least one resolver succeeded; avoid poisoning
+				// good seeds if the entire run failed due to wrong domain/key or offline state.
+				_ = history.Save()
+			}
 			if len(pending) == 0 {
 				break
 			}
@@ -77,6 +81,37 @@ func (p *Pool) Fill(ctx context.Context, options FillOptions) int {
 		}
 	}
 	return total
+}
+
+// fillWave probes priority candidates (explicit entries, positive-scored history entries, or
+// TierDiscovery seeds) first in a bounded wave so slow global resolvers do not crowd out fast
+// anycast resolvers, then spills into remaining candidates only if still under need.
+func (p *Pool) fillWave(
+	ctx context.Context,
+	options FillOptions,
+	candidates []Candidate,
+	need int,
+	firstOnce *sync.Once,
+) (int, []Candidate) {
+	splitIdx := 0
+	for splitIdx < len(candidates) {
+		c := candidates[splitIdx]
+		if !c.Auto || c.Tier <= TierDiscovery || options.History.Score(c.Address) > 0 {
+			splitIdx++
+			continue
+		}
+		break
+	}
+	if splitIdx > 0 && splitIdx < len(candidates) {
+		addedPriority, skippedPriority := p.fillRound(ctx, options, candidates[:splitIdx], need, firstOnce)
+		rest := append(skippedPriority, candidates[splitIdx:]...)
+		if addedPriority >= need || ctx.Err() != nil {
+			return addedPriority, rest
+		}
+		addedRest, left := p.fillRound(ctx, options, rest, need-addedPriority, firstOnce)
+		return addedPriority + addedRest, left
+	}
+	return p.fillRound(ctx, options, candidates, need, firstOnce)
 }
 
 func (p *Pool) fillRound(
@@ -95,6 +130,22 @@ func (p *Pool) fillRound(
 		mu.Lock()
 		defer mu.Unlock()
 		return added >= need
+	}
+	tryClaimSlot := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if added >= need {
+			return false
+		}
+		added++
+		return true
+	}
+	releaseSlot := func() {
+		mu.Lock()
+		if added > 0 {
+			added--
+		}
+		mu.Unlock()
 	}
 
 	slots := make(chan struct{}, options.Concurrency)
@@ -134,16 +185,20 @@ func (p *Pool) fillRound(
 				}
 				return
 			}
+			if !tryClaimSlot() {
+				mu.Lock()
+				skipped = append(skipped, cand)
+				mu.Unlock()
+				return
+			}
 			if err := p.Add(cand.Address); err != nil {
+				releaseSlot()
 				if options.Logger != nil {
 					options.Logger.Warnf("smart_pool: resolver %s rejected: %v", cand.Address, err)
 				}
 				return
 			}
 			options.History.Record(cand.Address, 1)
-			mu.Lock()
-			added++
-			mu.Unlock()
 			if options.Logger != nil {
 				options.Logger.Infof("smart_pool: resolver %s ready and added to pool", cand.Address)
 			}
