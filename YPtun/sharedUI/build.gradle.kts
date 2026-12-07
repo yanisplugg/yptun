@@ -113,6 +113,8 @@ val buildCoresAndroidAar by tasks.registering(Exec::class) {
     inputs.dir(coresRepoDir.resolve("../masterdns/mdnsmobile"))
     // AmneziaWG SOCKS bridge (sibling module) + its local amneziawg-go fork.
     inputs.dir(coresRepoDir.resolve("../awgproxy/awg"))
+    // SSTP SOCKS bridge (kazcores/sstp).
+    inputs.dir(coresRepoDir.resolve("sstp"))
     // NOTE: the old hysteria2proxy SOCKS bridge is gone — hysteria2 is native in sing-box
     // since the 1.13 upgrade (with_quic no longer clashes with xray's quic fork).
     // olcrtc (sibling replace module) bound packages — track so edits (e.g. telemost cookies)
@@ -123,28 +125,39 @@ val buildCoresAndroidAar by tasks.registering(Exec::class) {
     inputs.property("singboxVersion", singboxVersion)
     outputs.file(coresAndroidAar)
 
-    workingDir = coresRepoDir
-    commandLine(
-        "gomobile",
-        "bind",
-        "-target=android/arm,android/arm64,android/amd64",
-        "-androidapi",
-        "21",
-        "-tags",
-        libboxBuildTags,
-        "-trimpath",
-        "-ldflags",
-        "-X github.com/sagernet/sing-box/constant.Version=$singboxVersion -s -w -checklinkname=0",
-        "-o",
-        coresAndroidAarFile.absolutePath,
-        "github.com/openlibrecommunity/olcrtc/mobile",
-        "github.com/sagernet/sing-box/experimental/libbox",
-        "github.com/samosvalishe/free-turn-proxy/freeturn",
-        "wg-turn-client/wdttmobile",
-        "masterdnsvpn-go/mdnsmobile",
-        "github.com/olc/awgproxy/awg",
-        "kazcores/xraybridge"
-    )
+    val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+    val wslScript = coresRepoDir.resolve("build_cores_aar.sh")
+    if (isWindows && wslScript.exists()) {
+        val wslScriptPath = wslScript.absolutePath.replace("\\", "/").let { p ->
+            val drive = p.substring(0, 1).lowercase()
+            "/mnt/$drive" + p.substring(2)
+        }
+        commandLine("wsl", "-e", "bash", wslScriptPath)
+    } else {
+        workingDir = coresRepoDir
+        commandLine(
+            "gomobile",
+            "bind",
+            "-target=android/arm,android/arm64,android/amd64",
+            "-androidapi",
+            "21",
+            "-tags",
+            libboxBuildTags,
+            "-trimpath",
+            "-ldflags",
+            "-X github.com/sagernet/sing-box/constant.Version=$singboxVersion -s -w -checklinkname=0",
+            "-o",
+            coresAndroidAarFile.absolutePath,
+            "github.com/openlibrecommunity/olcrtc/mobile",
+            "github.com/sagernet/sing-box/experimental/libbox",
+            "github.com/samosvalishe/free-turn-proxy/freeturn",
+            "wg-turn-client/wdttmobile",
+            "masterdnsvpn-go/mdnsmobile",
+            "github.com/olc/awgproxy/awg",
+            "kazcores/sstp",
+            "kazcores/xraybridge"
+        )
+    }
 }
 
 val coresAndroidAarDependency = files(coresAndroidAarFile).builtBy(buildCoresAndroidAar)
@@ -168,6 +181,7 @@ val buildCoresIosXcframework by tasks.registering(Exec::class) {
     inputs.dir(coresRepoDir.resolve("../masterdns/internal"))
     inputs.dir(coresRepoDir.resolve("../masterdns/mdnsmobile"))
     inputs.dir(coresRepoDir.resolve("../awgproxy/awg"))
+    inputs.dir(coresRepoDir.resolve("sstp"))
     inputs.dir(olcrtcRepoDir.resolve("mobile"))
     inputs.dir(olcrtcRepoDir.resolve("internal"))
     inputs.property("tags", coresIosBuildTags)
@@ -364,6 +378,11 @@ kotlin {
 // Forwards -Dyptun.dumpConfigs=<dir> into the test JVM, so DumpDesktopConfigsTest can write the
 // generated sing-box configs out for a real `sing-box check` sweep (see singbox-114 notes).
 tasks.withType<Test>().configureEach {
+    jvmArgs(
+        "--add-opens=java.base/java.io=ALL-UNNAMED",
+        "--add-opens=java.base/java.net=ALL-UNNAMED",
+        "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
+    )
     System.getProperty("yptun.dumpConfigs")?.let {
         systemProperty("yptun.dumpConfigs", it)
         outputs.upToDateWhen { false } // a dump run must re-run even when nothing changed

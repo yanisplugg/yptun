@@ -38,14 +38,16 @@ func (b logBridge) Write(p []byte) (int, error) { b.w.WriteLog(string(p)); retur
 
 //nolint:gochecknoglobals // package singleton mirrors freeturn/olcrtc.
 var (
-	mu       sync.Mutex
-	running  atomic.Bool
-	dev      *device.Device
-	listener net.Listener
-	logSink  io.Writer = io.Discard
-	debug    atomic.Bool
+	mu             sync.Mutex
+	running        atomic.Bool
+	dev            *device.Device
+	listener       net.Listener
+	logSink        io.Writer = io.Discard
+	debug          atomic.Bool
 	// statsStop закрывается в Stop и глушит репортёр счётчиков (см. reportTransfer).
-	statsStop chan struct{}
+	statsStop      chan struct{}
+	activeBind     conn.Bind
+	activeEndpoint string
 )
 
 // Как часто докладывать rx/tx туннеля. Раз в 10 секунд: этого хватает, чтобы отличить "трафик до нас
@@ -79,29 +81,74 @@ func SetProtector(p Protector) {
 	}
 }
 
+func isLoopbackHost(hostPort string) bool {
+	host, _, err := net.SplitHostPort(hostPort)
+	if err != nil {
+		host = hostPort
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // protectBind protects the UDP socket(s) the WireGuard bind has just opened (after device Up), so
 // outbound WG packets leave via the underlying network rather than the system VPN tun. No-op when
-// no protector is set or the bind doesn't expose its fd (non-Android builds).
-func protectBind(bind conn.Bind) {
+// no protector is set, the bind doesn't expose its fd (non-Android builds), or the endpoint is
+// loopback (e.g. server-side WARP relay on 127.0.0.1).
+func protectBind(bind conn.Bind, endpoint string) {
+	sink := logSink
+	if isLoopbackHost(endpoint) {
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: endpoint %s is loopback -> skip protect", endpoint)
+		}
+		return
+	}
 	protectorMu.Lock()
 	p := protector
 	protectorMu.Unlock()
 	if p == nil {
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: protector is nil")
+		}
 		return
 	}
+	defer func() { _ = recover() }()
 	type fdPeeker interface {
 		PeekLookAtSocketFd4() (int, error)
 		PeekLookAtSocketFd6() (int, error)
 	}
 	b, ok := bind.(fdPeeker)
 	if !ok {
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: bind does not implement fdPeeker")
+		}
 		return
 	}
-	if fd, err := b.PeekLookAtSocketFd4(); err == nil && fd >= 0 {
-		p.Protect(fd)
+	if fd, err := b.PeekLookAtSocketFd4(); err == nil && fd > 0 && fd <= 65535 {
+		ok := p.Protect(fd)
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: protect fd4=%d -> %v", fd, ok)
+		}
 	}
-	if fd, err := b.PeekLookAtSocketFd6(); err == nil && fd >= 0 {
-		p.Protect(fd)
+	if fd, err := b.PeekLookAtSocketFd6(); err == nil && fd > 0 && fd <= 65535 {
+		ok := p.Protect(fd)
+		if sink != nil && sink != io.Discard {
+			log.New(sink, "", 0).Printf("protectBind: protect fd6=%d -> %v", fd, ok)
+		}
+	}
+}
+
+// ProtectSockets re-protects the active WireGuard UDP socket(s) through the protector.
+// Useful on Android when the VPN TUN comes up AFTER the awgproxy engine was started.
+func ProtectSockets() {
+	mu.Lock()
+	bind := activeBind
+	endpoint := activeEndpoint
+	mu.Unlock()
+	if bind != nil {
+		protectBind(bind, endpoint)
 	}
 }
 
@@ -169,7 +216,7 @@ func Start(iniConfig, listenAddr string) error {
 		d.Close()
 		return fmt.Errorf("awg up: %w", err)
 	}
-	protectBind(bind)
+	protectBind(bind, cfg.endpoint)
 
 	ln, err := net.Listen("tcp", listenAddr)
 	if err != nil {
@@ -179,6 +226,8 @@ func Start(iniConfig, listenAddr string) error {
 
 	dev = d
 	listener = ln
+	activeBind = bind
+	activeEndpoint = cfg.endpoint
 	running.Store(true)
 	statsStop = make(chan struct{})
 	go serveSocks(ln, tnet)
@@ -271,16 +320,59 @@ func Probe(iniConfig string) int64 {
 	if err := d.Up(); err != nil {
 		return -1
 	}
-	protectBind(bind)
+	protectBind(bind, cfg.endpoint)
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
+
+	// Watch WireGuard peer handshake counters in parallel: private/split-route WG servers may accept
+	// the authenticated handshake cleanly while blocking or not routing 1.1.1.1:443.
+	handshakeCh := make(chan int64, 1)
+	go func() {
+		tick := time.NewTicker(40 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if _, _, hs := peerCounters(d); hs > 0 {
+					ms := time.Since(start).Milliseconds()
+					if ms < 1 {
+						ms = 1
+					}
+					select {
+					case handshakeCh <- ms:
+					default:
+					}
+					return
+				}
+			}
+		}
+	}()
+
 	c, err := tnet.DialContext(ctx, "tcp", "1.1.1.1:443")
-	if err != nil {
-		return -1
+	if err == nil {
+		_ = c.Close()
+		ms := time.Since(start).Milliseconds()
+		if ms < 1 {
+			ms = 1
+		}
+		return ms
 	}
-	_ = c.Close()
-	return time.Since(start).Milliseconds()
+	select {
+	case ms := <-handshakeCh:
+		return ms
+	default:
+	}
+	if _, _, hs := peerCounters(d); hs > 0 {
+		ms := time.Since(start).Milliseconds()
+		if ms < 1 {
+			ms = 1
+		}
+		return ms
+	}
+	return -1
 }
 
 // MeasureDelay brings up a THROWAWAY AmneziaWG tunnel from [iniConfig], fetches [url] (HTTP
@@ -309,7 +401,7 @@ func MeasureDelay(iniConfig, url, method string, timeoutMs int) int64 {
 	if err := d.Up(); err != nil {
 		return -1
 	}
-	protectBind(bind)
+	protectBind(bind, cfg.endpoint)
 
 	timeout := time.Duration(timeoutMs) * time.Millisecond
 	if timeout <= 0 {
@@ -320,8 +412,30 @@ func MeasureDelay(iniConfig, url, method string, timeoutMs int) int64 {
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			DisableKeepAlives: true,
-			// Every connection (incl. DNS) rides the AmneziaWG netstack tunnel.
-			DialContext: tnet.DialContext,
+			// Dial via the WireGuard netstack; if the config's own DNS server fails (e.g. a LAN
+			// gateway IP), resolve via default resolver and still route TCP through the tunnel.
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := tnet.DialContext(ctx, network, addr)
+				if err == nil {
+					return conn, nil
+				}
+				host, port, splitErr := net.SplitHostPort(addr)
+				if splitErr != nil || net.ParseIP(host) != nil {
+					return nil, err
+				}
+				ips, rerr := net.DefaultResolver.LookupIPAddr(ctx, host)
+				if rerr != nil || len(ips) == 0 {
+					return nil, err
+				}
+				for _, ip := range ips {
+					if ip.IP.To4() != nil {
+						if c2, err2 := tnet.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port)); err2 == nil {
+							return c2, nil
+						}
+					}
+				}
+				return nil, err
+			},
 		},
 	}
 	if method == "" {
@@ -357,6 +471,8 @@ func Stop() {
 		dev.Close()
 		dev = nil
 	}
+	activeBind = nil
+	activeEndpoint = ""
 	running.Store(false)
 }
 
@@ -486,8 +602,8 @@ func parseConfig(ini string) (*wgConfig, error) {
 			if m, err := strconv.Atoi(val); err == nil && m > 0 {
 				c.mtu = m
 			}
-		case "reserved":
-			// "b0, b1, b2" — three decimal bytes (Cloudflare WARP client_id). Anything else is ignored.
+		case "reserved", "client_id", "clientid":
+			// "b0, b1, b2" — three decimal bytes, or base64 3-byte client_id (Cloudflare WARP client_id).
 			parts := strings.Split(val, ",")
 			if len(parts) == 3 {
 				ok := true
@@ -501,6 +617,13 @@ func parseConfig(ini string) (*wgConfig, error) {
 					r[i] = byte(n)
 				}
 				if ok && r != ([3]byte{}) {
+					c.reserved = r
+					c.hasReserved = true
+				}
+			} else if data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(val)); err == nil && len(data) >= 3 {
+				var r [3]byte
+				copy(r[:], data[:3])
+				if r != ([3]byte{}) {
 					c.reserved = r
 					c.hasReserved = true
 				}

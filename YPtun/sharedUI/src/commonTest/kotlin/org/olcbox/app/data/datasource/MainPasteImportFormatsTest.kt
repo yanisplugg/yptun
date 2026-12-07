@@ -103,6 +103,27 @@ class MainPasteImportFormatsTest {
     }
 
     @Test
+    fun importsPlainWireGuardQuickConfigWithWireGuardLabel() = runTest {
+        val source = FakeDataSource()
+        val text = """
+            [Interface]
+            PrivateKey = private
+            Address = 10.8.0.2/32
+            [Peer]
+            PublicKey = public
+            Endpoint = 203.0.113.8:51820
+            AllowedIPs = 0.0.0.0/0
+        """.trimIndent()
+
+        assertTrue(LocationsRepositoryImpl(source).importText(text, null))
+        val entry = assertNotNull(source.stored).locations.single()
+        val profile = assertNotNull(entry.location.proxy)
+        assertEquals("WireGuard 203.0.113.8", entry.name)
+        assertEquals("WireGuard", profile.protocolDisplayName())
+        assertTrue(profile.isPlainWireGuard())
+    }
+
+    @Test
     fun importsInlineOpenVpnAndLocksItToSingBox() = runTest {
         val source = FakeDataSource()
         val text = """

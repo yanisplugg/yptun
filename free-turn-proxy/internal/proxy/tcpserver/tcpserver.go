@@ -37,7 +37,7 @@ func HandleBond(ctx context.Context, logger logx.Logger, dtlsConn net.Conn, conn
 func handle(ctx context.Context, logger logx.Logger, dtlsConn net.Conn, profile kcpmux.Profile, streamHandler func(context.Context, *smux.Stream)) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	kcpSess, err := kcpmux.Accept(dtlsConn, profile)
+	kcpSess, err := kcpmux.Accept(ctx, dtlsConn, profile)
 	if err != nil {
 		logger.Errorf("tcpserver: %s", err)
 		return

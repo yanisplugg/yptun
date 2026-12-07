@@ -57,12 +57,10 @@ const (
 )
 
 type VKOpts struct {
-	Links           []string
-	StreamsPerCred  int
-	ManualCaptcha   bool
-	AutoCaptcha     bool
-	AdvancedCaptcha bool
-	Platform        Platform
+	Links          []string
+	StreamsPerCred int
+	CookiesFile    string
+	Platform       Platform
 }
 
 type ProviderOpts struct {
@@ -70,8 +68,9 @@ type ProviderOpts struct {
 }
 
 const (
-	ProviderVK     = "vk"
-	ProviderDirect = "direct"
+	ProviderVK        = "vk"
+	ProviderWorkspace = "workspace"
+	ProviderDirect    = "direct"
 )
 
 type DNSOpts struct {

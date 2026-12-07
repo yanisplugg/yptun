@@ -368,8 +368,15 @@ const OPENFLUX_PREFIX: &str = "openflux://v1/";
 /// `openflux://v1/<base64url(raw DEFLATE(JSON))>` (the exit's `--share` link, plus the panel's MAX
 /// `uid`/`token` and Avito `cookies`) → (name, config). Unrunnable links yield None.
 pub fn parse_openflux(link: &str) -> Option<(String, OpenFluxConfig)> {
-    let t = link.trim();
-    let body = t.strip_prefix(OPENFLUX_PREFIX)?;
+    let raw_link = link.trim();
+    let (t, fragment_name) = match raw_link.find('#') {
+        Some(idx) => (raw_link[..idx].trim(), raw_link[idx + 1..].trim()),
+        None => (raw_link, ""),
+    };
+    if !starts_ci(t, OPENFLUX_PREFIX) {
+        return None;
+    }
+    let body = &t[OPENFLUX_PREFIX.len()..];
     let body: String = body.chars().filter(|c| !c.is_whitespace() && *c != '\u{200B}').collect();
     let packed = crate::crypto::b64url_lenient(&body)?;
     let raw = inflate(&packed)?;
@@ -387,7 +394,8 @@ pub fn parse_openflux(link: &str) -> Option<(String, OpenFluxConfig)> {
     if items.is_empty() {
         return None;
     }
-    let name = jstr(&root, "name");
+    let name_raw = jstr(&root, "name");
+    let name = if name_raw.is_empty() { fragment_name.to_string() } else { name_raw };
     let context = jstr(&root, "context");
     if let [single] = items.as_slice() {
         let kind = jstr(single, "type");
@@ -404,8 +412,8 @@ pub fn parse_openflux(link: &str) -> Option<(String, OpenFluxConfig)> {
                 return Some((name, c.normalized()));
             }
             let url = jstr(single, "url");
-            let room = kind == OF_CUPS || kind == OF_AVITO;
-            if !(starts_ci(&url, "http") || (room && url.chars().count() >= 16)) {
+            let room = kind == OF_CUPS || kind == OF_AVITO || kind == "boards";
+            if !(starts_ci(&url, "http") || (room && !url.is_empty())) {
                 return None;
             }
             let cookies = if kind == OF_AVITO { jstr(single, "cookies") } else { String::new() };

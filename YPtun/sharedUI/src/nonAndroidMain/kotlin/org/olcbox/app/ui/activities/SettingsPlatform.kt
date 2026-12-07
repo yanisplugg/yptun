@@ -16,6 +16,21 @@ internal expect object SettingsPlatform {
 
     /** Version reported by the running [core] ("" when unknown). */
     fun coreVersion(core: CoreName): String
+
+    /** True on Windows desktop where launching/restarting elevated with UAC is supported. */
+    val supportsAlwaysRunAsAdmin: Boolean
+
+    /** True when the current process already holds Administrator privileges. */
+    val isRunningElevated: Boolean
+
+    /** True when the current process can spawn a UAC elevation relaunch (packaged Windows .exe). */
+    val canRelaunchElevated: Boolean
+
+    /**
+     * Flushes persisted settings and relaunches the packaged executable elevated via UAC,
+     * shutting down the current window cleanly when the elevated child starts.
+     */
+    fun flushAndRelaunchElevated(): Boolean
 }
 
 internal enum class CoreName { Xray, SingBox, OlcRtc, Freeturn, Wdtt, AmneziaWg }

@@ -28,7 +28,6 @@ func TestRoundTrip(t *testing.T) {
 				Listen:         "127.0.0.1:9000",
 				DNSMode:        "doh",
 				DNSServers:     "1.1.1.1,8.8.8.8",
-				ManualCaptcha:  true,
 				Comment:        "MyServer",
 				VKLink:         "https://vk.ru/call/join/abc",
 			},

@@ -31,6 +31,8 @@ data class CustomGroup(
 data class AppBehaviorSettings(
     /** Auto-connect the selected configuration when the app is launched. */
     val autoConnectOnLaunch: Boolean = false,
+    /** Always relaunch YPtun with Administrator rights at Windows startup (installed and portable). */
+    val alwaysRunAsAdmin: Boolean = false,
     /** Show the round "Авто = fastest server" satellite button next to the connect button on Home. */
     val showAutoButton: Boolean = true,
     /** Show the per-subscription / folder / custom-list "fastest server" button in the Home list headers. */
@@ -272,7 +274,14 @@ data class AppBehaviorSettings(
     val allowConfigEditing: Boolean = false,
     /** Location share link: true = universal yptun:// (whole inbound), false = the engine's own protocol link. */
     val shareUniversalLink: Boolean = true,
+    /** Logged-in VK web-session Cookie header (used by freeturn, qWDTT, and Turnable). */
+    val vkAccountCookies: String = "",
+    /** User-Agent captured from the browser/WebView during VK login. */
+    val vkAccountUserAgent: String = "",
+    /** True once the user acknowledged the VK account ban/sanctions disclaimer. */
+    val vkAuthDisclaimerAccepted: Boolean = false,
 ) {
+    fun hasVkAccountSession(): Boolean = vkAccountCookies.isNotBlank()
     /**
      * A subscription's group key (`name|url`, also its folder member key) changed because its URL did: carry the
      * pin, collapse, ping-sort and folder choices over to [newKey] instead of dropping them.

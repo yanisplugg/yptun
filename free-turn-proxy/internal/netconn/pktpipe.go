@@ -78,7 +78,11 @@ func (p *packetPipe) ReadFrom(b []byte) (int, net.Addr, error) {
 		}
 		var timeout <-chan time.Time
 		if !at.IsZero() {
-			timer = time.NewTimer(time.Until(at))
+			rem := time.Until(at)
+			if rem <= 0 {
+				return 0, nil, os.ErrDeadlineExceeded
+			}
+			timer = time.NewTimer(rem)
 			timeout = timer.C
 		}
 
@@ -94,10 +98,7 @@ func (p *packetPipe) ReadFrom(b []byte) (int, net.Addr, error) {
 			continue
 		case <-timeout:
 			return 0, nil, os.ErrDeadlineExceeded
-		case buf, ok := <-p.rx:
-			if !ok {
-				return 0, nil, net.ErrClosed
-			}
+		case buf := <-p.rx:
 			n := copy(b, *buf)
 			p.pool.Put(buf)
 			return n, p.remote, nil
@@ -107,10 +108,7 @@ func (p *packetPipe) ReadFrom(b []byte) (int, net.Addr, error) {
 
 func (p *packetPipe) drain(b []byte) (int, bool) {
 	select {
-	case buf, ok := <-p.rx:
-		if !ok {
-			return 0, false
-		}
+	case buf := <-p.rx:
 		n := copy(b, *buf)
 		p.pool.Put(buf)
 		return n, true

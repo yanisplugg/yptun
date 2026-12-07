@@ -116,6 +116,9 @@ fun HomeScreen(
     // «Создать вручную»: a new location that starts on the picked engine (AmneziaWG/WG = Standard + wireguard).
     onAddLocationOfType: (engine: EngineType, wireguard: Boolean) -> Unit = { _, _ -> onAddLocation() },
     onAddVlessLocation: () -> Unit = onAddLocation,
+    onAddHysteria2Location: () -> Unit = onAddLocation,
+    onAddSstpLocation: () -> Unit = onAddLocation,
+    onAddNaiveLocation: () -> Unit = onAddLocation,
     onAddTurnableLocation: () -> Unit = onAddLocation,
     // The «Добавить» field: import exactly this text (subscription URLs, share links, JSON).
     onImportTextRequested: (text: String, onImported: () -> Unit, onError: (String) -> Unit) -> Unit =
@@ -848,7 +851,13 @@ fun HomeScreen(
         }
 
         if (isSessionSheetOpen) {
-            SessionSheet(proxy = { viewModel.tunnelProxy() }, onDismiss = { isSessionSheetOpen = false })
+            val warpIngress by viewModel.warpIngress.collectAsState()
+            SessionSheet(
+                warpIngress = warpIngress,
+                proxy = { viewModel.tunnelProxy() },
+                activeLocation = { state.selectedLocation?.config ?: state.configData },
+                onDismiss = { isSessionSheetOpen = false }
+            )
         }
 
         if (isListViewSheetOpen && appBehavior != null) {
@@ -912,6 +921,34 @@ fun HomeScreen(
                 onCreateVless = {
                     isAddSheetOpen = false
                     onAddVlessLocation()
+                },
+                onCreateHysteria2 = {
+                    isAddSheetOpen = false
+                    onAddHysteria2Location()
+                },
+                onCreateSstp = {
+                    isAddSheetOpen = false
+                    onAddSstpLocation()
+                },
+                onCreateNaive = {
+                    isAddSheetOpen = false
+                    onAddNaiveLocation()
+                },
+                hasZapretLocation = locationViewModel.hasZapretLocation,
+                onCreateZapret = {
+                    isAddSheetOpen = false
+                    locationViewModel.createOrSelectZapretLocation(
+                        onCreated = {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Создана локация Zapret (DPI)")
+                            }
+                        },
+                        onAlreadyExists = { msg ->
+                            scope.launch {
+                                snackbarHostState.showSnackbar(msg)
+                            }
+                        }
+                    )
                 },
                 freeServersSettings = appBehavior,
                 onFreeServersSettingsChanged = onAppBehaviorChanged

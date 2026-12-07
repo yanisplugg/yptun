@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"sync/atomic"
-	"time"
 )
 
 // Stats хранит счётчики переданных и принятых байт.
@@ -55,22 +54,6 @@ func (s *Stats) AddRx(n int) {
 		return
 	}
 	s.rx.Add(uint64(n))
-}
-
-// FormatBitsPerSecond форматирует пропускную способность (bit/s, kbit/s, Mbit/s).
-func FormatBitsPerSecond(bytes uint64, interval time.Duration) string {
-	if interval <= 0 {
-		interval = time.Second
-	}
-
-	bps := float64(bytes*8) / interval.Seconds()
-	if bps >= 1_000_000 {
-		return fmt.Sprintf("%.2f Mbit/s", bps/1_000_000)
-	}
-	if bps >= 1_000 {
-		return fmt.Sprintf("%.1f kbit/s", bps/1_000)
-	}
-	return fmt.Sprintf("%.0f bit/s", bps)
 }
 
 // FormatByteCount форматирует количество байт в человекочитаемый вид (B, KiB, MiB).

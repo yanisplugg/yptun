@@ -29,20 +29,52 @@ type Protector interface {
 }
 
 var (
-	mu       sync.Mutex
-	instance *core.Instance
+	mu          sync.Mutex
+	instance    *core.Instance
+	protectorMu sync.Mutex
+	protector   Protector
+	dialerOnce  sync.Once
 )
 
+func isLoopback(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		host = address
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // SetProtector installs a dialer controller that protects every outbound socket Xray opens.
+// Loopback connections (e.g. 127.0.0.1:18080 to awgproxy/WARP, or local cascade relays) are
+// exempted: calling VpnService.protect() on Android binds/marks the socket to the underlying
+// physical network, which breaks loopback routing (ENETUNREACH / ECONNREFUSED).
 // Must be called before Start. Passing nil clears it.
 func SetProtector(p Protector) {
-	if p == nil {
-		internet.RegisterDialerController(nil)
-		return
-	}
-	internet.RegisterDialerController(func(network, address string, conn syscall.RawConn) error {
-		return conn.Control(func(fd uintptr) {
-			p.Protect(int(fd))
+	protectorMu.Lock()
+	protector = p
+	protectorMu.Unlock()
+
+	dialerOnce.Do(func() {
+		internet.RegisterDialerController(func(network, address string, conn syscall.RawConn) error {
+			if isLoopback(address) {
+				return nil
+			}
+			protectorMu.Lock()
+			prot := protector
+			protectorMu.Unlock()
+			if prot == nil {
+				return nil
+			}
+			return conn.Control(func(fd uintptr) {
+				defer func() { _ = recover() }()
+				if fd > 0 && fd <= 65535 {
+					prot.Protect(int(fd))
+				}
+			})
 		})
 	})
 }
@@ -78,6 +110,7 @@ func MeasureDelay(configJSON, url, method string, timeoutMs int) (result int64) 
 		}
 	}()
 
+	configJSON = SanitizeGeoSelectors(configJSON)
 	config, err := serial.LoadJSONConfig(bytes.NewReader([]byte(configJSON)))
 	if err != nil {
 		return -1
@@ -186,6 +219,7 @@ func Start(configJSON string) error {
 	if instance != nil {
 		return errors.New("xray already running")
 	}
+	configJSON = SanitizeGeoSelectors(configJSON)
 	config, err := serial.LoadJSONConfig(bytes.NewReader([]byte(configJSON)))
 	if err != nil {
 		return err

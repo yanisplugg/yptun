@@ -7,7 +7,7 @@
 
 use crate::location::LocationConfig;
 use crate::model::{
-    EngineType, ProxyCore, ProxyProfile, TYPE_AMNEZIAWG, TYPE_HYSTERIA2, TYPE_NAIVE, TYPE_OPENVPN,
+    EngineType, ProxyCore, ProxyProfile, TYPE_AMNEZIAWG, TYPE_HYSTERIA2, TYPE_NAIVE, TYPE_OPENVPN, TYPE_SSTP,
     TYPE_SHADOWSOCKS, TYPE_TROJAN, TYPE_TRUSTTUNNEL, TYPE_VLESS, TYPE_VMESS,
 };
 use crate::routing::{RoutingProfile, TrafficSettings};
@@ -304,7 +304,7 @@ pub struct CoreChoice {
 
 /// Types that run as a local UDP-capable tunnel and therefore always on sing-box.
 pub fn forces_singbox(kind: &str) -> bool {
-    matches!(kind, TYPE_AMNEZIAWG | TYPE_HYSTERIA2 | TYPE_NAIVE | TYPE_TRUSTTUNNEL | TYPE_OPENVPN)
+    matches!(kind, TYPE_AMNEZIAWG | TYPE_HYSTERIA2 | TYPE_NAIVE | TYPE_TRUSTTUNNEL | TYPE_OPENVPN | TYPE_SSTP)
 }
 
 pub struct CoreInputs<'a> {
@@ -400,6 +400,7 @@ pub enum Step {
     MasterDns { port: i32 },
     OpenFlux { port: i32 },
     Snolc { port: i32 },
+    Zapret { port: i32 },
     /// sing-box or Xray serving the main SOCKS. `upstream_port` is the local hop it dials through.
     ProxyCore { port: i32, upstream_port: Option<i32> },
 }
@@ -414,6 +415,7 @@ impl Step {
             | Self::MasterDns { port }
             | Self::OpenFlux { port }
             | Self::Snolc { port }
+            | Self::Zapret { port }
             | Self::ProxyCore { port, .. } => *port,
         }
     }
@@ -496,6 +498,14 @@ pub fn topology(location: &LocationConfig, socks_port: i32, caps: &PlatformCaps)
                 steps.push(Step::ProxyCore { port: main, upstream_port: Some(ports.olcrtc_chain()) });
             } else {
                 steps.push(Step::Snolc { port: main });
+            }
+        }
+        EngineType::Zapret => {
+            if proxy_usable(location).is_some() {
+                steps.push(Step::Zapret { port: ports.olcrtc_chain() });
+                steps.push(Step::ProxyCore { port: main, upstream_port: Some(ports.olcrtc_chain()) });
+            } else {
+                steps.push(Step::Zapret { port: main });
             }
         }
     }

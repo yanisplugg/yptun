@@ -163,10 +163,10 @@ func ensureUnpacked(base string) (string, error) {
 	const progressSteps = 1000
 	progress := showProgress(progressSteps)
 	type job struct {
-		name string
+		path string
 		data []byte
 	}
-	jobs := make(chan job, 4)
+	jobs := make(chan job, 64)
 	var firstErr error
 	var errOnce sync.Once
 	var failed atomic.Bool
@@ -180,12 +180,24 @@ func ensureUnpacked(base string) (string, error) {
 		go func() {
 			defer wg.Done()
 			for j := range jobs {
-				if err := writeEntry(staging, j.name, j.data); err != nil {
+				if err := os.WriteFile(j.path, j.data, 0o644); err != nil {
 					fail(err)
 				}
 			}
 		}()
 	}
+	createdDirs := map[string]bool{staging: true}
+	ensureDir := func(dir string) error {
+		if createdDirs[dir] {
+			return nil
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		createdDirs[dir] = true
+		return nil
+	}
+	lastStep := -1
 	for !failed.Load() {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -195,19 +207,34 @@ func ensureUnpacked(base string) (string, error) {
 			fail(err)
 			break
 		}
-		if hdr.Typeflag == tar.TypeDir {
-			if err := writeEntry(staging, hdr.Name, nil); err != nil {
+		clean := filepath.Clean(strings.ReplaceAll(hdr.Name, "/", string(os.PathSeparator)))
+		if strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) {
+			fail(errString("refusing to unpack " + hdr.Name))
+			break
+		}
+		outPath := filepath.Join(staging, clean)
+		if hdr.Typeflag == tar.TypeDir || strings.HasSuffix(hdr.Name, "/") {
+			if err := ensureDir(outPath); err != nil {
 				fail(err)
+				break
 			}
 			continue
+		}
+		if err := ensureDir(filepath.Dir(outPath)); err != nil {
+			fail(err)
+			break
 		}
 		data := make([]byte, hdr.Size)
 		if _, err := io.ReadFull(tr, data); err != nil {
 			fail(err)
 			break
 		}
-		jobs <- job{hdr.Name, data}
-		progress.set(int(int64(progressSteps) * counter.n.Load() / size))
+		jobs <- job{outPath, data}
+		step := int(int64(progressSteps) * counter.n.Load() / size)
+		if step != lastStep {
+			lastStep = step
+			progress.set(step)
+		}
 	}
 	close(jobs)
 	wg.Wait()

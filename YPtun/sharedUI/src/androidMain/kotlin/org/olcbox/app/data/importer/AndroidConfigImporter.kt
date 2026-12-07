@@ -13,7 +13,8 @@ class AndroidConfigImporter(private val context: Context) : ConfigImporter {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = clipboard.primaryClip
         if (clip != null && clip.itemCount > 0) {
-            val text = clip.getItemAt(0).text?.toString()
+            val item = clip.getItemAt(0)
+            val text = (item.text ?: item.coerceToText(context))?.toString()
             if (text.isNullOrBlank()) {
                 Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
             }

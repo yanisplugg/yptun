@@ -95,6 +95,7 @@ interface LocationsDataSource {
      */
     suspend fun loadTelegramWarpConfig(): String? = null
     suspend fun saveTelegramWarpConfig(value: String) = Unit
+    suspend fun resetWarpConfigs() = saveTelegramWarpConfig("")
 
     /**
      * Persisted state for the Happ-style provider-usage report — an opaque JSON string mapping each
@@ -902,6 +903,10 @@ class LocationsRepositoryImpl(
         return deviceIdentityProvider.hwid()
     }
 
+    override suspend fun resetTelegramWarpConfig() {
+        dataSource.resetWarpConfigs()
+    }
+
     private suspend fun resolveParsedImport(
         text: String,
         fallbackSubscriptionInterval: Int? = null,
@@ -1442,6 +1447,7 @@ class LocationsRepositoryImpl(
         // which the parser never even saw). Each parser picks up only its own scheme, so no line is
         // imported twice.
         val linkText = SubscriptionDecoder.toLinkText(text)
+        val decodedJsonText = SubscriptionDecoder.maybeBase64Decode(text) ?: text
         val linkBundles = mutableListOf<LocationBundleV4>()
 
         // Our own universal inbound link (yptun://inbound?…&d=<base64 LocationConfig JSON>): carries
@@ -1453,8 +1459,9 @@ class LocationsRepositoryImpl(
         // VK-TURN share links (freeturn://): WireGuard-over-VK locations.
         parseFreeturnText(linkText, subscriptionUrl)?.let { linkBundles += it }
 
-        // qWDTT quick links (qwdtt://config?…): VK-TURN locations on the WDTT core.
+        // qWDTT quick links (qwdtt://config?…) and qWDTT JSON configs/subscriptions: VK-TURN locations on the WDTT core.
         parseQwdttText(linkText, subscriptionUrl)?.let { linkBundles += it }
+        parseQwdttJson(decodedJsonText, subscriptionUrl)?.let { linkBundles += it }
         // csqtt connection links (csqtt://connect?v=2&…): VK-TURN locations on the csqtt core.
         parseCsqttText(linkText, subscriptionUrl)?.let { linkBundles += it }
         // OpenFlux client links (openflux://v1/…): OpenFlux-engine locations.
@@ -1483,7 +1490,7 @@ class LocationsRepositoryImpl(
             // ship one complete Xray config per server, each with its own dns.hosts / routing / fakedns).
             // MUST run before the proxy/sing-box parsers, otherwise the config is downgraded to a bare
             // sing-box vless and its fakedns / RU-direct DNS hosts are lost.
-            parseRawXray(text, subscriptionUrl)?.let {
+            parseRawXray(decodedJsonText, subscriptionUrl)?.let {
                 return ParsedImport(it, ImportMode.Additive)
             }
         }
@@ -1524,14 +1531,15 @@ class LocationsRepositoryImpl(
 
         // Raw sing-box config (full config with "outbounds", a single outbound object, or an
         // array of outbounds) → Standard locations carrying the outbound JSON verbatim.
-        parseRawSingBox(text, subscriptionUrl)?.let {
+        parseRawSingBox(decodedJsonText, subscriptionUrl)?.let {
             return ParsedImport(it, ImportMode.Additive)
         }
 
-        if (!text.startsWith("{") || !text.endsWith("}")) return null
+        val jsonText = QwdttUriParser.unwrapJsonFence(decodedJsonText)
+        if (!jsonText.startsWith("{") || !jsonText.endsWith("}")) return null
 
         val root = runCatching {
-            json.parseToJsonElement(text).jsonObject
+            json.parseToJsonElement(jsonText).jsonObject
         }.getOrNull() ?: return null
 
         parseBundle(root, subscriptionUrl, updateIntervalHours)?.let {
@@ -1640,9 +1648,8 @@ class LocationsRepositoryImpl(
     ): LocationBundleV4? {
         val locationsElement = root["locations"] ?: return null
 
-        val locations = runCatching {
-            locationsElement.jsonArray
-        }.getOrNull()?.mapNotNull { element ->
+        val rawArray = runCatching { locationsElement.jsonArray }.getOrNull() ?: return null
+        val locations = rawArray.mapNotNull { element ->
             val item = element.jsonObjectOrNull() ?: return@mapNotNull null
 
             decodeLocationEntry(item, subscriptionUrl)?.let {
@@ -1660,7 +1667,10 @@ class LocationsRepositoryImpl(
                     metadata = entry.metadata.withSubscriptionInterval(updateIntervalHours)
                 ).normalized()
             }
-        } ?: return null
+        }
+        // If callers pass a non-empty "locations" array whose items are foreign (e.g. raw qWDTT objects),
+        // let downstream parsers inspect them instead of treating the import as an empty restore.
+        if (rawArray.isNotEmpty() && locations.isEmpty()) return null
 
         val version = root["version"]?.jsonPrimitive?.intOrNull ?: 3
         if (version < 3 && locations.isEmpty()) return null
@@ -2152,32 +2162,50 @@ class LocationsRepositoryImpl(
         text: String,
         subscriptionUrl: String? = null
     ): LocationBundleV4? {
-        val usedStorageIds = mutableSetOf<String>()
-        val entries = text.trim().lineSequence()
+        val links = text.trim().lineSequence()
             .map { it.trim() }
             .filter { it.startsWith(QwdttUriParser.SCHEME, ignoreCase = true) }
             .mapNotNull { QwdttUriParser.parse(it) }
-            .map { link ->
-                val name = link.name.ifBlank { "qWDTT ${link.peer}" }
-                val location = LocationConfig(
-                    name = name,
-                    engine = EngineType.VkTurn,
-                    vkturn = VkTurnConfig(
-                        core = VkTurnConfig.CORE_WDTT,
-                        wdttPeer = link.peer,
-                        wdttPassword = link.password,
-                        wdttWorkers = link.workers,
-                        vkLink = link.hashes,
-                        listenPort = link.listenPort.takeIf { it in 1..65535 }
-                            ?: LocationConfig.DEFAULT_FREETURN_PORT,
-                    ),
-                ).normalized()
-                val base = link.peer.lowercase().map { if (it.isLetterOrDigit()) it else '_' }.joinToString("")
-                val storageId = uniqueStorageId("imported_qwdtt_$base", usedStorageIds)
-                LocationEntry.from(storageId = storageId, location = location, subscriptionUrl = subscriptionUrl)
-            }
             .toList()
-        if (entries.isEmpty()) return null
+        return qwdttLinksToBundle(links, subscriptionUrl)
+    }
+
+    /** Parses a qWDTT JSON config (`qwdtt_*.conf`), array, or wrapper object into WDTT locations. */
+    private fun parseQwdttJson(
+        text: String,
+        subscriptionUrl: String? = null
+    ): LocationBundleV4? {
+        val links = QwdttUriParser.parseJsonEntries(text)
+        return qwdttLinksToBundle(links, subscriptionUrl)
+    }
+
+    private fun qwdttLinksToBundle(
+        links: List<QwdttUriParser.QwdttLink>,
+        subscriptionUrl: String? = null
+    ): LocationBundleV4? {
+        if (links.isEmpty()) return null
+        val usedStorageIds = mutableSetOf<String>()
+        val entries = links.map { link ->
+            val name = link.name.ifBlank { "qWDTT ${link.peer}" }
+            val location = LocationConfig(
+                name = name,
+                engine = EngineType.VkTurn,
+                vkturn = VkTurnConfig(
+                    core = VkTurnConfig.CORE_WDTT,
+                    wdttPeer = link.peer,
+                    wdttPort = link.wdttPort.takeIf { it in 1..65535 } ?: 0,
+                    wdttPassword = link.password,
+                    wdttWorkers = link.workers,
+                    wdttPlus = link.wdttPlus,
+                    vkLink = link.hashes,
+                    listenPort = link.listenPort.takeIf { it in 1..65535 }
+                        ?: LocationConfig.DEFAULT_FREETURN_PORT,
+                ),
+            ).normalized()
+            val base = link.peer.lowercase().map { if (it.isLetterOrDigit()) it else '_' }.joinToString("")
+            val storageId = uniqueStorageId("imported_qwdtt_$base", usedStorageIds)
+            LocationEntry.from(storageId = storageId, location = location, subscriptionUrl = subscriptionUrl)
+        }
         return LocationBundleV4(activeLocationId = entries.first().storageId, locations = entries)
     }
 
@@ -2285,12 +2313,13 @@ class LocationsRepositoryImpl(
         return LocationBundleV4(activeLocationId = entries.first().storageId, locations = entries)
     }
 
-    /** Parses a whole AmneziaWG wg-quick .conf into a [EngineType.Standard] location. */
+    /** Parses a whole AmneziaWG or plain WireGuard wg-quick .conf into a [EngineType.Standard] location. */
     private fun parseAmneziaWgText(text: String, subscriptionUrl: String? = null): LocationBundleV4? {
         val trimmed = text.trim()
-        if (!AmneziaWgParser.looksLikeAmneziaWg(trimmed)) return null
+        if (!AmneziaWgParser.looksLikeWgOrAmnezia(trimmed)) return null
         val profile = AmneziaWgParser.parse(trimmed) ?: return null
-        val name = profile.tag.ifBlank { "AmneziaWG" }
+        val defaultName = if (profile.isPlainWireGuard()) "WireGuard" else "AmneziaWG"
+        val name = profile.tag.ifBlank { defaultName }
         val location = LocationConfig(
             name = name,
             engine = EngineType.Standard,
@@ -2300,7 +2329,8 @@ class LocationsRepositoryImpl(
             .lowercase()
             .map { if (it.isLetterOrDigit()) it else '_' }
             .joinToString("")
-        val storageId = uniqueStorageId("imported_awg_$base", mutableSetOf())
+        val prefix = if (profile.isPlainWireGuard()) "imported_wg_" else "imported_awg_"
+        val storageId = uniqueStorageId("$prefix$base", mutableSetOf())
         val entry = LocationEntry.from(
             storageId = storageId,
             location = location,

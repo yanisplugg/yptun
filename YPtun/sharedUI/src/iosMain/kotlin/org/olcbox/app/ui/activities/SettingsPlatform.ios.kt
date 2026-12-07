@@ -38,4 +38,9 @@ internal actual object SettingsPlatform {
             CoreName.AmneziaWg -> c.awgVersion()
         }
     }
+
+    actual val supportsAlwaysRunAsAdmin: Boolean get() = false
+    actual val isRunningElevated: Boolean get() = false
+    actual val canRelaunchElevated: Boolean get() = false
+    actual fun flushAndRelaunchElevated(): Boolean = false
 }

@@ -177,6 +177,12 @@ interface Strings {
     val lightTheme: String
     val lightThemeOn: String
     val lightThemeOff: String
+    val coloredPingTitle: String
+    val coloredPingOn: String
+    val coloredPingOff: String
+    val animatedGlowTitle: String
+    val animatedGlowOn: String
+    val animatedGlowOff: String
     val routing: String
     val routingSubtitle: String
     val trafficSettings: String
@@ -206,6 +212,8 @@ interface Strings {
     val community: String
     val termsOfUse: String
     val howToConnect: String
+    val featuresGuideTitle: String
+    val featuresGuideSubtitle: String
     val donate: String
     val donateSubtitle: String
     val donateAddressCopied: String
@@ -586,6 +594,7 @@ interface Strings {
     val hideSessionButton: String
     val hideSessionButtonSubtitle: String
     val sessionTitle: String
+    val sessionSubtitleExit: String
     val sessionProvider: String
     val sessionCountry: String
     val sessionCity: String
@@ -594,6 +603,15 @@ interface Strings {
     val sessionLongitude: String
     val sessionNote: String
     val sessionFailed: String
+    val sessionShowIngress: String
+    val sessionHideIngress: String
+    val sessionIngressTitle: String
+    val sessionIngressServer: String
+    val sessionIngressPort: String
+    val sessionIngressProtocol: String
+    val sessionIngressTransport: String
+    val sessionIngressWarp: String
+    val sessionIngressNote: String
     val speedTestTitle: String
     val speedTestSubtitle: String
     val speedTestAgain: String
@@ -768,6 +786,8 @@ interface Strings {
     val warpProtocolAwg: String
     val warpProtocolWgSubtitle: String
     val warpProtocolAwgSubtitle: String
+    val warpResetConfigButton: String
+    val warpResetConfigSuccess: String
     val freeturnTransportSection: String
     val freeturnTransportSubtitle: String
     val wireguardSubtitle: String
@@ -921,6 +941,10 @@ interface Strings {
     val coreVersionsLabel: String
     val themeSection: String
     val startupSection: String
+    val alwaysRunAsAdminTitle: String
+    val alwaysRunAsAdminSubtitle: String
+    val alwaysRunAsAdminActiveSubtitle: String
+    val alwaysRunAsAdminDeclined: String
     val homeButtonsSection: String
     val homeListSection: String
     val homeSubscriptionsSection: String
@@ -1094,6 +1118,12 @@ object RuStrings : Strings {
     override val lightTheme = "Светлая тема"
     override val lightThemeOn = "Белый фон, тёмная тема системы игнорируется"
     override val lightThemeOff = "Тёмный фон"
+    override val coloredPingTitle = "Цветной пинг"
+    override val coloredPingOn = "Зелёный (<150мс), жёлтый (<300мс), оранжевый (≥300мс)"
+    override val coloredPingOff = "Всегда зелёный"
+    override val animatedGlowTitle = "Анимация волн у кнопки"
+    override val animatedGlowOn = "Плавные микроволны свечения при подключении"
+    override val animatedGlowOff = "Статичное свечение"
     override val routing = "Маршрутизация"
     override val routingSubtitle = "Обход LAN/России, блокировка рекламы, домены"
     override val trafficSettings = "Настройки трафика"
@@ -1127,6 +1157,8 @@ object RuStrings : Strings {
     override val community = "Сообщество"
     override val termsOfUse = "Условия использования"
     override val howToConnect = "Как подключиться?"
+    override val featuresGuideTitle = "Информация о функциях приложения"
+    override val featuresGuideSubtitle = "Описание всех настроек и протоколов на GitHub"
     override val donate = "Поддержать проект"
     override val donateSubtitle = "USDT · TON · GRAM — нажмите, чтобы скопировать адрес"
     override val donateAddressCopied = "Адрес кошелька скопирован"
@@ -1469,6 +1501,7 @@ object RuStrings : Strings {
     override val hideSessionButton = "Скрыть кнопку «Сессия»"
     override val hideSessionButtonSubtitle = "Убрать кнопку «Сессия» с главного экрана"
     override val sessionTitle = "Сессия"
+    override val sessionSubtitleExit = "Информация о выходном соединении"
     override val sessionProvider = "Провайдер"
     override val sessionCountry = "Страна"
     override val sessionCity = "Город"
@@ -1477,6 +1510,15 @@ object RuStrings : Strings {
     override val sessionLongitude = "Долгота"
     override val sessionNote = "Ваш IP-адрес — это уникальный идентификатор вашего подключения в Интернете, аналогичный обратному адресу в письме. Данные запрашиваются только при открытии этого окна."
     override val sessionFailed = "Не удалось получить данные. Проверьте подключение"
+    override val sessionShowIngress = "Показать ещё (входное соединение)"
+    override val sessionHideIngress = "Скрыть входное соединение"
+    override val sessionIngressTitle = "Входное соединение"
+    override val sessionIngressServer = "Сервер"
+    override val sessionIngressPort = "Порт"
+    override val sessionIngressProtocol = "Протокол"
+    override val sessionIngressTransport = "Транспорт"
+    override val sessionIngressWarp = "Режим WARP"
+    override val sessionIngressNote = "Узел, к которому устройство подключается в первую очередь."
     override val speedTestTitle = "Тест скорости"
     override val speedTestSubtitle = "Проверка вашего подключения к Интернету"
     override val speedTestAgain = "Повторить тест"
@@ -1655,6 +1697,8 @@ object RuStrings : Strings {
     override val warpProtocolAwg = "AmneziaWG"
     override val warpProtocolWgSubtitle = "Обычный WireGuard (официальная регистрация Cloudflare). Режется DPI у части провайдеров"
     override val warpProtocolAwgSubtitle = "AmneziaWG с обфускацией — проходит там, где WireGuard блокируют"
+    override val warpResetConfigButton = "Пересоздать профиль WARP"
+    override val warpResetConfigSuccess = "Конфиг WARP сброшен. При подключении создастся чистый профиль (порт 894, I1)"
     override val freeturnTransportSection = "Транспорт Freeturn"
     override val freeturnTransportSubtitle = "Адрес ретранслятора VK TURN и обфускация"
     override val wireguardSubtitle = "Туннель sing-box подключается через локальный слушатель freeturn"
@@ -1796,6 +1840,10 @@ object RuStrings : Strings {
     override val coreVersionsLabel = "Версии ядер"
     override val themeSection = "Тема"
     override val startupSection = "Поведение"
+    override val alwaysRunAsAdminTitle = "Всегда запускать с правами администратора"
+    override val alwaysRunAsAdminSubtitle = "Запрашивать права при каждом старте Windows — для TUN, Zapret Root и теста ALT"
+    override val alwaysRunAsAdminActiveSubtitle = "Сейчас запущен с правами администратора — будут запрашиваться при каждом старте"
+    override val alwaysRunAsAdminDeclined = "Запрос прав отменён — автозапуск с правами отключён"
     override val homeButtonsSection = "Кнопки"
     override val homeListSection = "Список конфигураций"
     override val homeSubscriptionsSection = "Подписки"
@@ -1969,6 +2017,12 @@ object EnStrings : Strings {
     override val lightTheme = "Light theme"
     override val lightThemeOn = "White canvas, system dark theme ignored"
     override val lightThemeOff = "Dark canvas"
+    override val coloredPingTitle = "Color-coded ping"
+    override val coloredPingOn = "Green (<150ms), yellow (<300ms), orange (≥300ms)"
+    override val coloredPingOff = "Always green"
+    override val animatedGlowTitle = "Wave button glow"
+    override val animatedGlowOn = "Gentle micro-wave floating glow when connected"
+    override val animatedGlowOff = "Static glow"
     override val routing = "Routing"
     override val routingSubtitle = "Bypass LAN/Russia, block ads, custom domains"
     override val trafficSettings = "Traffic settings"
@@ -2002,6 +2056,8 @@ object EnStrings : Strings {
     override val community = "Community"
     override val termsOfUse = "Terms of Use"
     override val howToConnect = "How to connect?"
+    override val featuresGuideTitle = "App features & settings guide"
+    override val featuresGuideSubtitle = "Full description of every setting on GitHub"
     override val donate = "Support the project"
     override val donateSubtitle = "USDT · TON · GRAM — tap to copy the address"
     override val donateAddressCopied = "Wallet address copied"
@@ -2338,6 +2394,7 @@ object EnStrings : Strings {
     override val hideSessionButton = "Hide the Session button"
     override val hideSessionButtonSubtitle = "Remove the Session button from the home screen"
     override val sessionTitle = "Session"
+    override val sessionSubtitleExit = "Outbound connection information"
     override val sessionProvider = "Provider"
     override val sessionCountry = "Country"
     override val sessionCity = "City"
@@ -2346,6 +2403,15 @@ object EnStrings : Strings {
     override val sessionLongitude = "Longitude"
     override val sessionNote = "Your IP address is a unique identifier of your connection to the Internet, like a return address on a letter. The data is requested only when this window is opened."
     override val sessionFailed = "Could not load the data. Check your connection"
+    override val sessionShowIngress = "Show more (ingress connection)"
+    override val sessionHideIngress = "Hide ingress connection"
+    override val sessionIngressTitle = "Ingress connection"
+    override val sessionIngressServer = "Server"
+    override val sessionIngressPort = "Port"
+    override val sessionIngressProtocol = "Protocol"
+    override val sessionIngressTransport = "Transport"
+    override val sessionIngressWarp = "WARP mode"
+    override val sessionIngressNote = "The node your device establishes a connection with first."
     override val speedTestTitle = "Speed test"
     override val speedTestSubtitle = "Check your Internet connection"
     override val speedTestAgain = "Run again"
@@ -2524,6 +2590,8 @@ object EnStrings : Strings {
     override val warpProtocolAwg = "AmneziaWG"
     override val warpProtocolWgSubtitle = "Plain WireGuard (official Cloudflare registration). Some ISPs' DPI blocks it"
     override val warpProtocolAwgSubtitle = "AmneziaWG with obfuscation — works where WireGuard is blocked"
+    override val warpResetConfigButton = "Recreate WARP profile"
+    override val warpResetConfigSuccess = "WARP config reset. A fresh profile (port 894, I1) will be created on connect"
     override val freeturnTransportSection = "Freeturn transport"
     override val freeturnTransportSubtitle = "VK TURN relay endpoint and obfuscation"
     override val wireguardSubtitle = "The tunnel sing-box dials through the local freeturn listener"
@@ -2665,6 +2733,10 @@ object EnStrings : Strings {
     override val coreVersionsLabel = "Core versions"
     override val themeSection = "Theme"
     override val startupSection = "Behavior"
+    override val alwaysRunAsAdminTitle = "Always run as administrator"
+    override val alwaysRunAsAdminSubtitle = "Request UAC at every Windows launch — for TUN, Zapret Root, and ALT tests"
+    override val alwaysRunAsAdminActiveSubtitle = "Currently running with administrator rights — will request them on every launch"
+    override val alwaysRunAsAdminDeclined = "Administrator prompt cancelled — startup elevation disabled"
     override val homeButtonsSection = "Buttons"
     override val homeListSection = "Configuration list"
     override val homeSubscriptionsSection = "Subscriptions"
@@ -2838,6 +2910,12 @@ object FaStrings : Strings {
     override val lightTheme = "پوستهٔ روشن"
     override val lightThemeOn = "زمینهٔ سفید، پوستهٔ تیرهٔ سیستم نادیده گرفته می‌شود"
     override val lightThemeOff = "زمینهٔ تیره"
+    override val coloredPingTitle = "پینگ رنگی"
+    override val coloredPingOn = "سبز (<150ms)، زرد (<300ms)، نارنجی (≥300ms)"
+    override val coloredPingOff = "همیشه سبز"
+    override val animatedGlowTitle = "پویانمایی موج دکمه"
+    override val animatedGlowOn = "اثر موج‌دار در زمان اتصال"
+    override val animatedGlowOff = "نور ثابت"
     override val routing = "مسیریابی"
     override val routingSubtitle = "دور زدن LAN/روسیه، مسدودسازی تبلیغات، دامنه‌ها"
     override val trafficSettings = "تنظیمات ترافیک"
@@ -2871,6 +2949,8 @@ object FaStrings : Strings {
     override val community = "انجمن"
     override val termsOfUse = "شرایط استفاده"
     override val howToConnect = "چگونه متصل شویم؟"
+    override val featuresGuideTitle = "اطلاعات امکانات و تنظیمات برنامه"
+    override val featuresGuideSubtitle = "توضیح کامل تمام تنظیمات در GitHub"
     override val donate = "حمایت از پروژه"
     override val donateSubtitle = "USDT · TON · GRAM — برای کپی آدرس ضربه بزنید"
     override val donateAddressCopied = "آدرس کیف پول کپی شد"
@@ -3229,6 +3309,7 @@ object FaStrings : Strings {
     override val hideSessionButton = "پنهان کردن دکمه «نشست»"
     override val hideSessionButtonSubtitle = "حذف دکمه «نشست» از صفحه اصلی"
     override val sessionTitle = "نشست"
+    override val sessionSubtitleExit = "اطلاعات اتصال خروجی"
     override val sessionProvider = "ارائه‌دهنده"
     override val sessionCountry = "کشور"
     override val sessionCity = "شهر"
@@ -3237,6 +3318,15 @@ object FaStrings : Strings {
     override val sessionLongitude = "طول جغرافیایی"
     override val sessionNote = "آدرس IP شناسه یکتای اتصال شما به اینترنت است، مانند آدرس فرستنده روی نامه. داده‌ها فقط هنگام باز شدن این پنجره درخواست می‌شوند."
     override val sessionFailed = "دریافت داده ناموفق بود. اتصال را بررسی کنید"
+    override val sessionShowIngress = "نمایش بیشتر (اتصال ورودی)"
+    override val sessionHideIngress = "پنهان کردن اتصال ورودی"
+    override val sessionIngressTitle = "اتصال ورودی"
+    override val sessionIngressServer = "سرور"
+    override val sessionIngressPort = "پورت"
+    override val sessionIngressProtocol = "پروتکل"
+    override val sessionIngressTransport = "انتقال"
+    override val sessionIngressWarp = "حالت WARP"
+    override val sessionIngressNote = "گره‌ای که دستگاه شما ابتدا به آن متصل می‌شود."
     override val speedTestTitle = "تست سرعت"
     override val speedTestSubtitle = "بررسی اتصال شما به اینترنت"
     override val speedTestAgain = "اجرای دوباره"
@@ -3399,6 +3489,8 @@ object FaStrings : Strings {
     override val warpProtocolAwg = "AmneziaWG"
     override val warpProtocolWgSubtitle = "WireGuard ساده (ثبت رسمی Cloudflare). ممکن است DPI آن را مسدود کند"
     override val warpProtocolAwgSubtitle = "AmneziaWG با مبهم‌سازی — در جاهایی که WireGuard مسدود است کار می‌کند"
+    override val warpResetConfigButton = "ایجاد مجدد پروفایل WARP"
+    override val warpResetConfigSuccess = "پیکربندی WARP بازنشانی شد"
     override val freeturnTransportSection = "حامل Freeturn"
     override val freeturnTransportSubtitle = "نقطهٔ پایانی بازپخش VK TURN و مبهم‌سازی"
     override val wireguardSubtitle = "تونل sing-box از طریق شنودگر محلی freeturn شماره‌گیری می‌کند"
@@ -3540,6 +3632,10 @@ object FaStrings : Strings {
     override val coreVersionsLabel = "نسخهٔ هسته‌ها"
     override val themeSection = "پوسته"
     override val startupSection = "رفتار"
+    override val alwaysRunAsAdminTitle = "همیشه با دسترسی مدیر اجرا شود"
+    override val alwaysRunAsAdminSubtitle = "درخواست UAC در هر شروع ویندوز — برای TUN، Zapret Root و تست ALT"
+    override val alwaysRunAsAdminActiveSubtitle = "در حال حاضر با دسترسی مدیر اجرا می‌شود — در هر شروع درخواست خواهد شد"
+    override val alwaysRunAsAdminDeclined = "درخواست دسترسی مدیر لغو شد"
     override val homeButtonsSection = "دکمه‌ها"
     override val homeListSection = "فهرست پیکربندی‌ها"
     override val homeSubscriptionsSection = "اشتراک‌ها"
@@ -3713,6 +3809,12 @@ object ZhStrings : Strings {
     override val lightTheme = "浅色主题"
     override val lightThemeOn = "白色背景，忽略系统深色主题"
     override val lightThemeOff = "深色背景"
+    override val coloredPingTitle = "彩色延迟"
+    override val coloredPingOn = "绿色 (<150ms)、黄色 (<300ms)、橙色 (≥300ms)"
+    override val coloredPingOff = "始终绿色"
+    override val animatedGlowTitle = "连接按钮波纹动画"
+    override val animatedGlowOn = "连接成功时扩散波纹动效"
+    override val animatedGlowOff = "静态发光"
     override val routing = "分流"
     override val routingSubtitle = "绕过局域网/俄罗斯、拦截广告、自定义域名"
     override val trafficSettings = "流量设置"
@@ -3746,6 +3848,8 @@ object ZhStrings : Strings {
     override val community = "社区"
     override val termsOfUse = "使用条款"
     override val howToConnect = "如何连接？"
+    override val featuresGuideTitle = "应用功能与设置说明"
+    override val featuresGuideSubtitle = "在 GitHub 查看所有设置的详细说明"
     override val donate = "支持项目"
     override val donateSubtitle = "USDT · TON · GRAM — 点按复制地址"
     override val donateAddressCopied = "钱包地址已复制"
@@ -4088,6 +4192,7 @@ object ZhStrings : Strings {
     override val hideSessionButton = "隐藏“会话”按钮"
     override val hideSessionButtonSubtitle = "从主屏幕移除“会话”按钮"
     override val sessionTitle = "会话"
+    override val sessionSubtitleExit = "出站连接信息"
     override val sessionProvider = "服务商"
     override val sessionCountry = "国家"
     override val sessionCity = "城市"
@@ -4096,6 +4201,15 @@ object ZhStrings : Strings {
     override val sessionLongitude = "经度"
     override val sessionNote = "您的 IP 地址是您连接互联网的唯一标识，类似信件上的回邮地址。仅在打开此窗口时才会请求数据。"
     override val sessionFailed = "无法获取数据，请检查连接"
+    override val sessionShowIngress = "显示更多（入站连接）"
+    override val sessionHideIngress = "隐藏入站连接"
+    override val sessionIngressTitle = "入站连接"
+    override val sessionIngressServer = "服务器"
+    override val sessionIngressPort = "端口"
+    override val sessionIngressProtocol = "协议"
+    override val sessionIngressTransport = "传输方式"
+    override val sessionIngressWarp = "WARP 模式"
+    override val sessionIngressNote = "设备首先建立连接的入口节点。"
     override val speedTestTitle = "速度测试"
     override val speedTestSubtitle = "检查您的互联网连接"
     override val speedTestAgain = "重新测试"
@@ -4274,6 +4388,8 @@ object ZhStrings : Strings {
     override val warpProtocolAwg = "AmneziaWG"
     override val warpProtocolWgSubtitle = "普通 WireGuard（Cloudflare 官方注册），部分运营商 DPI 会拦截"
     override val warpProtocolAwgSubtitle = "带混淆的 AmneziaWG，WireGuard 被封锁时仍可用"
+    override val warpResetConfigButton = "重新生成 WARP 配置"
+    override val warpResetConfigSuccess = "WARP 配置已重置，下次连接时将生成全新配置"
     override val freeturnTransportSection = "Freeturn 传输"
     override val freeturnTransportSubtitle = "VK TURN 中继端点与混淆"
     override val wireguardSubtitle = "sing-box 经本地 freeturn 监听器拨号的隧道"
@@ -4415,6 +4531,10 @@ object ZhStrings : Strings {
     override val coreVersionsLabel = "核心版本"
     override val themeSection = "主题"
     override val startupSection = "行为"
+    override val alwaysRunAsAdminTitle = "始终以管理员权限运行"
+    override val alwaysRunAsAdminSubtitle = "每次在 Windows 启动时请求 UAC 权限 — 用于 TUN、Zapret Root 和 ALT 测试"
+    override val alwaysRunAsAdminActiveSubtitle = "当前正以管理员权限运行 — 每次启动都会保持请求"
+    override val alwaysRunAsAdminDeclined = "管理员权限请求已取消"
     override val homeButtonsSection = "按钮"
     override val homeListSection = "配置列表"
     override val homeSubscriptionsSection = "订阅"

@@ -12,12 +12,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.26.11"
-  GOLANGCI_VERSION: v2.12.2
-  GOVULN_VERSION: v1.6.0
-  GORELEASER_VERSION: v2.17.1
-  GOMOBILE_VERSION: v0.0.0-20260821190718-4776eadac327
-  TASK_VERSION: 3.52.0
+  GO_VERSION: "1.27.4"
+  GOLANGCI_VERSION: v2.15.0
+  GOVULN_VERSION: v1.10.0
+  GORELEASER_VERSION: v2.20.3
+  GOMOBILE_VERSION: v0.0.0-20261117202452-47699113848a
+  TASK_VERSION: 3.55.0
 
 jobs:
   lint:
@@ -188,5 +188,5 @@ jobs:
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: android-aar
-          path: dist/mobile.aar
+          path: dist/freeturn.aar
           retention-days: 7

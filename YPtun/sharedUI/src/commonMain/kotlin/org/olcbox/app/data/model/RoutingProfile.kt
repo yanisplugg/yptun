@@ -180,10 +180,10 @@ data class RoutingProfile(
             }
         }
 
-        fun russiaDirect(): RoutingProfile = RoutingProfile(
-            name = "Россия напрямую",
+        fun russiaDirect(name: String = "Россия напрямую"): RoutingProfile = RoutingProfile(
+            name = name,
             directSites = listOf(
-                "geosite:ru", "domain:ru", "domain:su", "domain:xn--p1ai",
+                "domain:ru", "domain:su", "domain:xn--p1ai",
                 "domain:vk.com", "domain:vk.ru", "domain:vkvideo.ru", "domain:ok.ru",
                 "domain:yandex.ru", "domain:ya.ru", "domain:yandex.net", "domain:mail.ru",
                 "domain:gosuslugi.ru", "domain:mos.ru", "domain:nalog.gov.ru", "domain:cbr.ru",

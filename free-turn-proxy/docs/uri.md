@@ -35,7 +35,6 @@ Payload - JSON-объект, закодированный `base64url` (без pa
 | `listen` | `-listen` | локальный `ip:port` для WireGuard/Xray. |
 | `dns` | `-dns-mode` | резолвер клиента: `plain` \| `doh` \| `auto`. |
 | `dnss` | `-dns-servers` | свои DNS через запятую. |
-| `mcap` | `-manual-captcha` | ручная captcha (`true`). |
 | `kcp` | `-kcp-*` | профиль ARQ для `mode: tcp` (`nodelay`, `interval`, `resend`, `nc`, `sndwnd`, `rcvwnd`, `mtu`, `acknodelay`); отсутствует - дефолт. |
 | `name` | - | имя клиента / комментарий. |
 
@@ -59,5 +58,7 @@ Payload - JSON-объект, закодированный `base64url` (без pa
 ```
 
 Параметры из URI переопределяют базовые флаги (`-peer`, `-transport`, `-mode`, `-obf-key`, `-n` ...).
+
+Другие флаги (например, `-link` и `-routes`) можно ставить как до ссылки, так и после неё. Ссылка VK из URI берётся, только если не заданы `-link` и `-links`.
 
 Версия ссылки не меняется: `mode` и `kcp` - опциональные поля, старый клиент их игнорирует и остаётся на `udp` с дефолтным ARQ.

@@ -40,6 +40,8 @@ data class DesktopUiSettings(
     val accentArgb: Int? = null,
     val textArgb: Int? = null,
     val backgroundArgb: Int? = null,
+    val coloredPingByLatency: Boolean = false,
+    val animatedConnectGlow: Boolean = false,
 )
 
 /**
@@ -117,6 +119,8 @@ class DesktopSettingsController {
         ThemeState.accent = ui.accentArgb?.let { Color(it) }
         ThemeState.textColor = ui.textArgb?.let { Color(it) }
         ThemeState.background = ui.backgroundArgb?.let { Color(it) }
+        ThemeState.coloredPingByLatency = ui.coloredPingByLatency
+        ThemeState.animatedConnectGlow = ui.animatedConnectGlow
     }
 
     // --- per-process split tunneling (desktop analog of Android's per-app VPN) --------------
@@ -205,6 +209,16 @@ class DesktopSettingsController {
         saveUi { it.copy(lightTheme = enabled) }
     }
 
+    fun setColoredPingByLatency(enabled: Boolean) {
+        ThemeState.coloredPingByLatency = enabled
+        saveUi { it.copy(coloredPingByLatency = enabled) }
+    }
+
+    fun setAnimatedConnectGlow(enabled: Boolean) {
+        ThemeState.animatedConnectGlow = enabled
+        saveUi { it.copy(animatedConnectGlow = enabled) }
+    }
+
     private fun loadUi(): DesktopUiSettings {
         if (!uiFile.exists()) return DesktopUiSettings()
         return runCatching { json.decodeFromString(DesktopUiSettings.serializer(), uiFile.readText()) }
@@ -277,18 +291,20 @@ class DesktopSettingsController {
         val state = _routingProfiles.value
         _geoUpdateStatus.value = GeoUpdateStatus.Running
         scope.launch {
-            // Force a refresh: drop the current files so ensureAssets re-downloads.
-            runCatching {
-                JvmGeoAssets.assetDir().listFiles()?.forEach { it.delete() }
-            }
-            val ok = JvmGeoAssets.ensureAssets(state.geoipUrl, state.geositeUrl)
-            if (ok) {
+            val proxyInfo = JvmGeoAssets.activeProxy
+            val res = JvmGeoAssets.download(
+                geoipUrl = state.geoipUrl,
+                geositeUrl = state.geositeUrl,
+                httpProxyHost = proxyInfo?.first,
+                httpProxyPort = proxyInfo?.second ?: 0,
+                proxyAuth = proxyInfo?.third,
+            )
+            if (res.success) {
                 val now = System.currentTimeMillis()
                 setRoutingProfilesState(_routingProfiles.value.copy(geoLastUpdated = now))
-                val bytes = JvmGeoAssets.assetDir().listFiles()?.sumOf { it.length() } ?: 0L
-                _geoUpdateStatus.value = GeoUpdateStatus.Success(now, bytes)
+                _geoUpdateStatus.value = GeoUpdateStatus.Success(now, res.bytes)
             } else {
-                _geoUpdateStatus.value = GeoUpdateStatus.Failed("download failed")
+                _geoUpdateStatus.value = GeoUpdateStatus.Failed(res.error ?: "download failed")
             }
         }
     }

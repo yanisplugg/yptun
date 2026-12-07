@@ -295,7 +295,7 @@ private fun FreeServerRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = item.profile.type.uppercase(),
+                        text = item.profile.protocolDisplayName().uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

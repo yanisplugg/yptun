@@ -33,15 +33,19 @@ object OpenFluxUriParser {
 
     @OptIn(ExperimentalEncodingApi::class)
     fun parse(link: String): OpenFluxLink? {
-        val t = link.trim()
-        if (!t.startsWith(PREFIX)) return null
+        val rawLink = link.trim()
+        val hashIdx = rawLink.indexOf('#')
+        val t = (if (hashIdx >= 0) rawLink.substring(0, hashIdx) else rawLink).trim()
+        val fragmentName = if (hashIdx >= 0) rawLink.substring(hashIdx + 1).trim() else ""
+        if (!t.startsWith(PREFIX, ignoreCase = true)) return null
         // Same leniency as the core: whitespace from a wrapped copy, "+/" for "-_", stray "=" padding.
-        val body = t.removePrefix(PREFIX)
+        val body = t.drop(PREFIX.length)
             .filterNot { it.isWhitespace() || it == ' ' || it == '​' }
             .replace('+', '-').replace('/', '_').trimEnd('=')
         val packed = runCatching { Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).decode(body) }.getOrNull() ?: return null
         val raw = inflateOrNull(packed) ?: return null
         val root = runCatching { Json.parseToJsonElement(raw.decodeToString()).jsonObject }.getOrNull() ?: return null
+        val resolvedName = root.str("name").ifEmpty { fragmentName }
 
         if (root.str("mode").isNotEmpty()) return null
         val secret = root.str("secret")
@@ -60,13 +64,13 @@ object OpenFluxUriParser {
                 val uid = single.str("uid")
                 val token = single.str("token")
                 if (uid.toLongOrNull() == null || token.isEmpty()) return null
-                return OpenFluxLink(root.str("name"), OpenFluxConfig(
+                return OpenFluxLink(resolvedName, OpenFluxConfig(
                     transport = type, maxUid = uid, maxToken = token, secret = secret, context = root.str("context"), negotiate = negotiate,
                 ).normalized())
             }
             val url = single.str("url")
-            if (!(url.startsWith("http", ignoreCase = true) || (type in ROOM_CARRIERS && url.length >= 16))) return null
-            return OpenFluxLink(root.str("name"), OpenFluxConfig(
+            if (!(url.startsWith("http", ignoreCase = true) || (type in ROOM_CARRIERS && url.isNotBlank()))) return null
+            return OpenFluxLink(resolvedName, OpenFluxConfig(
                 transport = type, docUrl = url, secret = secret, context = root.str("context"), negotiate = negotiate,
                 // Avito needs the account cookies on the client too; the panel puts them in the (encrypted) link.
                 avitoCookies = if (type == OpenFluxConfig.TRANSPORT_AVITO) single.str("cookies") else "",
@@ -83,12 +87,12 @@ object OpenFluxUriParser {
             ).also { if (!it.isComplete()) return null }
         }
         if (carriers.map { it.type }.toSet().size != carriers.size) return null
-        return OpenFluxLink(root.str("name"), OpenFluxConfig(
+        return OpenFluxLink(resolvedName, OpenFluxConfig(
             carriers = carriers, secret = secret, context = root.str("context"), negotiate = negotiate,
         ).normalized())
     }
 
-    private val ROOM_CARRIERS = setOf(OpenFluxConfig.TRANSPORT_CUPS, OpenFluxConfig.TRANSPORT_AVITO)
+    private val ROOM_CARRIERS = setOf(OpenFluxConfig.TRANSPORT_CUPS, OpenFluxConfig.TRANSPORT_AVITO, OpenFluxConfig.TRANSPORT_BOARDS)
 
     private fun JsonObject.str(key: String): String = (this[key] as? JsonPrimitive)?.content.orEmpty().trim()
 }

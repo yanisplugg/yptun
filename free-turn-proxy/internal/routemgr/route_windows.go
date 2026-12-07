@@ -6,12 +6,13 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"net"
 	"os/exec"
 	"strings"
 )
 
 func discoverGateway() (string, error) {
-	cmd := exec.Command("cmd", "/c", "route", "print", "0.0.0.0") //nolint:gosec,noctx
+	cmd := exec.Command("route", "print", "0.0.0.0") //nolint:gosec,noctx
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("failed to run route print: %w", err)
@@ -25,7 +26,7 @@ func discoverGateway() (string, error) {
 		}
 
 		fields := strings.Fields(line)
-		if len(fields) >= 3 && fields[0] == "0.0.0.0" && fields[1] == "0.0.0.0" {
+		if len(fields) >= 3 && fields[0] == "0.0.0.0" && fields[1] == "0.0.0.0" && net.ParseIP(fields[2]) != nil {
 			return fields[2], nil
 		}
 	}
@@ -37,7 +38,7 @@ func discoverGateway() (string, error) {
 }
 
 func addRoute(ip, gateway string) error {
-	cmd := exec.Command("cmd", "/c", "route", "add", ip, "mask", "255.255.255.255", gateway) //nolint:gosec,noctx
+	cmd := exec.Command("route", "add", ip, "mask", "255.255.255.255", gateway) //nolint:gosec,noctx
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("failed to add route for %s via %s: %w", ip, gateway, err)
 	}
@@ -45,7 +46,7 @@ func addRoute(ip, gateway string) error {
 }
 
 func delRoute(ip string) error {
-	cmd := exec.Command("cmd", "/c", "route", "delete", ip) //nolint:gosec,noctx
+	cmd := exec.Command("route", "delete", ip) //nolint:gosec,noctx
 	_ = cmd.Run()
 	return nil
 }

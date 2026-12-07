@@ -354,6 +354,60 @@ class PrepareRawXhttpTest {
     }
 
     @Test
+    fun mobileWarpRejectsSocksQuicBeforeRawProxyRoutes() {
+        val json = XrayConfig.prepareRaw(
+            rawConfigJson = xhttpConfig, listenPort = 10808, warpChainPort = 18080,
+            blockClientQuic = true,
+        )
+        val root = Json.parseToJsonElement(json).jsonObject
+        val firstRule = root.getValue("routing").jsonObject.getValue("rules").jsonArray.first().jsonObject
+        assertEquals("socks-in", firstRule.getValue("inboundTag").jsonArray.single().jsonPrimitive.content)
+        assertEquals("udp", firstRule.getValue("network").jsonPrimitive.content)
+        assertEquals("443", firstRule.getValue("port").jsonPrimitive.content)
+        val tag = firstRule.getValue("outboundTag").jsonPrimitive.content
+        val outbound = root.getValue("outbounds").jsonArray.map { it.jsonObject }.first {
+            it.getValue("tag").jsonPrimitive.content == tag
+        }
+        assertEquals("blackhole", outbound.getValue("protocol").jsonPrimitive.content)
+    }
+
+    @Test
+    fun buildClientWarpCascadePreservesXhttpAndVision() {
+        val warpPort = 18080
+        val exit = ProxyProfile(
+            type = ProxyProfile.TYPE_VLESS, server = "exit.example.com", serverPort = 443,
+            uuid = "uuid-exit", network = ProxyProfile.NETWORK_TCP, security = ProxyProfile.SECURITY_REALITY,
+            flow = "xtls-rprx-vision",
+        )
+        for (profile in listOf(exit, exit.copy(network = ProxyProfile.NETWORK_XHTTP, flow = ""))) {
+            val json = XrayConfig.build(
+                profile = profile, listenPort = 10808, olcrtcChainPort = warpPort,
+                chainViaDialerProxy = true, keepFlowOnChain = true, blockClientQuic = true,
+            )
+            val root = Json.parseToJsonElement(json).jsonObject
+            val firstRule = root.getValue("routing").jsonObject.getValue("rules").jsonArray.first().jsonObject
+            assertEquals("udp", firstRule.getValue("network").jsonPrimitive.content)
+            assertEquals("443", firstRule.getValue("port").jsonPrimitive.content)
+            assertEquals("block", firstRule.getValue("outboundTag").jsonPrimitive.content)
+            val outbounds = root.getValue("outbounds").jsonArray
+                .map { it.jsonObject }
+            val proxy = outbounds.first()
+            assertEquals("proxy", proxy.getValue("tag").jsonPrimitive.content)
+            val stream = proxy.getValue("streamSettings").jsonObject
+            assertEquals(profile.network, stream.getValue("network").jsonPrimitive.content)
+            assertEquals("olcrtc-out", stream.getValue("sockopt").jsonObject.getValue("dialerProxy").jsonPrimitive.content)
+            val server = proxy.getValue("settings").jsonObject.getValue("vnext").jsonArray.first().jsonObject
+            val user = server.getValue("users").jsonArray.first().jsonObject
+            assertEquals(profile.flow.ifEmpty { null }, user["flow"]?.jsonPrimitive?.content)
+            val base = outbounds.first { it.getValue("tag").jsonPrimitive.content == "olcrtc-out" }
+            assertEquals("socks", base.getValue("protocol").jsonPrimitive.content)
+            val socks = base.getValue("settings").jsonObject.getValue("servers").jsonArray.first().jsonObject
+            assertEquals("127.0.0.1", socks.getValue("address").jsonPrimitive.content)
+            assertEquals("18080", socks.getValue("port").jsonPrimitive.content)
+        }
+    }
+
+    @Test
     fun buildCascadeOverXhttpMainUsesSocksLoopback() {
         // The user's real setup (Finland-xhttp MAIN + Nürnberg-tcp 2nd proxy) runs through build(), NOT
         // prepareRaw(). An xhttp main can't be a dialerProxy sub-dialer, so the exit dialing "through"

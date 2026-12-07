@@ -15,18 +15,25 @@ import (
 func Copy(ctx context.Context, local net.Conn, lanes []net.Conn, traffic *stats.Stats) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var closeOnce sync.Once
+	closeAll := func() {
+		closeOnce.Do(func() {
+			_ = local.Close()
+			for _, lane := range lanes {
+				_ = lane.Close()
+			}
+		})
+	}
+	hookDone := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
-		_ = local.Close()
-		for _, lane := range lanes {
-			_ = lane.Close()
-		}
+		defer close(hookDone)
+		closeAll()
 	})
-	defer stop()
 	defer func() {
-		_ = local.Close()
-		for _, lane := range lanes {
-			_ = lane.Close()
+		if !stop() {
+			<-hookDone
 		}
+		closeAll()
 	}()
 	if len(lanes) == 0 || len(lanes) > MaxLanes {
 		return fmt.Errorf("%w: lane count", ErrProtocol)
@@ -63,12 +70,14 @@ func watchClosure(lanes []net.Conn, cancel context.CancelFunc) {
 }
 
 func send(local net.Conn, lanes []net.Conn, traffic *stats.Stats) error {
-	buf := make([]byte, maxChunk)
+	// Один общий буфер позволяет отправлять заголовок+payload одним smux-фреймом.
+	buf := make([]byte, frameHeaderLen+maxChunk)
 	var seq uint64
 	for {
-		n, err := local.Read(buf)
+		n, err := local.Read(buf[frameHeaderLen:])
 		if n > 0 {
-			if werr := writeFrame(lanes[seq%uint64(len(lanes))], frameData, seq, buf[:n]); werr != nil {
+			putFrameHeader(buf[:frameHeaderLen], frameData, seq, n)
+			if werr := writeFull(lanes[seq%uint64(len(lanes))], buf[:frameHeaderLen+n]); werr != nil {
 				return werr
 			}
 			seq++
@@ -137,6 +146,10 @@ func reorder(ctx context.Context, local net.Conn, frames <-chan received, count 
 	pending := make(map[uint64][]byte)
 	var expect, end uint64
 	var fins int
+	limit := uint64(pendingCap)
+	if count > 0 {
+		limit = max(limit, uint64(count)*128)
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -152,7 +165,7 @@ func reorder(ctx context.Context, local net.Conn, frames <-chan received, count 
 				end = f.seq
 				fins++
 			} else {
-				if err := queueFrame(pending, f.frame, expect, end, fins); err != nil {
+				if err := queueFrame(pending, f.frame, expect, end, fins, limit); err != nil {
 					return err
 				}
 			}
@@ -178,9 +191,9 @@ func closeWrite(local net.Conn) error {
 	return nil
 }
 
-func queueFrame(pending map[uint64][]byte, f frame, expect, end uint64, fins int) error {
+func queueFrame(pending map[uint64][]byte, f frame, expect, end uint64, fins int, limit uint64) error {
 	_, duplicate := pending[f.seq]
-	if f.seq < expect || duplicate || f.seq-expect > pendingCap || (fins > 0 && f.seq >= end) {
+	if f.seq < expect || duplicate || f.seq-expect > limit || (fins > 0 && f.seq >= end) {
 		return fmt.Errorf("%w: data sequence", ErrProtocol)
 	}
 	pending[f.seq] = f.data

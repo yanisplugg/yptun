@@ -12,6 +12,10 @@ _ft_log_init() {
     [ -z "$_FT_LOG" ] || return 0
     _FT_LOG=$(mktemp "${TMPDIR:-/tmp}/freeturn-install.XXXXXX" 2>/dev/null) || _FT_LOG=/dev/null
 }
+_ft_log_cleanup() {
+    [ -n "$_FT_LOG" ] && [ "$_FT_LOG" != "/dev/null" ] && rm -f "$_FT_LOG"
+    _FT_LOG=""
+}
 
 PREFIX="${FT_PREFIX:-/opt/free-turn-proxy}"
 CONF_FILE="$PREFIX/install.conf"
@@ -164,6 +168,7 @@ ok() {
     [ "$_EMITTED" -eq 1 ] && return 0
     _EMITTED=1
     trap - EXIT
+    _ft_log_cleanup
     [ "$_IS_RPC" = 1 ] || return 0
     printf '{"proto":%d,"result":"ok","data":{%s},"logs":[%s]}\n' \
         "$PROTO_VERSION" "$(_data_json)" "$(_logs_json)"
@@ -174,11 +179,13 @@ fail() {
     if [ "$_IS_RPC" != 1 ]; then
         log_error "$msg"
         _EMITTED=1
+        _ft_log_cleanup
         exit 1
     fi
     [ "$_EMITTED" -eq 1 ] && exit 1
     _EMITTED=1
     trap - EXIT
+    _ft_log_cleanup
     printf '{"proto":%d,"result":"err","code":"%s","msg":"%s","stage":"%s","logs":[%s]}\n' \
         "$PROTO_VERSION" "$code" "$(esc "$msg")" "$_STAGE" "$(_logs_json)"
     exit 1
@@ -188,7 +195,10 @@ die() { fail internal "$1"; }
 
 _on_exit() {
     local rc=$?
-    [ "$_EMITTED" -eq 1 ] && return
+    if [ "$_EMITTED" -eq 1 ]; then
+        _ft_log_cleanup
+        return
+    fi
     if [ "$_IS_RPC" -ne 1 ]; then
         if [ "$rc" -ne 0 ]; then
             log_error "Установка прервана на этапе «$_STAGE» (код $rc)."
@@ -197,9 +207,11 @@ _on_exit() {
                 tail -n 20 "$_FT_LOG" >&2
             fi
         fi
+        _ft_log_cleanup
         return
     fi
     _EMITTED=1
+    _ft_log_cleanup
     printf '{"proto":%d,"result":"err","code":"internal","msg":"unexpected exit %d","stage":"%s","logs":[%s]}\n' \
         "$PROTO_VERSION" "$rc" "$_STAGE" "$(_logs_json)"
 }

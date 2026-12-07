@@ -26,11 +26,10 @@ func newTraffic() *traffic {
 // фоновым тикером: спрашивает только открытый экран, и будить процесс ради цифры,
 // которую никто не читает, незачем.
 func (t *traffic) rates() (txRate, rxRate int64) {
-	tx, rx := t.stats.Counters()
-	now := time.Now()
-
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	tx, rx := t.stats.Counters()
+	now := time.Now()
 	prevTx, prevRx, prevAt := t.prevTx, t.prevRx, t.prevAt
 	t.prevTx, t.prevRx, t.prevAt = tx, rx, now
 
@@ -38,8 +37,15 @@ func (t *traffic) rates() (txRate, rxRate int64) {
 	if prevAt.IsZero() || elapsed <= 0 {
 		return 0, 0
 	}
+	var dTx, dRx uint64
+	if tx > prevTx {
+		dTx = tx - prevTx
+	}
+	if rx > prevRx {
+		dRx = rx - prevRx
+	}
 	sec := elapsed.Seconds()
-	return perSecond(tx-prevTx, sec), perSecond(rx-prevRx, sec)
+	return perSecond(dTx, sec), perSecond(dRx, sec)
 }
 
 func perSecond(delta uint64, sec float64) int64 {

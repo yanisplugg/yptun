@@ -190,4 +190,54 @@ class PanelAllLinksImportTest {
         assertEquals(false, after.needsVkLink())
         assertEquals(true, after.isComplete())
     }
+
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    @Test
+    fun qwdttJsonSubscriptionVariantsImportCleanly() = runTest {
+        val singleConf = """
+            {
+              "name": "qWDTT - Main (51.15.1.2)",
+              "peer": "51.15.1.2",
+              "vkHashes": "hash1,hash2",
+              "workersPerHash": 9,
+              "listenPort": 9000,
+              "password": "secret"
+            }
+        """.trimIndent()
+        val arraySub = """
+            [
+              {"name": "S1", "peer": "203.0.113.1", "vkHashes": "h1", "password": "p1"},
+              {"name": "S2", "peer": "203.0.113.2", "vkHashes": "h2", "password": "p2"}
+            ]
+        """.trimIndent()
+        val locationsSub = """
+            {"locations": [{"name": "L1", "peer": "203.0.113.3", "vkHashes": "h3", "password": "p3"}]}
+        """.trimIndent()
+        val arrayOfLinksSub = """["$qwdtt"]"""
+        val base64JsonSub = kotlin.io.encoding.Base64.Default.encode(singleConf.encodeToByteArray())
+
+        for ((label, payload, expectedCount) in listOf(
+            Triple("single", singleConf, 1),
+            Triple("array", arraySub, 2),
+            Triple("locations-wrapper", locationsSub, 1),
+            Triple("array-of-links", arrayOfLinksSub, 1),
+            Triple("base64-json", base64JsonSub, 1),
+        )) {
+            val source = FakeSource()
+            val ok = LocationsRepositoryImpl(source).importText(payload)
+            assertTrue(ok, "$label: importText returned false")
+            val stored = assertNotNull(source.stored, "$label: stored bundle is null")
+            assertEquals(expectedCount, stored.locations.size, "$label: wrong location count")
+            assertTrue(stored.locations.all {
+                it.location.engine == EngineType.VkTurn && it.location.vkturn?.usesWdtt() == true
+            }, "$label: expected WDTT VK-TURN locations")
+        }
+
+        // Regression guard: an intentionally empty YPtun backup must still parse as an empty restore.
+        val emptyBackupSource = FakeSource()
+        assertTrue(LocationsRepositoryImpl(emptyBackupSource).importText("""{"version":5,"locations":[]}"""))
+        assertEquals(0, assertNotNull(emptyBackupSource.stored).locations.size)
+    }
+
+    private val qwdtt get() = links.getValue("qwdtt")
 }

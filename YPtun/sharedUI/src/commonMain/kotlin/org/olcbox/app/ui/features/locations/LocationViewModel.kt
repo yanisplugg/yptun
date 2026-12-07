@@ -41,6 +41,9 @@ import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.MasterDnsConfig
 import org.olcbox.app.data.model.OpenFluxConfig
 import org.olcbox.app.data.model.SnolcConfig
+import org.olcbox.app.data.model.ZapretConfig
+import org.olcbox.app.vpn.zapret.ZapretAltProbeResult
+import org.olcbox.app.vpn.zapret.probeZapretAltStrategies
 import org.olcbox.app.data.model.WarpMode
 import org.olcbox.app.data.model.WarpProtocol
 import org.olcbox.app.data.model.VkTurnConfig
@@ -180,6 +183,17 @@ class LocationViewModel(
     var editingSnolc by mutableStateOf(SnolcConfig())
         private set
 
+    /** Editable Zapret DPI-bypass settings for the [EngineType.Zapret] engine. */
+    var editingZapret by mutableStateOf(ZapretConfig())
+        private set
+
+    var zapretAutoTuning by mutableStateOf(false)
+        private set
+    var zapretProbeResults by mutableStateOf<List<ZapretAltProbeResult>>(emptyList())
+        private set
+    var zapretLastAutoPicked by mutableStateOf<String?>(null)
+        private set
+
     var proxyError by mutableStateOf<String?>(null)
         private set
 
@@ -248,6 +262,7 @@ class LocationViewModel(
             EngineType.MasterDns -> masterDnsFieldsValid
             EngineType.OpenFlux -> editingOpenFlux.isComplete()
             EngineType.Snolc -> editingSnolc.isComplete()
+            EngineType.Zapret -> true
         }
 
     init {
@@ -670,8 +685,18 @@ class LocationViewModel(
         editingMasterDns = editingConfig.masterDns ?: MasterDnsConfig()
         editingOpenFlux = editingConfig.openFlux ?: OpenFluxConfig()
         editingSnolc = editingConfig.snolc ?: SnolcConfig()
+        editingZapret = editingConfig.zapret ?: ZapretConfig()
+        zapretAutoTuning = false
+        zapretProbeResults = emptyList()
+        zapretLastAutoPicked = null
         isVlessEngine = editingConfig.engine == EngineType.Standard &&
             editingConfig.proxy.let { it?.type == ProxyProfile.TYPE_VLESS && it.isManuallyEditableVless() }
+        isSstpEngine = editingConfig.engine == EngineType.Standard &&
+            editingConfig.proxy.let { it?.type == ProxyProfile.TYPE_SSTP && it.isManuallyEditableSstp() }
+        isNaiveEngine = editingConfig.engine == EngineType.Standard &&
+            editingConfig.proxy.let { it?.type == ProxyProfile.TYPE_NAIVE && it.isManuallyEditableNaive() }
+        isHysteria2Engine = editingConfig.engine == EngineType.Standard &&
+            editingConfig.proxy.let { it?.type == ProxyProfile.TYPE_HYSTERIA2 && it.isManuallyEditableHysteria2() }
         val provider = LocationConfig.normalizeProvider(editingConfig.bypassProvider)
         editingServiceProvider = if (provider == LocationConfig.PROVIDER_JITSI) {
             LocationConfig.DEFAULT_BYPASS_PROVIDER
@@ -796,6 +821,17 @@ class LocationViewModel(
         editingConfig = editingConfig.copy(warpProtocol = protocol)
     }
 
+    var warpResetSuccess by mutableStateOf(false)
+        private set
+
+    /** Resets the cached WARP config so a fresh clean profile is generated on next connect. */
+    fun onResetWarpConfig() {
+        viewModelScope.launch {
+            locationsRepository.resetTelegramWarpConfig()
+            warpResetSuccess = true
+        }
+    }
+
     /** Sets this location's routing profile id ("" = global default, NONE_ID = no profile). */
     fun onRoutingProfileChanged(id: String) {
         editingConfig = editingConfig.copy(routingProfileId = id)
@@ -837,6 +873,80 @@ class LocationViewModel(
         editingConfig = editingConfig.copy(snolc = updated)
     }
 
+    /** Applies an edit to the Zapret DPI-bypass config and keeps [editingConfig] in sync. */
+    fun updateZapret(transform: (ZapretConfig) -> ZapretConfig) {
+        val updated = transform(editingZapret)
+        editingZapret = updated
+        editingConfig = editingConfig.copy(zapret = updated)
+    }
+
+    /** Probes ALT1..ALT7 live and highlights working presets (optionally selecting the winner). */
+    fun runZapretAutoTune(applyWinner: Boolean = false) {
+        if (zapretAutoTuning) return
+        zapretAutoTuning = true
+        zapretLastAutoPicked = null
+        val snapshot = editingZapret
+        viewModelScope.launch {
+            try {
+                val res = probeZapretAltStrategies(snapshot, forceRefresh = true)
+                zapretProbeResults = res.probes
+                val winnerInfo = ZapretConfig.ALT_PRESETS.firstOrNull { it.key == res.selectedStrategy }
+                val winnerPassed = res.probes.firstOrNull { it.strategyKey == res.selectedStrategy }?.succeeded == true
+                zapretLastAutoPicked = when {
+                    winnerPassed && winnerInfo != null -> {
+                        val rtt = res.probes.firstOrNull { it.strategyKey == res.selectedStrategy }?.rttMs
+                        "Рабочий профиль: ${winnerInfo.shortLabel}" + (rtt?.let { " ($it мс)" } ?: "")
+                    }
+                    res.adminRequired -> {
+                        "Для проверки с Root-режимом (WinDivert) нужны права администратора"
+                    }
+                    else -> {
+                        "Ни один ALT не получил TLS ServerHello (проверьте сеть или включённый VPN)"
+                    }
+                }
+                if (applyWinner && winnerPassed) {
+                    updateZapret { it.withPreset(res.selectedStrategy) }
+                }
+            } finally {
+                zapretAutoTuning = false
+            }
+        }
+    }
+
+    val zapretLocation: LocationItem?
+        get() = locations.firstOrNull { it.config?.engine == EngineType.Zapret }
+
+    val hasZapretLocation: Boolean
+        get() = zapretLocation != null
+
+    fun canSelectZapretForCurrentEdit(): Boolean =
+        zapretLocation.let { it == null || it.storageId == editingId }
+
+    fun createOrSelectZapretLocation(
+        onCreated: () -> Unit = {},
+        onAlreadyExists: (String) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val existing = zapretLocation
+            if (existing != null) {
+                locationsRepository.setActiveLocationId(existing.storageId)
+                loadLocations()
+                onAlreadyExists("Можно создать только 1 локацию Zapret")
+                return@launch
+            }
+            val cfg = LocationConfig(
+                name = ZapretConfig.DEFAULT_LOCATION_NAME,
+                engine = EngineType.Zapret,
+                zapret = ZapretConfig(),
+            ).normalized()
+            val id = "zapret_dpi"
+            locationsRepository.saveLocation(id, cfg)
+            locationsRepository.setActiveLocationId(id)
+            loadLocations()
+            onCreated()
+        }
+    }
+
     /** Applies an edit to the MasterDNS (DNS tunnel) config and keeps [editingConfig] in sync. */
     fun updateMasterDns(transform: (MasterDnsConfig) -> MasterDnsConfig) {
         val updated = transform(editingMasterDns)
@@ -846,6 +956,9 @@ class LocationViewModel(
 
     fun onEngineChanged(engine: EngineType) {
         isVlessEngine = false
+        isSstpEngine = false
+        isNaiveEngine = false
+        isHysteria2Engine = false
         if (isWireguardEngine) {
             // Leaving AmneziaWG/WG: hand back the proxy it replaced (nothing for a location that was always WG).
             editingConfig = editingConfig.copy(proxy = wgStashedProxy)
@@ -889,6 +1002,12 @@ class LocationViewModel(
         } else if (previous == EngineType.Snolc) {
             editingConfig = editingConfig.copy(snolc = null)
         }
+        if (engine == EngineType.Zapret) {
+            editingConfig = editingConfig.copy(zapret = editingZapret)
+            if (editingName.isBlank()) editingName = ZapretConfig.DEFAULT_LOCATION_NAME
+        } else if (previous == EngineType.Zapret) {
+            editingConfig = editingConfig.copy(zapret = null)
+        }
     }
 
     /** Manual VLESS form: applies [edit] to the main proxy (a fresh VLESS profile when there is none). */
@@ -896,6 +1015,36 @@ class LocationViewModel(
         val profile = edit(editingConfig.proxy?.takeIf { it.type == ProxyProfile.TYPE_VLESS } ?: ProxyProfile())
         editingConfig = editingConfig.copy(proxy = profile)
         editingProxyLink = ShareLinkComposer.compose(profile).orEmpty() // display-only, like the pasted link
+        proxyError = null
+    }
+
+    /** Manual SSTP form: applies [edit] to the main proxy (a fresh SSTP profile when there is none). */
+    fun editSstp(edit: (ProxyProfile) -> ProxyProfile) {
+        val current = editingConfig.proxy?.takeIf { it.type == ProxyProfile.TYPE_SSTP }
+            ?: ProxyProfile(type = ProxyProfile.TYPE_SSTP, serverPort = 443)
+        val profile = edit(current).copy(type = ProxyProfile.TYPE_SSTP)
+        editingConfig = editingConfig.copy(proxy = profile)
+        editingProxyLink = ShareLinkComposer.compose(profile).orEmpty()
+        proxyError = null
+    }
+
+    /** Manual Naïve form: applies [edit] to the main proxy (a fresh Naïve profile when there is none). */
+    fun editNaive(edit: (ProxyProfile) -> ProxyProfile) {
+        val current = editingConfig.proxy?.takeIf { it.type == ProxyProfile.TYPE_NAIVE }
+            ?: ProxyProfile(type = ProxyProfile.TYPE_NAIVE, serverPort = 443)
+        val profile = edit(current).copy(type = ProxyProfile.TYPE_NAIVE)
+        editingConfig = editingConfig.copy(proxy = profile)
+        editingProxyLink = ShareLinkComposer.compose(profile).orEmpty()
+        proxyError = null
+    }
+
+    /** Manual Hysteria 2 form: applies [edit] to the main proxy (a fresh Hysteria 2 profile when there is none). */
+    fun editHysteria2(edit: (ProxyProfile) -> ProxyProfile) {
+        val current = editingConfig.proxy?.takeIf { it.type == ProxyProfile.TYPE_HYSTERIA2 }
+            ?: ProxyProfile(type = ProxyProfile.TYPE_HYSTERIA2, serverPort = 443, security = ProxyProfile.SECURITY_TLS)
+        val profile = edit(current).copy(type = ProxyProfile.TYPE_HYSTERIA2, security = ProxyProfile.SECURITY_TLS)
+        editingConfig = editingConfig.copy(proxy = profile)
+        editingProxyLink = ShareLinkComposer.compose(profile).orEmpty()
         proxyError = null
     }
 
@@ -908,14 +1057,34 @@ class LocationViewModel(
             proxyError = null
             return
         }
-        val profile = ShareLinkParser.parse(trimmed) ?: rawOutboundProfile(trimmed)
+        val profile = ShareLinkParser.parse(trimmed) ?: rawOutboundProfile(trimmed) ?: sstpHostFallback(trimmed)
         if (profile != null && profile.isComplete()) {
             editingConfig = editingConfig.copy(proxy = profile)
+            if (profile.type == ProxyProfile.TYPE_VLESS) isVlessEngine = true
+            if (profile.type == ProxyProfile.TYPE_SSTP) isSstpEngine = true
+            if (profile.type == ProxyProfile.TYPE_NAIVE) isNaiveEngine = true
+            if (profile.type == ProxyProfile.TYPE_HYSTERIA2) isHysteria2Engine = true
             proxyError = null
         } else {
             editingConfig = editingConfig.copy(proxy = null)
             proxyError = "Unrecognized proxy link or sing-box config"
         }
+    }
+
+    /** In SSTP mode, allow pasting `https://xxxxx.netcraze.link/` or bare `host[:port]` into the link box. */
+    private fun sstpHostFallback(trimmed: String): ProxyProfile? {
+        if (!isSstpEngine && editingConfig.proxy?.type != ProxyProfile.TYPE_SSTP) return null
+        if (trimmed.contains("://") && !trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) {
+            return null
+        }
+        val host = org.olcbox.app.vpn.SstpConfigJson.sanitizeServerHost(trimmed)
+        if (host.isBlank() || host.contains(' ')) return null
+        val cur = editingConfig.proxy?.takeIf { it.type == ProxyProfile.TYPE_SSTP }
+        return (cur ?: ProxyProfile(type = ProxyProfile.TYPE_SSTP, serverPort = 443)).copy(
+            type = ProxyProfile.TYPE_SSTP,
+            server = host,
+            serverPort = cur?.serverPort?.takeIf { it in 1..65535 } ?: 443,
+        )
     }
 
     /**
@@ -953,6 +1122,66 @@ class LocationViewModel(
             proxyError = null
         }
         isVlessEngine = true
+        isSstpEngine = false
+        isNaiveEngine = false
+        isHysteria2Engine = false
+    }
+
+    /** The «SSTP» entry of the type picker: a Standard location whose main proxy is a hand-made SSTP. */
+    var isSstpEngine by mutableStateOf(false)
+        private set
+
+    fun onSstpEngineSelected() {
+        if (isSstpEngine) return
+        onEngineChanged(EngineType.Standard)
+        if (editingConfig.proxy?.type != ProxyProfile.TYPE_SSTP) {
+            val sstpProfile = ProxyProfile(type = ProxyProfile.TYPE_SSTP, serverPort = 443)
+            editingConfig = editingConfig.copy(proxy = sstpProfile)
+            editingProxyLink = ShareLinkComposer.compose(sstpProfile).orEmpty()
+            proxyError = null
+        }
+        isSstpEngine = true
+        isVlessEngine = false
+        isNaiveEngine = false
+        isHysteria2Engine = false
+    }
+
+    /** The «Naïve» entry of the type picker: a Standard location whose main proxy is a hand-made Naïve. */
+    var isNaiveEngine by mutableStateOf(false)
+        private set
+
+    fun onNaiveEngineSelected() {
+        if (isNaiveEngine) return
+        onEngineChanged(EngineType.Standard)
+        if (editingConfig.proxy?.type != ProxyProfile.TYPE_NAIVE) {
+            val naiveProfile = ProxyProfile(type = ProxyProfile.TYPE_NAIVE, serverPort = 443)
+            editingConfig = editingConfig.copy(proxy = naiveProfile)
+            editingProxyLink = ShareLinkComposer.compose(naiveProfile).orEmpty()
+            proxyError = null
+        }
+        isNaiveEngine = true
+        isVlessEngine = false
+        isSstpEngine = false
+        isHysteria2Engine = false
+    }
+
+    /** The «Hysteria 2» entry of the type picker: a Standard location whose main proxy is a hand-made Hysteria 2. */
+    var isHysteria2Engine by mutableStateOf(false)
+        private set
+
+    fun onHysteria2EngineSelected() {
+        if (isHysteria2Engine) return
+        onEngineChanged(EngineType.Standard)
+        if (editingConfig.proxy?.type != ProxyProfile.TYPE_HYSTERIA2) {
+            val hy2Profile = ProxyProfile(type = ProxyProfile.TYPE_HYSTERIA2, serverPort = 443, security = ProxyProfile.SECURITY_TLS)
+            editingConfig = editingConfig.copy(proxy = hy2Profile)
+            editingProxyLink = ShareLinkComposer.compose(hy2Profile).orEmpty()
+            proxyError = null
+        }
+        isHysteria2Engine = true
+        isVlessEngine = false
+        isSstpEngine = false
+        isNaiveEngine = false
     }
 
     /** Picks the AmneziaWG/WG engine: an empty AmneziaWG template to fill in or paste over. */
@@ -1157,8 +1386,7 @@ class LocationViewModel(
 
     fun saveEditing(onComplete: () -> Unit) {
         validateName(editingName)
-        // olcRTC fields are only required for Stealth/Chain engines.
-        if (editingConfig.engine != EngineType.Standard) {
+        if (editingConfig.engine == EngineType.Stealth || editingConfig.engine == EngineType.Chain) {
             validateServer(editingConfig.id)
             validateKey(editingConfig.key)
         } else {
@@ -1172,6 +1400,20 @@ class LocationViewModel(
             isSaving = true
 
             val finalConfig = editingConfig.copy(name = editingName).normalized()
+
+            if (finalConfig.engine == EngineType.Zapret) {
+                val otherZapret = locations.firstOrNull {
+                    it.config?.engine == EngineType.Zapret && it.storageId != editingId
+                }
+                if (otherZapret != null) {
+                    locationsRepository.setActiveLocationId(otherZapret.storageId)
+                    loadLocations()
+                    delay(300)
+                    onComplete()
+                    isSaving = false
+                    return@launch
+                }
+            }
 
             // Dedup on add: if this is a brand-new location identical to one already saved, just select
             // the existing one instead of creating a duplicate.
@@ -1298,7 +1540,8 @@ class LocationViewModel(
             // connected) — NEVER treat them as unreachable / delete them.
             .filter {
                 it.config?.engine != EngineType.VkTurn && it.config?.engine != EngineType.MasterDns &&
-                    it.config?.engine != EngineType.OpenFlux && it.config?.engine != EngineType.Snolc
+                    it.config?.engine != EngineType.OpenFlux && it.config?.engine != EngineType.Snolc &&
+                        it.config?.engine != EngineType.Zapret
             }
             .map { it.storageId }
             .filter { pings.containsKey(it) && pings[it] == null }

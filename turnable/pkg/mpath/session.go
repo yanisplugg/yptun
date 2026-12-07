@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"slices"
 	"sync"
 	"time"
 )
@@ -82,7 +83,7 @@ func (c *Config) withDefaults() *Config {
 		out.DatagramQueue = 256
 	}
 	def(&out.DelayTarget, 80*time.Millisecond)
-	def(&out.DatagramAge, 300*time.Millisecond)
+	def(&out.DatagramAge, 150*time.Millisecond)
 	if out.Logger == nil {
 		out.Logger = slog.Default()
 	}
@@ -216,9 +217,16 @@ type Session struct {
 	frags       map[uint16]*fragBuf     // partially reassembled datagrams by ID
 
 	stats SessionStats // counters
+	cc    *shared      // session-wide pacer against the shared bottleneck
+
+	fairDg, fairData int // bytes of datagrams and new data sent while both were waiting
 
 	lastAlive     time.Time      // when a path was last alive, for the grace period
+	lastAck       time.Time      // when any path last had something newly acknowledged
+	stallEnd      time.Time      // when the last session-wide ACK silence ended; paths get a fresh deadline from then
 	lastHouse     time.Time      // last housekeeping run
+	lastCCLog     time.Time      // last debug log of the shared controller
+	loggedStats   SessionStats   // counters at that log
 	notifyCh      chan struct{}  // wakes the send loop
 	closed        chan struct{}  // closed when the session ends
 	closeOnce     sync.Once      // guards close
@@ -251,7 +259,10 @@ func newSession(cfg *Config, k *keys, id []byte, isClient bool) *Session {
 		notifyCh:  make(chan struct{}, 1),
 		closed:    make(chan struct{}),
 		lastAlive: time.Now(),
+		lastAck:   time.Now(),
+		cc:        newShared(time.Now()),
 	}
+	s.cc.note = func(msg string, args ...any) { s.log.Debug(msg, args...) }
 	s.advertised = uint32(cfg.RecvWindow)
 	s.sendCond = sync.NewCond(&s.mu)
 	s.readCond = sync.NewCond(&s.mu)
@@ -286,9 +297,14 @@ func (s *Session) notify() {
 	}
 }
 
-// attach registers a handshaken conn as a path and starts reading it
-func (s *Session) attach(conn net.Conn) *path {
+// attach registers a handshaken conn as a path and starts reading it; a closed session just closes conn
+func (s *Session) attach(conn net.Conn) {
 	s.mu.Lock()
+	if s.isClosed() {
+		s.mu.Unlock()
+		_ = conn.Close()
+		return
+	}
 	p := newPath(s.nextPathID, conn, s.cfg, time.Now())
 	s.nextPathID++
 	s.paths = append(s.paths, p)
@@ -300,7 +316,6 @@ func (s *Session) attach(conn net.Conn) *path {
 	s.log.Debug("mpath path attached", "path", p.id, "alive", alive)
 	go s.readLoop(p)
 	s.notify()
-	return p
 }
 
 // aliveCount returns the number of live paths; caller holds mu
@@ -394,8 +409,7 @@ func (s *Session) Write(b []byte) (int, error) {
 	return n, nil
 }
 
-// sendLimitLocked returns how many bytes Write may buffer: enough to keep the paths busy plus a short queue
-// a fixed deep buffer would sit in front of the pacer as seconds of latency for every stream sharing the session
+// sendLimitLocked returns how many bytes Write may buffer: enough to keep the session pacing rate busy plus a short queue
 func (s *Session) sendLimitLocked() int {
 	now := time.Now()
 	var rate float64
@@ -405,15 +419,20 @@ func (s *Session) sendLimitLocked() int {
 			continue
 		}
 		rate += p.rate(now)
-		rtt = max(rtt, p.rtt())
+		if p.minRTT > 0 {
+			rtt = max(rtt, p.minRTT)
+		} else {
+			rtt = max(rtt, p.rtt())
+		}
 	}
+	rate = min(rate, s.cc.rate)
 	lim := int(rate * (rtt + sendQueueDelay).Seconds())
 	return min(max(lim, minSendBuffer), s.cfg.SendBuffer)
 }
 
 const (
 	minSendBuffer  = 96 * 1024              // smallest send buffer, so a slow link still gets a few segments in flight
-	sendQueueDelay = 150 * time.Millisecond // queueing allowed in the send buffer on top of one round trip
+	sendQueueDelay = 100 * time.Millisecond // queueing allowed in the send buffer on top of one round trip
 )
 
 // Read reads in-order bytes from the reliable stream
@@ -692,7 +711,9 @@ func (s *Session) handlePacket(p *path, b []byte) []byte {
 
 // onAckLocked applies an ACK on p: frees delivered segments, requeues lost ones, revives a dead path
 func (s *Session) onAckLocked(p *path, now time.Time, largest uint32, delay time.Duration, bitmap uint64) {
+	before := p.delivered
 	lost, acked, n := p.onAck(now, largest, delay, bitmap)
+	s.cc.onAcked(int(p.delivered - before))
 	for _, seg := range acked {
 		if seg.acked {
 			continue
@@ -707,6 +728,15 @@ func (s *Session) onAckLocked(p *path, now time.Time, largest uint32, delay time
 		s.sendCond.Broadcast()
 	}
 	s.requeueLocked(lost)
+	if n > 0 {
+		if now.Sub(s.lastAck) > s.cfg.DeadTimeout/2 {
+			s.stallEnd = now
+			for _, q := range s.paths {
+				q.ptoCount, q.lastPTO = 0, time.Time{} // the link is back: probe every path now instead of waiting out a backed-off timeout
+			}
+		}
+		s.lastAck = now
+	}
 	if n > 0 && p.dead {
 		p.dead = false
 		p.ceiling = 0
@@ -898,6 +928,7 @@ func (s *Session) elicitingLocked(p *path, now time.Time, flags byte, seg *segme
 		copy(plain[hdrLen+4:], dgram)
 	}
 	if paced {
+		s.cc.onSend(now, size+sealOverhead, s.cfg.PacingBurst)
 		p.outq = append(p.outq, queued{due: due, plain: plain})
 		return nil
 	}
@@ -969,7 +1000,13 @@ func (s *Session) housekeepingLocked(now time.Time, out []outPkt) []outPkt {
 		return out
 	}
 	s.lastHouse = now
+	s.tickSharedLocked(now)
 
+	// a silence every path shares is the radio stalling, not paths dying: wait it out longer before giving up on them
+	deadAfter, expireAfter := s.cfg.DeadTimeout, s.cfg.PathExpiry
+	if now.Sub(s.lastAck) > s.cfg.DeadTimeout/2 {
+		deadAfter, expireAfter = deadAfter*stallPatience, expireAfter*stallPatience
+	}
 	var expired []*path
 	for _, p := range s.paths {
 		if !p.dead {
@@ -977,7 +1014,7 @@ func (s *Session) housekeepingLocked(now time.Time, out []outPkt) []outPkt {
 				s.requeueLocked(lost)
 				out = append(out, outPkt{p, s.elicitingLocked(p, now, fPing, nil, nil, true)})
 			}
-			if !p.waitingSince.IsZero() && now.Sub(p.waitingSince) > s.cfg.DeadTimeout {
+			if !p.waitingSince.IsZero() && now.Sub(max2(p.waitingSince, s.stallEnd)) > deadAfter {
 				p.dead, p.deadSince = true, now
 				s.requeueLocked(p.takeAll())
 				s.log.Info("mpath path dead", "path", p.id, "alive", s.aliveCount())
@@ -989,7 +1026,7 @@ func (s *Session) housekeepingLocked(now time.Time, out []outPkt) []outPkt {
 			}
 		}
 		if p.dead {
-			if now.Sub(p.deadSince) > s.cfg.PathExpiry {
+			if now.Sub(p.deadSince) > expireAfter {
 				expired = append(expired, p)
 				continue
 			}
@@ -1024,6 +1061,118 @@ func (s *Session) housekeepingLocked(now time.Time, out []outPkt) []outPkt {
 	return out
 }
 
+// max2 returns the later of two times
+func max2(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// stallPatience scales the death and expiry timeouts while no path at all has been acknowledged lately
+const stallPatience = 4
+
+// tickSharedLocked feeds the shared controller the median standing queue delay and typical baseline RTT of the live paths
+func (s *Session) tickSharedLocked(now time.Time) {
+	var base time.Duration
+	var nb int
+	qs := make([]time.Duration, 0, len(s.paths))
+	for _, p := range s.paths {
+		if p.dead || p.removed {
+			continue
+		}
+		if p.qSeen {
+			qs = append(qs, p.qMin)
+		}
+		if p.minRTT > 0 {
+			base += p.minRTT
+			nb++
+		}
+	}
+	// the median ignores a single throttled path: a shared bottleneck queues every path alike
+	var q time.Duration
+	if len(qs) > 0 {
+		slices.Sort(qs)
+		q = qs[(len(qs)-1)/2]
+	}
+	if nb > 0 {
+		base /= time.Duration(nb)
+	} else {
+		base = s.cfg.InitialRTT
+	}
+	if now.Sub(s.cc.ivStart) < max(base, sharedMinWindow) {
+		return
+	}
+	for _, p := range s.paths {
+		p.qSeen = false
+	}
+	var maxRate float64
+	if s.cfg.MaxRate > 0 {
+		maxRate = s.cfg.MaxRate * float64(max(s.aliveCount(), 1))
+	}
+	s.cc.tick(now, q, base, maxRate)
+	s.logSharedLocked(now, q, base)
+}
+
+// logSharedLocked logs the shared controller, the session and each path once a second at debug level
+func (s *Session) logSharedLocked(now time.Time, q, base time.Duration) {
+	if now.Sub(s.lastCCLog) < time.Second || !s.log.Enabled(context.Background(), slog.LevelDebug) {
+		return
+	}
+	if s.cc.st.sent == 0 && s.cc.st.acked == 0 && s.sendBuffered == 0 && len(s.dgOut) == 0 {
+		return // idle: nothing to debug
+	}
+	el := now.Sub(s.lastCCLog).Seconds()
+	if s.lastCCLog.IsZero() {
+		el = 1
+	}
+	s.lastCCLog = now
+	kbs := func(b int) int { return int(float64(b) / el / 1024) }
+	cc, st := s.cc, s.cc.st
+	cc.st = sharedStats{}
+	var headBlocked bool
+	if len(s.queue) > 0 {
+		headBlocked = int32(s.queue[0].seq-s.peerLimit) >= 0
+	}
+	prev := s.loggedStats
+	s.loggedStats = s.stats
+	s.log.Debug("mpath shared",
+		"rate_kbs", int(cc.rate/1024), "rate_min_kbs", int(st.minRate/1024), "rate_max_kbs", int(st.maxRate/1024),
+		"bw_kbs", int(cc.bandwidth(now)/1024), "recent_kbs", int(cc.recent/1024),
+		"sent_kbs", kbs(st.sent), "acked_kbs", kbs(st.acked),
+		"q", q, "target", cc.target, "base", base, "high", cc.high, "stale_ok", cc.staleOK,
+		"startup", cc.startup, "probing", cc.probing, "drain", cc.drain, "cool", cc.cool,
+		"probe_ok", st.probeOK, "probe_fail", st.probeFail, "probe_abort", st.probeAbort, "drain_queue", st.drainQueue, "stale_cuts", st.stale,
+		"pacer_backlog", cc.backlog(now), "send_limit", s.sendLimitLocked(), "buffered", s.sendBuffered,
+		"queue", len(s.queue), "retrans_queue", len(s.retrans), "dg_queue", len(s.dgOut), "unacked", len(s.unacked),
+		"window_blocked", headBlocked, "since_ack", now.Sub(s.lastAck).Round(time.Millisecond),
+		"segments", s.stats.SegmentsSent-prev.SegmentsSent, "retransmits", s.stats.Retransmits-prev.Retransmits,
+		"dg_dropped", s.stats.DatagramsDrop-prev.DatagramsDrop, "dg_in_dropped", s.stats.DatagramsInDrop-prev.DatagramsInDrop,
+		"dup_segments", s.stats.DupSegments-prev.DupSegments, "alive", s.aliveCount(), "paths", len(s.paths))
+	for _, p := range s.paths {
+		d := p.stats
+		pel := now.Sub(p.loggedAt).Seconds()
+		if p.loggedAt.IsZero() || pel <= 0 {
+			pel = el
+		}
+		pkbs := func(b uint64) int { return int(float64(b) / pel / 1024) }
+		quiet := d.BytesSent == p.logged.BytesSent && d.BytesAcked == p.logged.BytesAcked && d.PacketsLost == p.logged.PacketsLost && p.inflight == 0 && !p.dead
+		p.logged, p.loggedAt, p.loggedCaps = d, now, [2]int{p.capLoss, p.capDelay}
+		if quiet {
+			continue
+		}
+		gain := gainCycle[p.gainIdx]
+		s.log.Debug("mpath path", "path", p.id, "dead", p.dead,
+			"rate_kbs", int(p.rate(now)/1024), "bw_kbs", int(p.bw.max(now)/1024), "gain", gain, "demand", p.demand,
+			"ceiling_kbs", int(p.ceiling/1024), "cap_found", p.capFound, "loss_caps", p.capLoss-p.loggedCaps[0], "delay_caps", p.capDelay-p.loggedCaps[1],
+			"srtt", p.srtt.Round(time.Millisecond), "rttvar", p.rttvar.Round(time.Millisecond), "min_rtt", p.minRTT.Round(time.Millisecond), "q_min", p.qMin.Round(time.Millisecond),
+			"inflight", p.inflight, "cwnd", p.cwnd(now), "backlog", p.backlog(now).Round(time.Millisecond), "outq", len(p.outq), "sent_pkts", len(p.sent),
+			"sent_kbs", pkbs(d.BytesSent-p.logged.BytesSent), "acked_kbs", pkbs(d.BytesAcked-p.logged.BytesAcked),
+			"lost", d.PacketsLost-p.logged.PacketsLost, "recvd", d.PacketsRecvd-p.logged.PacketsRecvd,
+			"pto", p.ptoCount, "since_ack", now.Sub(p.lastAckTime).Round(time.Millisecond))
+	}
+}
+
 // bestPathLocked returns the live path with the earliest arrival; forData also requires pacer and window room
 func (s *Session) bestPathLocked(now time.Time, forData bool) *path {
 	var best *path
@@ -1055,7 +1204,7 @@ func (s *Session) bestNonProbingLocked(now time.Time) *path {
 	return best
 }
 
-// nextPayloadLocked peeks at the next thing to send: a retransmission, a datagram or new data
+// nextPayloadLocked peeks at the next thing to send: a retransmission, then datagrams and new data taking turns by bytes so a fixed-rate datagram flood cannot starve the stream
 func (s *Session) nextPayloadLocked(now time.Time) (seg *segment, dgram []byte, ok bool) {
 	for len(s.retrans) > 0 && s.retrans[0].acked {
 		s.retrans[0].queued = false
@@ -1070,10 +1219,18 @@ func (s *Session) nextPayloadLocked(now time.Time) (seg *segment, dgram []byte, 
 		s.dgOut = s.dgOut[1:]
 		s.stats.DatagramsDrop++
 	}
-	if len(s.dgOut) > 0 {
+	dataReady := len(s.queue) > 0 && int32(s.queue[0].seq-s.peerLimit) < 0
+	switch {
+	case len(s.dgOut) > 0 && dataReady:
+		if s.fairDg > s.fairData {
+			return s.queue[0], nil, true
+		}
 		return nil, s.dgOut[0].data, true
-	}
-	if len(s.queue) > 0 && int32(s.queue[0].seq-s.peerLimit) < 0 {
+	case len(s.dgOut) > 0:
+		s.fairDg, s.fairData = 0, 0
+		return nil, s.dgOut[0].data, true
+	case dataReady:
+		s.fairDg, s.fairData = 0, 0
 		return s.queue[0], nil, true
 	}
 	return nil, nil, false
@@ -1086,7 +1243,7 @@ const maxBatch = 256
 func (s *Session) scheduleLocked(now time.Time, out []outPkt) ([]outPkt, time.Duration) {
 	for n := 0; n < maxBatch; n++ {
 		seg, dgram, ok := s.nextPayloadLocked(now)
-		if !ok {
+		if !ok || s.cc.backlog(now) > s.cfg.QueueHorizon {
 			break
 		}
 		p := s.bestPathLocked(now, true)
@@ -1104,6 +1261,7 @@ func (s *Session) scheduleLocked(now time.Time, out []outPkt) ([]outPkt, time.Du
 		case dgram != nil:
 			s.dgOut[0] = queuedDgram{}
 			s.dgOut = s.dgOut[1:]
+			s.fairDg += len(dgram)
 			s.stats.DatagramsSent++
 			s.elicitingLocked(p, now, fDgram, nil, dgram, appLimited)
 		case seg.queued:
@@ -1117,6 +1275,7 @@ func (s *Session) scheduleLocked(now time.Time, out []outPkt) ([]outPkt, time.Du
 			s.queue[0] = nil
 			s.queue = s.queue[1:]
 			seg.sent = true
+			s.fairData += len(seg.data)
 			s.stats.SegmentsSent++
 			s.elicitingLocked(p, now, fData, seg, nil, appLimited)
 		}

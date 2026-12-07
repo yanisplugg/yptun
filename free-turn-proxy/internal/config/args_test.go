@@ -23,9 +23,9 @@ func TestClientArgsRoundTrip(t *testing.T) {
 		{"dns", append(validClientArgs(), "-dns-mode", "doh", "-dns-servers", "1.1.1.1,8.8.8.8:53")},
 		{"turn override", append(validClientArgs(), "-turn", "5.5.5.5", "-port", "3478")},
 		{"tuning", append(validClientArgs(), "-n", "3", "-streams-per-cred", "4")},
-		{"vk extras", append(validClientArgs(), "-manual-captcha", "-platform", "mobile")},
+		{"vk extras", append(validClientArgs(), "-vk-cookies-file", "/tmp/vk_session.json", "-platform", "mobile")},
 		{"multi links", []string{"-peer", "1.2.3.4:5000", "-links", "https://vk.ru/call/join/A,https://vk.ru/call/join/B"}},
-		{"misc", append(validClientArgs(), "-client-id", "deadbeef", "-listen", "127.0.0.1:1080", "-debug")},
+		{"misc", append(validClientArgs(), "-client-id", "deadbeef", "-listen", "127.0.0.1:1080", "-routes", "-debug")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

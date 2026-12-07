@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/pion/transport/v4"
+	"github.com/pion/transport/v5"
 	"github.com/samosvalishe/free-turn-proxy/internal/netctl"
 )
 
@@ -74,6 +74,9 @@ func (DirectNet) Dial(network, address string) (net.Conn, error) {
 }
 
 func (DirectNet) DialUDP(network string, laddr, raddr *net.UDPAddr) (transport.UDPConn, error) {
+	if raddr == nil {
+		return nil, fmt.Errorf("netconn: missing remote UDP address")
+	}
 	d := &net.Dialer{Control: netctl.Apply}
 	if laddr != nil {
 		d.LocalAddr = laddr
@@ -91,6 +94,9 @@ func (DirectNet) DialUDP(network string, laddr, raddr *net.UDPAddr) (transport.U
 }
 
 func (DirectNet) DialTCP(network string, laddr, raddr *net.TCPAddr) (transport.TCPConn, error) {
+	if raddr == nil {
+		return nil, fmt.Errorf("netconn: missing remote TCP address")
+	}
 	d := &net.Dialer{Control: netctl.Apply}
 	if laddr != nil {
 		d.LocalAddr = laddr

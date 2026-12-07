@@ -154,12 +154,18 @@ object SingBoxConfig {
         // instead of an external tun2socks. Required for per-process split tunneling — only the
         // TUN owner can attribute connections to processes. Needs admin/root.
         tunMode: Boolean = false,
+        // Include an IPv6 address on the synthetic TUN adapter (`tunMode` only). Windows hosts where
+        // IPv6 is disabled on the adapter/system reject `SetIPAddressesForFamily(AF_INET6)` with
+        // "Element not found", so callers can disable it upfront or on fallback retry.
+        tunIpv6: Boolean = true,
         // Per-process split tunneling (desktop analog of Android's per-app VPN): exe names matched
         // with sing-box `process_name` rules. Only effective with [tunMode].
         // "proxy_selected" → ONLY listed processes go through the proxy (everything else direct);
         // "bypass_selected" → listed processes go direct (everything else through the proxy).
         splitTunnelMode: String = SPLIT_TUNNEL_ALL,
         splitTunnelProcesses: List<String> = emptyList(),
+        // Always-direct process names in tunMode (e.g. our own process when Zapret runs in-process).
+        extraBypassProcesses: List<String> = emptyList(),
         // Desktop only, [tunMode] only: upstream server IPs carved OUT of the TUN's auto_route, so an
         // engine's own traffic never loops through the tunnel it provides. Android does this with
         // VpnService.protect(); desktop has no protect, and auto_detect_interface only binds sing-box's
@@ -333,7 +339,7 @@ object SingBoxConfig {
                         put("tag", TUN_IN_TAG)
                         putJsonArray("address") {
                             add("172.19.0.1/28")
-                            add("fdfe:dcba:9876::1/126")
+                            if (tunIpv6) add("fdfe:dcba:9876::1/126")
                         }
                         // Match Hiddify's proven Windows defaults. The "mixed" stack uses the OS native
                         // TCP stack (gVisor only for UDP) — pure gVisor TCP in userspace was dropping
@@ -346,7 +352,7 @@ object SingBoxConfig {
                         // Host routes around the tunnel for the engines' own upstreams (see the param).
                         val excluded = tunExcludeAddresses
                             .map { it.trim() }
-                            .filter { it.isNotEmpty() }
+                            .filter { it.isNotEmpty() && (tunIpv6 || ':' !in it) }
                             .map { if ('/' in it) it else if (':' in it) "$it/128" else "$it/32" }
                             .distinct()
                         if (excluded.isNotEmpty()) {
@@ -555,10 +561,23 @@ object SingBoxConfig {
                     ) {
                         addJsonObject { put("action", "sniff") }
                     }
+                    // Extra internal host processes (e.g. embedded Zapret in TUN front mode) must bypass
+                    // BOTH hijack-dns and proxy routing so their DoH/outbound sockets never loop back in.
+                    val extraDirectProcesses = extraBypassProcesses.filter { it.isNotBlank() }.distinct()
+                    if (tunMode && extraDirectProcesses.isNotEmpty()) {
+                        addJsonObject {
+                            putJsonArray("process_name") { extraDirectProcesses.forEach { add(it) } }
+                            put("outbound", directTag)
+                        }
+                    }
                     if (tunMode || hijackDns) {
-                        // System DNS queries arriving via the TUN are answered by sing-box itself.
+                        // System DNS queries arriving via the TUN or TPROXY are answered by sing-box itself.
                         addJsonObject {
                             putJsonArray("protocol") { add("dns") }
+                            put("action", "hijack-dns")
+                        }
+                        addJsonObject {
+                            putJsonArray("port") { add(53) }
                             put("action", "hijack-dns")
                         }
                     }

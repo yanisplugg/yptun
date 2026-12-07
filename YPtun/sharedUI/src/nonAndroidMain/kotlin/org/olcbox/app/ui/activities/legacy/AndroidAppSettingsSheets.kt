@@ -206,7 +206,9 @@ fun AppSettingsSheet(
     onUnsecuredPortSaved: (Int) -> Unit,
     onSplitTunnelModeSelected: (AndroidSplitTunnelMode) -> Unit,
     onSplitTunnelAppToggled: (AndroidSplitTunnelList, String) -> Unit,
-    onSplitTunnelAppsSelected: (AndroidSplitTunnelList, Set<String>) -> Unit
+    onSplitTunnelAppsSelected: (AndroidSplitTunnelList, Set<String>) -> Unit,
+    onColoredPingChanged: ((Boolean) -> Unit)? = null,
+    onAnimatedGlowChanged: ((Boolean) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -303,7 +305,9 @@ fun AppSettingsSheet(
                     onApplicationLogsClick = { route = AppSettingsRoute.ApplicationLogs },
                     onPrivacyClick = { route = AppSettingsRoute.Privacy },
                     experimentalUnlocked = appBehavior.experimentalUnlocked,
-                    onExperimentalClick = { route = AppSettingsRoute.Experimental }
+                    onExperimentalClick = { route = AppSettingsRoute.Experimental },
+                    onColoredPingChanged = onColoredPingChanged,
+                    onAnimatedGlowChanged = onAnimatedGlowChanged
                 )
 
                 AppSettingsRoute.Privacy -> PrivacyContent(
@@ -714,6 +718,8 @@ private fun AppSettingsHubContent(
     onPrivacyClick: () -> Unit = {},
     experimentalUnlocked: Boolean = false,
     onExperimentalClick: () -> Unit = {},
+    onColoredPingChanged: ((Boolean) -> Unit)? = null,
+    onAnimatedGlowChanged: ((Boolean) -> Unit)? = null,
     scrollState: androidx.compose.foundation.ScrollState
 ) {
     val s = LocalStrings.current
@@ -749,6 +755,30 @@ private fun AppSettingsHubContent(
             checked = lightThemeEnabled,
             enabled = true,
             onCheckedChange = onLightThemeChanged
+        )
+
+        SettingsSwitchRow(
+            title = s.coloredPingTitle,
+            value = if (ThemeState.coloredPingByLatency) s.coloredPingOn else s.coloredPingOff,
+            icon = Icons.Outlined.Bolt,
+            checked = ThemeState.coloredPingByLatency,
+            enabled = true,
+            onCheckedChange = {
+                ThemeState.coloredPingByLatency = it
+                onColoredPingChanged?.invoke(it)
+            }
+        )
+
+        SettingsSwitchRow(
+            title = s.animatedGlowTitle,
+            value = if (ThemeState.animatedConnectGlow) s.animatedGlowOn else s.animatedGlowOff,
+            icon = Icons.Outlined.Tune,
+            checked = ThemeState.animatedConnectGlow,
+            enabled = true,
+            onCheckedChange = {
+                ThemeState.animatedConnectGlow = it
+                onAnimatedGlowChanged?.invoke(it)
+            }
         )
 
         if (!dynamicThemeEnabled) {
@@ -949,6 +979,13 @@ private fun AppSettingsHubContent(
             )
             SettingsGroupDivider()
             SettingsGroupRow(
+                title = s.coreVersion("Zapret", org.olcbox.app.vpn.CoreVersions.ZAPRET),
+                icon = Icons.Outlined.Tune,
+                enabled = true,
+                showChevron = false
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
                 title = s.hwid(hwid.ifBlank { "—" }),
                 icon = Icons.Rounded.Key,
                 enabled = hwid.isNotBlank(),
@@ -974,6 +1011,13 @@ private fun AppSettingsHubContent(
                 icon = Icons.Outlined.Shield,
                 enabled = true,
                 onClick = { SettingsPlatform.openUri("https://t.me/YPtun") }
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
+                title = s.featuresGuideTitle,
+                icon = Icons.Outlined.Shield,
+                enabled = true,
+                onClick = { SettingsPlatform.openUri(org.olcbox.app.DonationInfo.FEATURES_DOCS_URL) }
             )
         }
 
@@ -3126,14 +3170,36 @@ private fun RoutingContent(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 SettingsSectionLabel(s.presets)
+                val globalId = routingProfilesState.globalProfileId.orEmpty()
+                val isRuDirect = (globalId == org.olcbox.app.data.model.RoutingProfile.DEFAULT_RU_DIRECT_ID || (bypassRu && globalId.isEmpty())) &&
+                    !bypassCn && !blockAds
+                val isCnDirect = (globalId == org.olcbox.app.data.model.RoutingProfile.PRESET_CN_DIRECT_ID || (bypassCn && globalId.isEmpty())) &&
+                    !bypassRu && !blockAds
+                val isIrDirect = globalId == org.olcbox.app.data.model.RoutingProfile.PRESET_IR_DIRECT_ID &&
+                    !bypassRu && !bypassCn && !blockAds
+                val isAdsBlock = blockAds && !bypassRu && !bypassCn && globalId.isEmpty()
+                val isRuAds = (globalId == org.olcbox.app.data.model.RoutingProfile.DEFAULT_RU_DIRECT_ID || (bypassRu && globalId.isEmpty())) &&
+                    blockAds && !bypassCn
+                val isAllVpn = !bypassRu && !bypassCn && !blockAds && globalId.isEmpty()
+
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
-                        selected = false,
-                        onClick = { bypassLan = true; bypassRu = true; bypassCn = false; blockAds = false },
+                        selected = isRuDirect,
+                        onClick = {
+                            bypassLan = true; bypassRu = true; bypassCn = false; blockAds = false
+                            val ruProfile = routingProfilesState.profileById(org.olcbox.app.data.model.RoutingProfile.DEFAULT_RU_DIRECT_ID)
+                                ?: org.olcbox.app.data.model.RoutingProfile.russiaDirect(s.presetRuDirect)
+                            onSaveProfile(ruProfile)
+                            onSetGlobal(ruProfile.id)
+                            if (ruProfile.geoipUrl.isNotBlank() && ruProfile.geositeUrl.isNotBlank()) {
+                                onSetGeoSources(ruProfile.geoipUrl, ruProfile.geositeUrl)
+                            }
+                            onUpdateGeo()
+                        },
                         label = { Text(s.presetRuDirect) }
                     )
                     FilterChip(
-                        selected = false,
+                        selected = isCnDirect,
                         onClick = {
                             bypassLan = true; bypassRu = false; bypassCn = true; blockAds = false
                             val cnProfile = org.olcbox.app.data.model.RoutingProfile.chinaDirect(s.presetCnDirect)
@@ -3147,7 +3213,7 @@ private fun RoutingContent(
                         label = { Text(s.presetCnDirect) }
                     )
                     FilterChip(
-                        selected = false,
+                        selected = isIrDirect,
                         onClick = {
                             bypassLan = true; bypassRu = false; bypassCn = false; blockAds = false
                             val irProfile = org.olcbox.app.data.model.RoutingProfile.iranDirect(s.presetIrDirect)
@@ -3162,18 +3228,34 @@ private fun RoutingContent(
                     )
 
                     FilterChip(
-                        selected = false,
-                        onClick = { bypassLan = true; blockAds = true; bypassRu = false },
+                        selected = isAdsBlock,
+                        onClick = {
+                            bypassLan = true; blockAds = true; bypassRu = false; bypassCn = false
+                            if (globalId.isNotEmpty()) onSetGlobal("")
+                        },
                         label = { Text(s.presetAdsBlock) }
                     )
                     FilterChip(
-                        selected = false,
-                        onClick = { bypassLan = true; bypassRu = true; blockAds = true },
+                        selected = isRuAds,
+                        onClick = {
+                            bypassLan = true; bypassRu = true; bypassCn = false; blockAds = true
+                            val ruProfile = routingProfilesState.profileById(org.olcbox.app.data.model.RoutingProfile.DEFAULT_RU_DIRECT_ID)
+                                ?: org.olcbox.app.data.model.RoutingProfile.russiaDirect(s.presetRuDirect)
+                            onSaveProfile(ruProfile)
+                            onSetGlobal(ruProfile.id)
+                            if (ruProfile.geoipUrl.isNotBlank() && ruProfile.geositeUrl.isNotBlank()) {
+                                onSetGeoSources(ruProfile.geoipUrl, ruProfile.geositeUrl)
+                            }
+                            onUpdateGeo()
+                        },
                         label = { Text(s.presetRuAds) }
                     )
                     FilterChip(
-                        selected = false,
-                        onClick = { bypassLan = true; bypassRu = false; bypassCn = false; blockAds = false },
+                        selected = isAllVpn,
+                        onClick = {
+                            bypassLan = true; bypassRu = false; bypassCn = false; blockAds = false
+                            if (globalId.isNotEmpty()) onSetGlobal("")
+                        },
                         label = { Text(s.presetAllVpn) }
                     )
                     FilterChip(
@@ -3181,6 +3263,7 @@ private fun RoutingContent(
                         onClick = {
                             bypassLan = true; bypassRu = false; bypassCn = false; blockAds = false
                             directText = ""; blockText = ""
+                            if (globalId.isNotEmpty()) onSetGlobal("")
                         },
                         label = { Text(s.presetReset) }
                     )
@@ -3784,6 +3867,29 @@ private fun ApplicationBehaviorContent(
             subtitle = s.autoConnectSubtitle,
             checked = settings.autoConnectOnLaunch
         ) { onChanged(settings.copy(autoConnectOnLaunch = it)) }
+
+        if (org.olcbox.app.ui.activities.SettingsPlatform.supportsAlwaysRunAsAdmin) {
+            val adminSub = if (org.olcbox.app.ui.activities.SettingsPlatform.isRunningElevated) {
+                s.alwaysRunAsAdminActiveSubtitle
+            } else {
+                s.alwaysRunAsAdminSubtitle
+            }
+            RoutingToggleRow(
+                title = s.alwaysRunAsAdminTitle,
+                subtitle = adminSub,
+                checked = settings.alwaysRunAsAdmin
+            ) { enabled ->
+                onChanged(settings.copy(alwaysRunAsAdmin = enabled))
+                if (enabled && !org.olcbox.app.ui.activities.SettingsPlatform.isRunningElevated) {
+                    if (!org.olcbox.app.ui.activities.SettingsPlatform.flushAndRelaunchElevated()) {
+                        if (org.olcbox.app.ui.activities.SettingsPlatform.canRelaunchElevated) {
+                            onChanged(settings.copy(alwaysRunAsAdmin = false))
+                            org.olcbox.app.ui.activities.SettingsPlatform.toast(s.alwaysRunAsAdminDeclined)
+                        }
+                    }
+                }
+            }
+        }
 
         RoutingToggleRow(
             title = s.showAutoButtonTitle,

@@ -18,6 +18,7 @@ func TestNormalizeVKLinks(t *testing.T) {
 	}{
 		{"empty", "", "", nil},
 		{"legacy link only", "", "https://vk.ru/call/join/CODE", []string{"CODE"}},
+		{"Workspace guest link", "https://calls.myteam.mail.ru/join/Test_Code-1", "", []string{"https://calls.myteam.mail.ru/join/Test_Code-1"}},
 		{"links win over legacy", "https://vk.ru/call/join/NEW", "https://vk.ru/call/join/OLD", []string{"NEW"}},
 		{"query stripped", "", "https://vk.ru/call/join/CODE?utm=1", []string{"CODE"}},
 		{"path stripped", "", "https://vk.ru/call/join/CODE/extra", []string{"CODE"}},
@@ -32,6 +33,22 @@ func TestNormalizeVKLinks(t *testing.T) {
 				t.Fatalf("normalizeVKLinks(%q, %q) = %v, want %v", tc.links, tc.link, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestWorkspaceProviderFromLink(t *testing.T) {
+	const invite = "https://calls.myteam.mail.ru/join/Test_Code-1"
+	for _, args := range [][]string{
+		{"-peer", "192.0.2.1:56382", "-links", invite},
+		{"-peer", "192.0.2.1:56382", "-provider", ProviderWorkspace, "-links", invite},
+	} {
+		cfg, err := ParseClient(args, nil)
+		if err != nil || cfg.Provider.Name != ProviderWorkspace || !reflect.DeepEqual(cfg.VK.Links, []string{invite}) {
+			t.Fatalf("expected Workspace provider and complete invite, got %v", err)
+		}
+	}
+	if _, err := ParseClient([]string{"-peer", "192.0.2.1:56382", "-links", invite + ",https://vk.ru/call/join/CODE"}, nil); err == nil {
+		t.Fatal("mixed VK Calls and Workspace links should be rejected")
 	}
 }
 

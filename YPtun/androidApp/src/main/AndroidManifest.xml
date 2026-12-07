@@ -76,6 +76,9 @@
             android:launchMode="singleInstance"
             android:windowSoftInputMode="adjustPan"
             android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+            </intent-filter>
             <!-- Deep links: yptun://import/{url|config}, yptun://control/{start|stop|restart} -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -112,6 +115,12 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <activity
+            android:name="org.olcbox.app.ui.components.VkLoginActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Launcher icons. MainActivity itself has NO launcher entry: exactly one of these aliases is
              enabled at a time (AppIcons.kt flips them from Settings → Оформление). The default alias keeps
@@ -318,6 +327,7 @@
             android:name="org.olcbox.app.vpn.service.OlcboxVpnService"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

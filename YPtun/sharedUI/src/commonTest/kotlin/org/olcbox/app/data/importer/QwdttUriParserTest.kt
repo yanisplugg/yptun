@@ -51,4 +51,74 @@ class QwdttUriParserTest {
         val again = QwdttUriParser.parse(QwdttUriParser.compose(l.name, vk))!!
         assertEquals(l, again)
     }
+
+    @Test
+    fun parsesBotConfJsonAndSubscriptionWrappers() {
+        val botJson = """
+            {
+              "name": "qWDTT - Main (51.15.1.2)",
+              "peer": "51.15.1.2",
+              "vkHashes": "ab12,cd34",
+              "workersPerHash": 9,
+              "listenPort": 9000,
+              "password": "p@ss word"
+            }
+        """.trimIndent()
+        val single = QwdttUriParser.parseJsonEntries(botJson).single()
+        assertEquals("qWDTT - Main (51.15.1.2)", single.name)
+        assertEquals("51.15.1.2", single.peer)
+        assertEquals("ab12\ncd34", single.hashes)
+        assertEquals(9, single.workers)
+        assertEquals(9000, single.listenPort)
+        assertEquals("p@ss word", single.password)
+
+        val wrapped = """
+            ```json
+            {
+              "servers": [
+                {
+                  "name": "One",
+                  "peer": "198.51.100.1",
+                  "vk_hashes": ["h1", "h2"],
+                  "workers_per_hash": 18,
+                  "listen_port": 9001,
+                  "pass": "pw1",
+                  "turn_tcp": true,
+                  "obfs": "video",
+                  "raw": true
+                },
+                {
+                  "label": "Two",
+                  "peer": "198.51.100.2:56010",
+                  "hashes": "h3;h4",
+                  "password": "pw2"
+                }
+              ]
+            }
+            ```
+        """.trimIndent()
+        val entries = QwdttUriParser.parseJsonEntries(wrapped)
+        assertEquals(2, entries.size)
+        assertEquals("One", entries[0].name)
+        assertEquals("h1\nh2", entries[0].hashes)
+        assertEquals(18, entries[0].workers)
+        assertEquals(9001, entries[0].listenPort)
+        assertTrue(entries[0].wdttPlus.rtNetworkMode)
+        assertTrue(entries[0].wdttPlus.obfsVideo)
+        assertTrue(entries[0].wdttPlus.rawMode)
+        assertEquals("Two", entries[1].name)
+        assertEquals("h3\nh4", entries[1].hashes)
+        assertEquals("198.51.100.2:56010", entries[1].peer)
+    }
+
+    @Test
+    fun jsonParserIgnoresXraySingBoxAndYptunBundles() {
+        assertTrue(QwdttUriParser.parseJsonEntries("""{"outbounds":[{"protocol":"vless"}]}""").isEmpty())
+        assertTrue(QwdttUriParser.parseJsonEntries("""{"outbounds":[{"type":"vless","server":"1.2.3.4","server_port":443}]}""").isEmpty())
+        assertTrue(
+            QwdttUriParser.parseJsonEntries(
+                """{"version":5,"locations":[{"storage_id":"a","location":{"name":"A","engine":"vkturn","vkturn":{"core":"wdtt","wdtt_peer":"1.2.3.4"}}}]}"""
+            ).isEmpty()
+        )
+    }
 }

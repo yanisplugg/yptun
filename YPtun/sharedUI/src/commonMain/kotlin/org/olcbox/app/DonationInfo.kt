@@ -21,6 +21,9 @@ object DonationInfo {
     /** Repository page — a star is a free way to support the project. */
     const val GITHUB_URL = "https://github.com/yanisplugg/yptun/tree/main"
 
+    /** Documentation page on GitHub Pages describing all app features and settings. */
+    const val FEATURES_DOCS_URL = "https://yanisplugg.github.io/yptun/features.html"
+
     /** Developer's VPN shop bot — buying a subscription supports the project. */
     const val VPN_BOT_URL = "https://t.me/quofortpostbot"
 }

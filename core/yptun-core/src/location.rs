@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::model::{EngineType, ProxyCore, ProxyProfile, TYPE_OPENVPN};
+use crate::model::{EngineType, ProxyCore, ProxyProfile, TYPE_OPENVPN, TYPE_SSTP};
 use crate::transports::*;
 
 fn not_blank(s: &str) -> bool {
@@ -336,7 +336,7 @@ impl LocationConfig {
     /// Auto → concrete core: raw Xray config, sing-box-only endpoint, then the per-location choice,
     /// Xray-only transports, the app-wide default, and finally sing-box.
     pub fn resolved_core(&self, global: ProxyCore) -> ProxyCore {
-        if self.proxy.iter().chain(self.proxy2.iter()).any(|p| p.kind == TYPE_OPENVPN) {
+        if self.proxy.iter().chain(self.proxy2.iter()).any(|p| p.kind == TYPE_OPENVPN || p.kind == TYPE_SSTP) {
             ProxyCore::SingBox
         } else if self.proxy.as_ref().is_some_and(|p| not_blank_opt(&p.raw_xray_config)) {
             ProxyCore::Xray
@@ -387,6 +387,7 @@ impl LocationConfig {
             EngineType::MasterDns => self.master_dns.as_ref().is_some_and(MasterDnsConfig::is_complete),
             EngineType::OpenFlux => self.open_flux.as_ref().is_some_and(OpenFluxConfig::is_complete),
             EngineType::Snolc => self.snolc.as_ref().is_some_and(SnolcConfig::is_complete),
+            EngineType::Zapret => true,
         }
     }
 

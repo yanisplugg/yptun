@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use crate::location::{normalize_provider, LocationConfig, PROVIDER_TELEMOST};
 use crate::model::{
-    EngineType, ProxyCore, ProxyProfile, TYPE_AMNEZIAWG, TYPE_HYSTERIA2, TYPE_OPENVPN, TYPE_SHADOWSOCKS,
+    EngineType, ProxyCore, ProxyProfile, TYPE_AMNEZIAWG, TYPE_HYSTERIA2, TYPE_OPENVPN, TYPE_SHADOWSOCKS, TYPE_SSTP,
     TYPE_TROJAN, TYPE_TRUSTTUNNEL, TYPE_VLESS, TYPE_VMESS,
 };
 use crate::room_pool::RoomSpec;
@@ -67,9 +67,27 @@ pub fn trust_tunnel_local_port(socks_port: i32) -> i32 {
     socks_port + 5
 }
 
+pub fn sstp_local_port(socks_port: i32) -> i32 {
+    socks_port + 7
+}
+
 /// Xray's port when sing-box fronts it with the in-core TUN.
 pub fn sing_box_front_port(socks_port: i32) -> i32 {
     socks_port + 6
+}
+
+fn sanitize_sstp_host(raw: &str) -> String {
+    let mut s = raw.trim();
+    for pref in ["https://", "http://", "sstp://"] {
+        if s.len() >= pref.len() && s[..pref.len()].eq_ignore_ascii_case(pref) {
+            s = &s[pref.len()..];
+            break;
+        }
+    }
+    if let Some(i) = s.find('/') {
+        s = &s[..i];
+    }
+    s.trim().to_string()
 }
 
 // ---------------- pure helpers ----------------
@@ -309,6 +327,8 @@ pub trait EngineCore {
     fn xray_running(&self) -> bool;
     fn awg_start(&self, ini_config: &str, listen_addr: &str) -> CoreResult<()>;
     fn awg_stop(&self);
+    fn sstp_start(&self, config_json: &str, listen_addr: &str) -> CoreResult<()>;
+    fn sstp_stop(&self);
     fn ft_set_auto_captcha(&self, enabled: bool) -> CoreResult<()>;
     fn ft_start(&self, uri: &str, listen_addr: &str, vk_link: &str, n_streams: i32) -> CoreResult<()>;
     fn ft_running(&self) -> bool;
@@ -377,6 +397,12 @@ impl EngineCore for YpTunCore {
     }
     fn awg_stop(&self) {
         YpTunCore::awg_stop(self)
+    }
+    fn sstp_start(&self, config_json: &str, listen_addr: &str) -> CoreResult<()> {
+        YpTunCore::sstp_start(self, config_json, listen_addr)
+    }
+    fn sstp_stop(&self) {
+        YpTunCore::sstp_stop(self)
     }
     fn ft_set_auto_captcha(&self, enabled: bool) -> CoreResult<()> {
         YpTunCore::ft_set_auto_captcha(self, enabled)
@@ -630,6 +656,7 @@ impl<C: EngineCore, H: EngineHost> DesktopEngineController<C, H> {
                 self.start_open_flux(&config, listen_host, listen_port, socks_username, socks_password)?
             }
             EngineType::Snolc => self.start_snolc(&config, listen_host, listen_port, socks_username, socks_password)?,
+            EngineType::Zapret => return Err("Zapret engine is started via the Kotlin runtime".into()),
         }
         if self.tun_request.is_some() && !self.tun_handled_in_core {
             self.log(&format!(
@@ -687,6 +714,7 @@ impl<C: EngineCore, H: EngineHost> DesktopEngineController<C, H> {
                     }
             }
             EngineType::Snolc => self.host.snolc_running() && (!self.snolc_proxy_active || proxy()),
+            EngineType::Zapret => false,
         }
     }
 
@@ -944,18 +972,21 @@ impl<C: EngineCore, H: EngineHost> DesktopEngineController<C, H> {
         let is_awg = profile.kind == TYPE_AMNEZIAWG;
         let is_hy2 = profile.kind == TYPE_HYSTERIA2;
         let is_trust_tunnel = profile.kind == TYPE_TRUSTTUNNEL;
+        let is_sstp = profile.kind == TYPE_SSTP;
         let is_openvpn = profile.kind == TYPE_OPENVPN;
         let has_openvpn = is_openvpn || second_profile.as_ref().is_some_and(|p| p.kind == TYPE_OPENVPN);
         let effective = if is_awg {
             self.prepare_amnezia_wg_proxy(&profile, listen_port)?
         } else if is_trust_tunnel {
             self.prepare_trust_tunnel_proxy(&profile, listen_port)?
+        } else if is_sstp {
+            self.prepare_sstp_proxy(&profile, listen_port)?
         } else if is_hy2 {
             profile.clone()
         } else {
             self.dial_by_server_ip(&profile)
         };
-        let is_local_udp_tunnel = is_awg || is_hy2 || is_trust_tunnel || has_openvpn;
+        let is_local_udp_tunnel = is_awg || is_hy2 || is_trust_tunnel || is_sstp || has_openvpn;
 
         let traffic = self.host.load_traffic();
         let routing = self.load_routing_expanding_asn();
@@ -1153,7 +1184,7 @@ impl<C: EngineCore, H: EngineHost> DesktopEngineController<C, H> {
                 tun_exclude_addresses: tun_exclude,
                 hijack_dns: true,
                 remote_dns_over_https: false,
-                prefer_tcp_remote_dns: is_trust_tunnel && second_profile.is_none(),
+                prefer_tcp_remote_dns: (is_trust_tunnel || is_sstp) && second_profile.is_none(),
                 force_family_resolve: false,
                 mixed_inbound: true,
                 log_file_path: Some(self.sing_box_log_path()),
@@ -1793,6 +1824,30 @@ impl<C: EngineCore, H: EngineHost> DesktopEngineController<C, H> {
             self.log("Trust Tunnel: endpoint session not confirmed, continuing");
         }
         Ok(local_socks_profile(&or_blank(&profile.tag, "Trust Tunnel"), port))
+    }
+
+    fn prepare_sstp_proxy(&self, profile: &ProxyProfile, socks_port: i32) -> Result<ProxyProfile, String> {
+        if profile.kind != TYPE_SSTP {
+            return Ok(profile.clone());
+        }
+        self.core.sstp_stop();
+        let port = sstp_local_port(socks_port);
+        let listen = format!("127.0.0.1:{port}");
+        let host = sanitize_sstp_host(&profile.server);
+        let cfg_json = serde_json::json!({
+            "server": host,
+            "port": if (1..=65535).contains(&profile.server_port) { profile.server_port } else { 443 },
+            "username": profile.username,
+            "password": profile.password,
+            "sni": sanitize_sstp_host(&profile.sni),
+            "allow_insecure": profile.allow_insecure,
+        }).to_string();
+        self.log(&format!("Starting SSTP SOCKS on {listen} -> {host}:{}", profile.server_port));
+        self.core.sstp_start(&cfg_json, &listen)?;
+        if !self.await_socks_port_open(port, MOBILE_READY_TIMEOUT_MS) {
+            return Err(format!("SSTP SOCKS port {port} did not open"));
+        }
+        Ok(local_socks_profile(&or_blank(&profile.tag, "SSTP"), port))
     }
 
     // ---------------- geo assets / routing ----------------

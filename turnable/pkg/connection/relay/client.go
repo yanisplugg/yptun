@@ -65,6 +65,7 @@ func (D *Handler) connectClientSession() error {
 	if err != nil {
 		return err
 	}
+	platformHandler.SetLogger(D.log)
 
 	success := false
 	defer func() {
@@ -82,7 +83,7 @@ func (D *Handler) connectClientSession() error {
 		return err
 	}
 
-	if os.Getenv("QUIT_AFTER_AUTH") == "1" {
+	if _, ok := os.LookupEnv("QUIT_AFTER_AUTH"); ok {
 		D.log.Info("QUIT_AFTER_AUTH set, quitting...")
 		os.Exit(0)
 	}
