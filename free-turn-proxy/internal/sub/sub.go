@@ -60,6 +60,7 @@ func Fetch(ctx context.Context, url string) (*Sub, error) {
 		tr = dt.Clone()
 	}
 	tr.DialContext = dialer.DialContext
+	defer tr.CloseIdleConnections()
 	client := &http.Client{Transport: tr}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -71,7 +72,8 @@ func Fetch(ctx context.Context, url string) (*Sub, error) {
 		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 	}
 
-	return Parse(resp.Body)
+	const maxSubBytes = 4 << 20
+	return Parse(io.LimitReader(resp.Body, maxSubBytes))
 }
 
 func Parse(r io.Reader) (*Sub, error) {

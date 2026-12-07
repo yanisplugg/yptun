@@ -33,6 +33,7 @@ import (
 	"github.com/samosvalishe/free-turn-proxy/internal/logx"
 	"github.com/samosvalishe/free-turn-proxy/internal/provider"
 	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/workspace"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/allocpace"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/tcprelay"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/udprelay"
@@ -270,7 +271,6 @@ func buildClientConfig(uri, listenAddr, vkLink string, nStreams int) (*config.Cl
 	if nStreams > 0 {
 		cfg.TURN.N = nStreams
 	}
-	cfg.VK.AutoCaptcha = autoCaptcha.Load()
 	return cfg, links, nil
 }
 
@@ -416,19 +416,19 @@ func buildProvider(cfg *config.Client, links []string, dialer net.Dialer, connec
 		if len(links) == 0 {
 			links = cfg.VK.Links
 		}
-		// Prefer the app-registered captcha presenter (in-app WebView) over DefaultManualSolver,
-		// whose localhost-browser flow is unreachable on Android. ProxyManualSolver serializes
-		// concurrent solves internally, so sharing one solver across links/relays is safe.
-		solver := vk.DefaultManualSolver
-		if p := currentCaptchaPresenter(); p != nil {
-			solver = vk.ProxyManualSolver(
-				func(url string) { captchaActive.Store(true); p.Show(url) },
-				func() { captchaActive.Store(false); p.Hide() },
-			)
-		}
 		vkSessionMu.Lock()
 		cookies, ua := vkCookies, vkUserAgent
 		vkSessionMu.Unlock()
+		acc := vk.NewAccount(vk.AccountConfig{
+			Dialer:          dialer,
+			Platform:        string(cfg.VK.Platform),
+			FingerprintSeed: cfg.ClientID,
+			Initial: vk.SessionData{
+				Cookies:   cookies,
+				UserAgent: ua,
+			},
+			Log: logger,
+		})
 		provs := make([]provider.Provider, 0, len(links))
 		for _, link := range links {
 			p, err := vk.New(vk.Config{
@@ -436,17 +436,26 @@ func buildProvider(cfg *config.Client, links []string, dialer net.Dialer, connec
 				// normalize the same way config.ParseClient does (else the URL gets doubled →
 				// VK error 9008 "Join link is not valid").
 				Link:            normalizeVKLink(link),
-				Platform:        string(cfg.VK.Platform),
-				FingerprintSeed: cfg.ClientID,
-				Dialer:          dialer,
-				ManualOnly:      cfg.VK.ManualCaptcha || !cfg.VK.AutoCaptcha,
+				Account:         acc,
 				StreamsPerCache: cfg.VK.StreamsPerCred,
-				StreamsAlive:    connected.Load,
-				Cookies:         cookies,
-				UserAgent:       ua,
 				Log:             logger,
-				Debug:           cfg.Log.Debug,
-			}, solver)
+			})
+			if err != nil {
+				return nil, err
+			}
+			provs = append(provs, p)
+		}
+		if len(provs) == 1 {
+			return provs[0], nil
+		}
+		return &multiProvider{providers: provs}, nil
+	case config.ProviderWorkspace:
+		if len(links) == 0 {
+			links = cfg.VK.Links
+		}
+		provs := make([]provider.Provider, 0, len(links))
+		for _, link := range links {
+			p, err := workspace.New(link, dialer, false)
 			if err != nil {
 				return nil, err
 			}

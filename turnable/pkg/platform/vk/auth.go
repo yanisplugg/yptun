@@ -105,43 +105,25 @@ func (V *Handler) authorize() error {
 	name := V.username
 	V.mu.RUnlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	var (
-		messagesToken string
-		anonymToken   string
-		sessionKey    string
-		info          vkStartedConversationInfo
-		err           error
-	)
+	messagesToken, anonymToken, err := V.authorizeAnonymous(ctx, joinURL, name)
+	if err != nil {
+		V.logger().Warn("vk authorize anonymous flow failed", "error", err)
+		return err
+	}
 
-	if vkCookies := strings.TrimSpace(os.Getenv("TURNABLE_VK_COOKIES")); vkCookies != "" {
-		vkUA := strings.TrimSpace(os.Getenv("TURNABLE_VK_UA"))
-		V.logger().Info("vk authorizing with account web-session")
-		messagesToken, sessionKey, info, err = V.authorizeWithWebSession(ctx, callID, vkCookies, vkUA)
-		if err != nil {
-			V.logger().Warn("vk account web-session auth failed", "error", err)
-			return err
-		}
-	} else {
-		messagesToken, anonymToken, err = V.authorizeAnonymous(ctx, joinURL, name)
-		if err != nil {
-			V.logger().Warn("vk authorize anonymous flow failed", "error", err)
-			return err
-		}
+	sessionKey, err := V.callsLogin(ctx)
+	if err != nil {
+		V.logger().Warn("vk calls login failed", "error", err)
+		return err
+	}
 
-		sessionKey, err = V.callsLogin(ctx)
-		if err != nil {
-			V.logger().Warn("vk calls login failed", "error", err)
-			return err
-		}
-
-		info, err = V.joinConversation(ctx, callID, anonymToken, sessionKey)
-		if err != nil {
-			V.logger().Warn("vk join conversation failed", "error", err)
-			return err
-		}
+	info, err := V.joinConversation(ctx, callID, anonymToken, sessionKey)
+	if err != nil {
+		V.logger().Warn("vk join conversation failed", "error", err)
+		return err
 	}
 
 	turnAddrs := normalizeTurnAddresses(info.TurnServer.Urls)
@@ -164,109 +146,6 @@ func (V *Handler) authorize() error {
 
 	V.logger().Info("vk authorize completed", "turn_servers", strings.Join(turnAddrs, ","))
 	return nil
-}
-
-// authorizeWithWebSession authenticates via logged-in VK web cookies (login.vk.ru/?act=web_token ->
-// execute API.messages.getCallToken -> ok.ru auth.anonymLogin -> vchat.joinConversationByLink).
-func (V *Handler) authorizeWithWebSession(ctx context.Context, callID, cookies, ua string) (string, string, vkStartedConversationInfo, error) {
-	hdrs := map[string]string{
-		"Origin":  "https://vk.ru",
-		"Referer": "https://vk.ru/",
-		"Cookie":  cookies,
-	}
-	if ua != "" {
-		hdrs["User-Agent"] = ua
-	}
-	wtResp, err := V.postVKForm(ctx, vkLoginEndpoint+"/?act=web_token", common.NewValues(
-		"version", "1",
-		"app_id", "6287487",
-	), hdrs)
-	if err != nil {
-		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk web_token: %w", err)
-	}
-	webToken, ok := common.NestedString(wtResp, "data", "access_token")
-	if !ok || webToken == "" {
-		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk web_token missing access_token (type=%v info=%v)", wtResp["type"], wtResp["error_info"])
-	}
-
-	execHdrs := map[string]string{
-		"Origin":  "https://vk.ru",
-		"Referer": "https://vk.ru/",
-	}
-	if ua != "" {
-		execHdrs["User-Agent"] = ua
-	}
-	execResp, err := V.postVKForm(ctx, vkAPIEndpoint+"/execute?v=5.282&client_id=6287487", common.NewValues(
-		"code", `return API.messages.getCallToken({"env":"production"});`,
-		"access_token", webToken,
-	), execHdrs)
-	if err != nil {
-		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk getCallToken: %w", err)
-	}
-	if apiErr := parseVKAPIError(execResp); apiErr.Code != 0 {
-		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk getCallToken error %d: %s", apiErr.Code, apiErr.Message)
-	}
-	okAuthToken, ok := common.NestedString(execResp, "response", "token")
-	if !ok || okAuthToken == "" {
-		return "", "", vkStartedConversationInfo{}, errors.New("vk getCallToken: empty token")
-	}
-
-	sessionPayload := struct {
-		Version       int     `json:"version"`
-		DeviceID      string  `json:"device_id"`
-		ClientVersion float64 `json:"client_version"`
-		ClientType    string  `json:"client_type"`
-		AuthToken     string  `json:"auth_token"`
-	}{
-		Version:       3,
-		DeviceID:      uuid.NewString(),
-		ClientVersion: 1.1,
-		ClientType:    "SDK_JS",
-		AuthToken:     okAuthToken,
-	}
-	sdBytes, err := json.Marshal(sessionPayload)
-	if err != nil {
-		return "", "", vkStartedConversationInfo{}, err
-	}
-	okLoginResp, err := V.postVKForm(ctx, vkCallsEndpoint, common.NewValues(
-		"session_data", string(sdBytes),
-		"method", "auth.anonymLogin",
-		"format", "JSON",
-		"application_key", vkCallsAppKey,
-	), execHdrs)
-	if err != nil {
-		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk ok anonymLogin: %w", err)
-	}
-	if err := checkVKCallsError(okLoginResp); err != nil {
-		return "", "", vkStartedConversationInfo{}, err
-	}
-	sessionKey, ok := okLoginResp["session_key"].(string)
-	if !ok || sessionKey == "" {
-		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk ok anonymLogin missing session_key: %v", okLoginResp)
-	}
-
-	joinVals := common.NewValues(
-		"method", "vchat.joinConversationByLink",
-		"format", "JSON",
-		"application_key", vkCallsAppKey,
-		"joinLink", callID,
-		"isVideo", "false",
-		"protocolVersion", "5",
-		"capabilities", "2F7F",
-		"session_key", sessionKey,
-	)
-	joinResp, err := V.postVKForm(ctx, vkCallsEndpoint, joinVals, execHdrs)
-	if err != nil {
-		return "", "", vkStartedConversationInfo{}, fmt.Errorf("vk vchat join: %w", err)
-	}
-	if err := checkVKCallsError(joinResp); err != nil {
-		return "", "", vkStartedConversationInfo{}, err
-	}
-	info, err := parseStartedConversation(joinResp)
-	if err != nil {
-		return "", "", vkStartedConversationInfo{}, err
-	}
-	return webToken, sessionKey, info, nil
 }
 
 // authorizeAnonymous performs the full VK anonymous auth flow, returning the messages token and call token
@@ -321,18 +200,6 @@ func (V *Handler) authorizeAnonymous(ctx context.Context, joinURL, username stri
 
 			solveStartedAt := time.Now()
 			successToken, solveErr := V.solveCaptcha(ctx, apiErr)
-
-			if solveErr != nil {
-				V.logger().Warn("vk auto captcha solve failed, attempting manual solve fallback", "error", solveErr)
-				manualToken, manualErr := V.solveManualChallenge(ctx, apiErr)
-				if manualErr == nil && manualToken != "" {
-					V.logger().Info("vk manual captcha fallback succeeded", "duration_ms", time.Since(solveStartedAt).Milliseconds())
-					successToken = manualToken
-					solveErr = nil
-				} else {
-					V.logger().Warn("vk manual captcha fallback failed", "error", manualErr)
-				}
-			}
 
 			if solveErr != nil {
 				V.logger().Warn("vk captcha solve failed", "request_attempt", attempt+1, "duration_ms", time.Since(solveStartedAt).Milliseconds(), "error", solveErr)

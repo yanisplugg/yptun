@@ -3,8 +3,8 @@ package wdtt
 import (
 	"context"
 	"log"
-	"io"
 	"net"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -87,21 +87,22 @@ type WorkerSlot struct {
 }
 
 type Dispatcher struct {
-	localConn    net.PacketConn
-	tunFile      io.ReadWriter // не nil в -mode rawtun: сырые IP-пакеты вместо локального WG-loopback (YPtun: и netstack)
-	ready        chan struct{}
-	clientAddr   atomic.Pointer[net.Addr]
-	mu           sync.Mutex
-	workers      []*WorkerSlot
-	rrIndex      int
-	rrCount      int   // сколько пакетов отправлено в текущий worker в рамках текущего chunk'а
-	lastPktTime  int64 // unix millis последнего пакета — для сброса chunk'а после паузы
-	chunkStartTs int64 // unix millis начала текущего chunk'а — для maxDwellMS
-	ReturnCh     chan []byte
-	ctx          context.Context
-	cancel       context.CancelFunc
-	wg           sync.WaitGroup
-	stats        *Stats
+	localConn     net.PacketConn
+	tunFile       *os.File // не nil в -mode rawtun: сырые IP-пакеты вместо локального WG-loopback
+	ready         chan struct{}
+	clientAddr    atomic.Pointer[net.Addr]
+	pinner        flowPinner // мелкие UDP-потоки → один воркер (только rawtun), см. flow_pin.go
+	mu            sync.Mutex
+	workers       []*WorkerSlot
+	rrIndex       int
+	rrCount       int   // сколько пакетов отправлено в текущий worker в рамках текущего chunk'а
+	lastPktTime   int64 // unix millis последнего пакета — для сброса chunk'а после паузы
+	chunkStartTs  int64 // unix millis начала текущего chunk'а — для maxDwellMS
+	ReturnCh      chan []byte
+	ctx           context.Context
+	cancel        context.CancelFunc
+	wg            sync.WaitGroup
+	stats         *Stats
 	firstPktUp    uint32
 	firstPktDown  uint32
 	firstReadErr  uint32
@@ -113,9 +114,9 @@ type Dispatcher struct {
 	// отличить "трафик из TUN не читается вообще" от "читается, но дропается
 	// из-за перегруженных воркеров" — оба выглядят одинаково снаружи (сервер
 	// не видит пакетов от клиента), но чинятся по-разному.
-	tunReadCount    uint64
-	tunSentCount    uint64
-	tunDroppedCount uint64
+	tunReadCount    atomic.Uint64
+	tunSentCount    atomic.Uint64
+	tunDroppedCount atomic.Uint64
 }
 
 func NewDispatcher(ctx context.Context, localConn net.PacketConn, stats *Stats) *Dispatcher {
@@ -160,7 +161,7 @@ func NewDispatcherPendingTUN(ctx context.Context, stats *Stats) *Dispatcher {
 
 // AttachTUN подключает полученный от Android TUN-fd к уже запущенному
 // диспетчеру и снимает блокировку с readLoop/writeLoop.
-func (d *Dispatcher) AttachTUN(f io.ReadWriter) {
+func (d *Dispatcher) AttachTUN(f *os.File) {
 	d.tunFile = f
 	close(d.ready)
 }
@@ -219,7 +220,7 @@ func (d *Dispatcher) readLoop() {
 	case <-d.ready:
 	}
 	if d.tunFile != nil {
-		rawDiagf("readLoop: разблокирован, начинаю читать из tunFile (%T)", d.tunFile)
+		rawDiagf("readLoop: разблокирован, начинаю читать из tunFile (fd=%v)", d.tunFile.Fd())
 	}
 
 	buf := make([]byte, readBufSize)
@@ -257,18 +258,18 @@ func (d *Dispatcher) readLoop() {
 		d.stats.TotalBytesUp.Add(int64(n))
 
 		if d.tunFile != nil {
-			c := atomic.AddUint64(&d.tunReadCount, 1)
+			c := d.tunReadCount.Add(1)
 			if c%200 == 0 {
 				rawDiagf("readLoop: прочитано из TUN=%d отправлено=%d дропнуто=%d",
-					c, atomic.LoadUint64(&d.tunSentCount), atomic.LoadUint64(&d.tunDroppedCount))
+					c, d.tunSentCount.Load(), d.tunDroppedCount.Load())
 			}
 		}
 
 		if atomic.CompareAndSwapUint32(&d.firstPktUp, 0, 1) {
 			if d.tunFile != nil {
-				log.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от TUN (%d байт)", n)
+				log.Printf("[ДИСП] Первый пакет из TUN (%d байт)", n)
 			} else {
-				log.Printf("[ДИСП] [ДЕБАГ] Получен ПЕРВЫЙ пакет от локального WireGuard (%d байт) с адреса %s", n, addr.String())
+				log.Printf("[ДИСП] Первый пакет от WireGuard (%d байт, %s)", n, addr.String())
 			}
 		}
 
@@ -295,6 +296,14 @@ func (d *Dispatcher) readLoop() {
 			d.chunkStartTs = now
 		}
 
+		// rawtun: мелкий UDP (игры, голос, DNS) держим на одном воркере,
+		// чтобы пакеты одного потока не перемешивались между relay.
+		if d.tunFile != nil && d.pinner.send(d.workers, pkt, now) {
+			d.tunSentCount.Add(1)
+			d.mu.Unlock()
+			continue
+		}
+
 		// Маленькие пакеты (вероятно ACK) — отдельный приоритетный канал с
 		// фолбэком на любой другой worker, чтобы не застревать за большим
 		// chunk'ом данных на текущем relay.
@@ -319,7 +328,7 @@ func (d *Dispatcher) readLoop() {
 			}
 			if sentPrio {
 				if d.tunFile != nil {
-					atomic.AddUint64(&d.tunSentCount, 1)
+					d.tunSentCount.Add(1)
 				}
 				d.mu.Unlock()
 				continue
@@ -373,7 +382,7 @@ func (d *Dispatcher) readLoop() {
 
 		if sent {
 			if d.tunFile != nil {
-				atomic.AddUint64(&d.tunSentCount, 1)
+				d.tunSentCount.Add(1)
 			}
 		} else {
 			// Все workers перегружены — сдвигаем указатель, пакет дропается
@@ -381,7 +390,7 @@ func (d *Dispatcher) readLoop() {
 			d.rrCount = 0
 			putPktBuf(pkt)
 			if d.tunFile != nil {
-				c := atomic.AddUint64(&d.tunDroppedCount, 1)
+				c := d.tunDroppedCount.Add(1)
 				if c == 1 || c%50 == 0 {
 					rawDiagf("readLoop: пакет из TUN ДРОПНУТ — все воркеры перегружены (дропнуто всего=%d)", c)
 				}
@@ -407,7 +416,7 @@ func (d *Dispatcher) writeLoop() {
 		case pkt := <-d.ReturnCh:
 			if d.tunFile != nil {
 				if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
-					log.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно в TUN (%d байт)", len(pkt))
+					log.Printf("[ДИСП] Первый пакет в TUN (%d байт)", len(pkt))
 				}
 				if _, err := d.tunFile.Write(pkt); err != nil {
 					if d.ctx.Err() != nil {
@@ -430,7 +439,7 @@ func (d *Dispatcher) writeLoop() {
 			}
 			addr := *addrPtr
 			if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
-				log.Printf("[ДИСП] [ДЕБАГ] Отправляем ПЕРВЫЙ пакет обратно локальному WireGuard (%d байт) на адрес %s", len(pkt), addr.String())
+				log.Printf("[ДИСП] Первый пакет в WireGuard (%d байт, %s)", len(pkt), addr.String())
 			}
 			if _, err := d.localConn.WriteTo(pkt, addr); err != nil {
 				if d.ctx.Err() != nil {

@@ -5,11 +5,11 @@ vars:
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo dev
   LDFLAGS: -s -w -checklinkname=0 -X main.version={{.VERSION}}
-  GOLANGCI_VERSION: v2.12.2
-  GOVULN_VERSION: v1.6.0
-  GOIMPORTS_VERSION: v0.49.0
-  GORELEASER_VERSION: v2.17.1
-  TASK_VERSION: v3.52.0
+  GOLANGCI_VERSION: v2.15.0
+  GOVULN_VERSION: v1.10.0
+  GOIMPORTS_VERSION: v0.53.0
+  GORELEASER_VERSION: v2.20.3
+  TASK_VERSION: v3.55.0
 
 tasks:
   default:
@@ -108,11 +108,6 @@ tasks:
     desc: Run govulncheck
     cmds:
       - govulncheck ./...
-
-  captcha:page:
-    desc: Fetch a live VK captcha page (diff it against the parser fixture)
-    cmds:
-      - bash scripts/captcha_page.sh {{.CLI_ARGS | default "captcha_page.html"}}
 
   tidy:
     desc: Tidy go.mod / go.sum

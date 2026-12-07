@@ -102,7 +102,7 @@ func newBootstrapTransport(endpoints []DohEndpoint) *http.Transport {
 				return nil, err
 			}
 			ips, ok := bootstrap[host]
-			if !ok {
+			if !ok || len(ips) == 0 {
 				return nil, fmt.Errorf("doh: no bootstrap IPs for %q", host)
 			}
 			var lastErr error
@@ -122,7 +122,7 @@ func newBootstrapTransport(endpoints []DohEndpoint) *http.Transport {
 				return nil, err
 			}
 			ips, ok := bootstrap[host]
-			if !ok {
+			if !ok || len(ips) == 0 {
 				return nil, fmt.Errorf("doh: no bootstrap IPs for %q", host)
 			}
 			var lastErr error
@@ -187,7 +187,7 @@ func (r *DohResolver) postWire(ctx context.Context, ep DohEndpoint, query []byte
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, resp.Body) //nolint:errcheck
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, dohMaxResponseBytes)) //nolint:errcheck
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, dohMaxResponseBytes))
@@ -231,7 +231,7 @@ func startDohForwarder() (_ *dohForwarder, err error) {
 			_ = udpConn.Close()
 		}
 	}()
-	tcpLn, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+	tcpLn, err := netctl.NoMPTCP(nil).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("doh forwarder: listen TCP: %w", err)
 	}
@@ -258,8 +258,12 @@ func (*dohForwarder) serveUDP(conn *net.UDPConn) {
 	for {
 		n, client, err := conn.ReadFromUDP(buf)
 		if err != nil {
-			Log().Errorf("[DoH] udp read: %v", err)
-			return
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			// На Windows ICMP Port Unreachable дает WSAECONNRESET - продолжаем принимать запросы.
+			Log().Warnf("[DoH] udp read: %v", err)
+			continue
 		}
 		query := append([]byte(nil), buf[:n]...)
 		go func(q []byte, c *net.UDPAddr) {
@@ -277,7 +281,7 @@ func (*dohForwarder) serveUDP(conn *net.UDPConn) {
 	}
 }
 
-func (*dohForwarder) serveTCP(ln *net.TCPListener) {
+func (*dohForwarder) serveTCP(ln net.Listener) {
 	defer func() { _ = ln.Close() }()
 	for {
 		conn, err := ln.Accept()
@@ -411,20 +415,29 @@ func newAppDialer(dial dialFunc) net.Dialer {
 	}
 }
 
+var udpDNSIndex atomic.Int64
+
 func udpDNSDial(ctx context.Context, _ string, _ string) (net.Conn, error) {
+	servers := udpDNSServers()
+	if len(servers) == 0 {
+		return nil, errors.New("no UDP DNS servers available")
+	}
 	var (
 		d       = net.Dialer{Control: netctl.Apply}
 		lastErr error
 	)
-	for _, s := range udpDNSServers() {
+	// UDP connect не проверяет живость узла: round-robin не дает ретраям залипнуть на мертвом первом сервере.
+	start := int((udpDNSIndex.Add(1) - 1) % int64(len(servers)))
+	if start < 0 {
+		start = -start
+	}
+	for i := range servers {
+		s := servers[(start+i)%len(servers)]
 		conn, err := d.DialContext(ctx, "udp", s)
 		if err == nil {
 			return conn, nil
 		}
 		lastErr = err
-	}
-	if lastErr == nil {
-		lastErr = errors.New("no UDP DNS servers available")
 	}
 	return nil, lastErr
 }
@@ -439,11 +452,17 @@ func autoDial(r *DohResolver) dialFunc {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		mu.Lock()
 		if servers := udpDNSServersPtr.Load(); servers != probed {
+			ok, winner := udpProbeCtx(ctx, autoUDPBudget)
+			if ctx.Err() != nil {
+				mu.Unlock()
+				return nil, ctx.Err()
+			}
 			probed = servers
-			useDoH = !udpProbe(autoUDPBudget)
+			useDoH = !ok
 			if useDoH {
 				Log().Warnf("[DNS] UDP/53 unreachable; switching to DoH until network change")
 			} else {
+				udpDNSIndex.Store(int64(winner))
 				Log().Infof("[DNS] UDP/53 probe OK, using UDP")
 			}
 		}
@@ -456,14 +475,19 @@ func autoDial(r *DohResolver) dialFunc {
 	}
 }
 
-// udpProbe проверяет доступность UDP/53 реальным DNS-запросом к первым серверам.
 func udpProbe(timeout time.Duration) bool {
+	ok, _ := udpProbeCtx(context.Background(), timeout)
+	return ok
+}
+
+// udpProbeCtx проверяет доступность UDP/53 реальным DNS-запросом и возвращает индекс ответившего сервера.
+func udpProbeCtx(ctx context.Context, timeout time.Duration) (bool, int) {
 	m := new(dns.Msg)
 	m.SetQuestion("dns.google.", dns.TypeA)
 	m.RecursionDesired = true
 	wire, err := m.Pack()
 	if err != nil {
-		return false
+		return false, 0
 	}
 
 	deadline := time.Now().Add(timeout)
@@ -471,6 +495,9 @@ func udpProbe(timeout time.Duration) bool {
 	servers := udpDNSServers()
 	limit := min(len(servers), 2)
 	for i, server := range servers[:limit] {
+		if ctx.Err() != nil {
+			return false, 0
+		}
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			break
@@ -479,19 +506,21 @@ func udpProbe(timeout time.Duration) bool {
 		attempt := remaining / time.Duration(limit-i)
 		// netctl.Apply обязателен для исключения сокета пробы из VPN-туннеля.
 		d := net.Dialer{Timeout: attempt, Control: netctl.Apply}
-		conn, err := d.Dial("udp", server) //nolint:noctx
+		conn, err := d.DialContext(ctx, "udp", server)
 		if err != nil {
 			continue
 		}
+		stopCancel := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 		_ = conn.SetDeadline(time.Now().Add(attempt)) //nolint:errcheck
 		_, _ = conn.Write(wire)
 		n, err := conn.Read(buf)
+		stopCancel()
 		_ = conn.Close()
 		if err == nil && isReply(m, buf[:n]) {
-			return true
+			return true, i
 		}
 	}
-	return false
+	return false, 0
 }
 
 func isReply(query *dns.Msg, raw []byte) bool {

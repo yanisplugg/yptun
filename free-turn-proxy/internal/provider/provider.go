@@ -4,7 +4,6 @@ package provider
 import (
 	"context"
 	"errors"
-	"time"
 )
 
 // Credentials содержит реквизиты авторизации и адреса TURN-серверов.
@@ -12,7 +11,6 @@ type Credentials struct {
 	User        string
 	Pass        string
 	ServerAddrs []string
-	ExpiresAt   time.Time
 }
 
 // Provider предоставляет доступ к учетным записям TURN.

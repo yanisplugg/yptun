@@ -26,3 +26,15 @@ func TestIsVkAnonDisabledError(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifyHashCheckAnonDisabled(t *testing.T) {
+	err := &CallUnavailableError{Code: 9005, Message: "Call requires auth: anonymous calls are disabled"}
+	status, _ := classifyHashCheckError(err)
+	if status != "auth" {
+		t.Fatalf("status = %q, want auth", status)
+	}
+	status, _ = classifyHashCheckError(&CallUnavailableError{Code: 9000, Message: "Call not found"})
+	if status != "dead" {
+		t.Fatalf("dead call status = %q, want dead", status)
+	}
+}

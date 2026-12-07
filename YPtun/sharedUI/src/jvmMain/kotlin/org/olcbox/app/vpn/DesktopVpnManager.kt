@@ -67,6 +67,11 @@ class DesktopVpnManager private constructor(
         // If a previous run crashed while system-proxy mode was active, the OS proxy may still point
         // at our now-dead local port (no internet). Clear that leftover on launch.
         scope.launch { runCatching { proxyController.clearStaleProxy() } }
+        scope.launch(Dispatchers.IO) {
+            if (!org.olcbox.app.vpn.desktop.JvmGeoAssets.hasAssets()) {
+                runCatching { org.olcbox.app.vpn.desktop.JvmGeoAssets.ensureAssets("", "") }
+            }
+        }
     }
 
     private val _logs = MutableStateFlow<List<String>>(emptyList())

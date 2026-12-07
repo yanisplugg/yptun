@@ -2641,6 +2641,7 @@ class OlcboxVpnService : VpnService() {
                         deviceId = deviceIdentityProvider.hwid(),
                         vkCookies = vkBehavior.vkAccountCookies,
                         vkUserAgent = vkBehavior.vkAccountUserAgent,
+                        teamsCacheFile = java.io.File(noBackupFilesDir, "wdtt-teams-cache.json").absolutePath,
                     ),
                     object : WdttConfigSink {
                         override fun onConfig(wgConf: String) {

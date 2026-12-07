@@ -40,7 +40,7 @@ func ParseClient(args []string, errOut io.Writer) (*Client, error) {
 	fs.StringVar(&r.Turn, "turn", r.Turn, "IP TURN-сервера; override creds провайдера")
 	fs.StringVar(&r.Port, "port", r.Port, "порт TURN-сервера; override creds провайдера")
 	fs.StringVar(&r.Listen, "listen", r.Listen, "локальный ip:port для WireGuard/Xray клиента")
-	fs.StringVar(&r.Provider, "provider", r.Provider, "источник потоков: vk (TURN-реле VK Calls) | direct (напрямую на -peer)")
+	fs.StringVar(&r.Provider, "provider", r.Provider, "источник потоков: vk | workspace | direct (напрямую на -peer)")
 	fs.StringVar(&r.Link, "link", r.Link, "(устарел) одна ссылка VK Calls, используйте -links")
 	fs.StringVar(&r.Links, "links", r.Links, "ссылки VK Calls через запятую: https://vk.ru/call/join/...,https://vk.ru/call/join/...")
 	fs.StringVar(&r.Peer, "peer", r.Peer, "адрес сервера на VPS, host:port; обязательно")
@@ -54,15 +54,14 @@ func ParseClient(args []string, errOut io.Writer) (*Client, error) {
 	fs.DurationVar(&r.ObfTiming, "obf-timing", r.ObfTiming, "межпакетная задержка для RTP-мимикрии (напр. 20ms); 0=выкл")
 	fs.IntVar(&r.StreamsPerCred, "streams-per-cred", r.StreamsPerCred, "TURN-потоков на один кеш VK-creds; только -provider vk")
 	fs.BoolVar(&r.Debug, "debug", r.Debug, "подробные debug-логи")
-	fs.BoolVar(&r.ManualCaptcha, "manual-captcha", r.ManualCaptcha, "ручная VK captcha в браузере вместо авто; только -provider vk")
-	fs.BoolVar(&r.AdvancedCaptcha, "advanced-captcha", r.AdvancedCaptcha, "авто-captcha с PoW, посчитанным браузером на локальной странице; при неудаче - обычный авторешатель; только -provider vk")
-	fs.StringVar(&r.Platform, "platform", r.Platform, "класс устройства персоны VK-auth: desktop | mobile; только -provider vk")
+	fs.StringVar(&r.VKCookiesFile, "vk-cookies-file", r.VKCookiesFile, "путь к файлу с куками VK или vk_session.json; иначе сохранённая сессия или VK_COOKIES; только -provider vk")
+	fs.StringVar(&r.Platform, "platform", r.Platform, "класс устройства профиля VK-auth: desktop | mobile; только -provider vk")
 	fs.StringVar(&r.DNSMode, "dns-mode", r.DNSMode, "резолвер клиента: plain | doh | auto")
 	fs.StringVar(&r.DNSServers, "dns-servers", r.DNSServers, "свои UDP/53 DNS через запятую: ip[:port][,ip[:port]...]")
 	fs.StringVar(&r.ClientID, "client-id", r.ClientID, "уникальный ID клиента (автогенерация если не задан)")
 	fs.StringVar(&r.SubURL, "sub", r.SubURL, "URL подписки (sub.md) для получения списка серверов")
 	fs.BoolVar(&r.Routes, "routes", r.Routes, "автоматическое управление маршрутами к TURN-серверам; требует прав администратора")
-	kcp := registerKCPFlags(fs, r.KCP)
+	registerKCPFlags(fs, &r.KCP)
 
 	if err := fs.Parse(args); err != nil {
 		return nil, err
@@ -81,7 +80,6 @@ func ParseClient(args []string, errOut io.Writer) (*Client, error) {
 		}
 		r.applyURI(u)
 	}
-	r.KCP = kcp.profile()
 
 	c, err := assemble(r)
 	if err != nil {
@@ -113,7 +111,8 @@ func ParseServer(args []string, errOut io.Writer) (*Server, error) {
 	obfTiming := fs.Duration("obf-timing", 0, "межпакетная задержка для RTP-мимикрии (напр. 10ms); 0=выкл")
 	debug := fs.Bool("debug", false, "подробные debug-логи")
 	clientsFile := fs.String("clients-file", "", "путь к файлу clients.json для авторизации по Client ID")
-	kcp := registerKCPFlags(fs, def.KCP.Profile)
+	kcpProfile := def.KCP.Profile
+	registerKCPFlags(fs, &kcpProfile)
 
 	if err := fs.Parse(args); err != nil {
 		return nil, err
@@ -137,7 +136,7 @@ func ParseServer(args []string, errOut io.Writer) (*Server, error) {
 			Connect: *connect,
 		},
 		Log:         LogOpts{Debug: *debug},
-		KCP:         KCPOpts{Profile: kcp.profile()},
+		KCP:         KCPOpts{Profile: kcpProfile},
 		ClientsFile: *clientsFile,
 	}
 

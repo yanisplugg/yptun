@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pion/stun/v3"
+	"github.com/pion/stun/v4"
 	"github.com/pion/turn/v5"
 )
 
 func TestIsQuotaError(t *testing.T) {
-	quota := &stun.TurnError{ErrorCodeAttr: stun.ErrorCodeAttribute{Code: stun.CodeAllocQuotaReached}}
+	var quota error = &stun.TurnError{ErrorCodeAttr: stun.ErrorCodeAttribute{Code: stun.CodeAllocQuotaReached}}
 	if !isQuotaError(fmt.Errorf("allocate: %w", quota)) {
 		t.Fatal("wrapped 486 not recognized")
 	}

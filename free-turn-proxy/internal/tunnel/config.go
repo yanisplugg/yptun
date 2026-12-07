@@ -109,10 +109,13 @@ func (p AmneziaParams) validate() error {
 	if !p.Enabled() {
 		return nil
 	}
-	// Параметры junk (Jc, Jmin, Jmax) должны задаваться совместно.
+	// Параметры junk (Jc, Jmin, Jmax) должны задаваться совместно и быть неотрицательными.
 	junk := []int{p.Jc, p.Jmin, p.Jmax}
 	set := 0
 	for _, v := range junk {
+		if v < 0 {
+			return errors.New("tunnel: amnezia junk params must not be negative")
+		}
 		if v > 0 {
 			set++
 		}

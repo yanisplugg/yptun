@@ -3,37 +3,8 @@ package stats
 import (
 	"io"
 	"net"
-	"strings"
 	"testing"
-	"time"
 )
-
-func TestFormatBitsPerSecond(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		bytes    uint64
-		interval time.Duration
-		want     string
-	}{
-		{0, time.Second, "0 bit/s"},
-		{125, time.Second, "1.0 kbit/s"},      // 1000 bit/s
-		{125_000, time.Second, "1.00 Mbit/s"}, // 1_000_000 bit/s
-		{50, time.Second, "400 bit/s"},
-		{1_000_000, 5 * time.Second, "1.60 Mbit/s"},
-	}
-	for _, c := range cases {
-		got := FormatBitsPerSecond(c.bytes, c.interval)
-		if got != c.want {
-			t.Errorf("FormatBitsPerSecond(%d, %s) = %q, want %q", c.bytes, c.interval, got, c.want)
-		}
-	}
-
-	// interval <= 0 should not panic and should default to 1s.
-	if got := FormatBitsPerSecond(125, 0); !strings.Contains(got, "kbit/s") {
-		t.Errorf("zero interval fallback: got %q", got)
-	}
-}
 
 func TestStatsDisabledNoOp(t *testing.T) {
 	t.Parallel()

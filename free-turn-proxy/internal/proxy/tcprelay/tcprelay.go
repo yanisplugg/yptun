@@ -94,11 +94,12 @@ func Run(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr, lis
 	defer cancel()
 
 	// Порт поднимается до первой сессии: иначе Xray получал бы connection refused всё
-	// время перебора реквизитов и решения капчи и успевал пометить outbound мёртвым.
+	// время получения реквизитов и авторизации и успевал пометить outbound мёртвым.
 	listener, err := listen(runCtx, listenAddr, log)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = listener.Close() }()
 	stopCloser := context.AfterFunc(runCtx, func() { _ = listener.Close() })
 	defer stopCloser()
 	log.Infof("TCP mode: listening on %s (sessions=%d bond=%t)", listenAddr, numSessions, params.Bond)
@@ -112,20 +113,21 @@ func Run(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr, lis
 	}
 
 	var wgBG sync.WaitGroup
+	runBG := func(fn func()) {
+		wgBG.Go(func() {
+			if err := safego.Run(log, fn); err != nil {
+				fatal(err)
+			}
+		})
+	}
 	for i := range numSessions {
 		id := i + 1
-		wgBG.Go(func() {
-			_ = safego.Run(log, func() { maintainSession(runCtx, deps, params, peer, id, pool, fatal) })
-		})
+		runBG(func() { maintainSession(runCtx, deps, params, peer, id, pool, fatal) })
 	}
 	if deps.Recycle != nil {
-		wgBG.Go(func() {
-			_ = safego.Run(log, func() { watchRecycle(runCtx, log, pool, deps.Recycle) })
-		})
+		runBG(func() { watchRecycle(runCtx, log, pool, deps.Recycle) })
 	}
-	wgBG.Go(func() {
-		_ = safego.Run(log, func() { announceReady(runCtx, log, pool, numSessions) })
-	})
+	runBG(func() { announceReady(runCtx, log, pool, numSessions) })
 
 	var fatalErr atomic.Pointer[error]
 	watcherDone := make(chan struct{})
@@ -318,7 +320,7 @@ func maintainSession(ctx context.Context, deps *Deps, params *Params, peer *net.
 }
 
 // retryDelay: пауза провайдера важнее собственной - ретрай в её середине только продлевает
-// локаут и жжёт персону. Джиттер разводит одновременный отказ всех сессий пула.
+// локаут. Джиттер разводит одновременный отказ всех сессий пула.
 func retryDelay(auth AuthHandler, err error) time.Duration {
 	if errors.Is(err, turndial.ErrAllocQuota) {
 		return turndial.QuotaBackoff()
@@ -388,7 +390,7 @@ func createSession(ctx context.Context, deps *Deps, params *Params, peer *net.UD
 		relayConn = shape.WrapPacketConn(relayConn, params.ObfTiming)
 		log.Debugf("[session %d] obf-timing=%s", id, params.ObfTiming)
 	}
-	dtlsConn, err := deps.DTLSDialer.Dial(ctx, &wire.RelayPacketConn{Relay: relayConn, Peer: peer, Codec: codec}, peer)
+	dtlsConn, err := deps.DTLSDialer.Dial(ctx, &wire.RelayPacketConn{Relay: relayConn, Peer: peer, Codec: codec, NoClose: true}, peer)
 	if err != nil {
 		cleanup()
 		return nil, fmt.Errorf("DTLS handshake: %w", err)

@@ -166,6 +166,7 @@ func StartTunnel(configJSON string, tunFD int) error {
 		awg.CloseTUNFD(tunFD)
 		return errors.New("already running")
 	}
+	waitFinishingLocked()
 	return startLocked(configJSON, tunFD, true)
 }
 
@@ -189,6 +190,7 @@ func StartDirectTunnel(wgText string, mtu int, tunFD int) error {
 		awg.CloseTUNFD(tunFD)
 		return errors.New("already running")
 	}
+	waitFinishingLocked()
 
 	cfg, err := directConfig(wgText, mtu)
 	if err != nil {
@@ -265,8 +267,12 @@ func (l *live) fillRatesAt(s *Snapshot, now time.Time) {
 	defer l.rateMu.Unlock()
 
 	if dt := now.Sub(l.prevAt).Seconds(); !l.prevAt.IsZero() && dt > 0 {
-		s.TxRate = int64(math.Round(float64(s.TxTotal-l.prevTx) / dt))
-		s.RxRate = int64(math.Round(float64(s.RxTotal-l.prevRx) / dt))
+		if dTx := s.TxTotal - l.prevTx; dTx > 0 {
+			s.TxRate = int64(math.Round(float64(dTx) / dt))
+		}
+		if dRx := s.RxTotal - l.prevRx; dRx > 0 {
+			s.RxRate = int64(math.Round(float64(dRx) / dt))
+		}
 	}
 	l.prevTx, l.prevRx, l.prevAt = s.TxTotal, s.RxTotal, now
 }

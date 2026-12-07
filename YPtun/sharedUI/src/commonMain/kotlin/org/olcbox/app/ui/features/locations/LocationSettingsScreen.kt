@@ -4365,9 +4365,20 @@ private fun WdttPlusAdvanced(
         VkTurnSwitchRow("TURN по TCP (если сеть режет UDP к VK, напр. Ростелеком)", options.rtNetworkMode, enabled) { v ->
             onChange { it.copy(rtNetworkMode = v) }
         }
-        VkTurnSwitchRow("Маскировка под видео (иначе — под аудио)", options.obfsVideo, enabled) { v ->
-            onChange { it.copy(obfsVideo = v) }
-        }
+        SettingsDropdown(
+            label = "Маскировка трафика (RTP-obfs)",
+            selectedValue = options.obfsMode.ifBlank { if (options.obfsVideo) "video" else "audio" },
+            options = listOf("audio", "video", "unified"),
+            enabled = enabled,
+            valueLabel = {
+                when (it) {
+                    "unified" -> "Голос + видео (unified)"
+                    "video" -> "Видео"
+                    else -> "Аудио"
+                }
+            },
+            onValueSelected = { mode -> onChange { it.copy(obfsMode = mode, obfsVideo = mode == "video") } },
+        )
         SettingsDropdown(
             label = "DNS для VK",
             selectedValue = options.goDns.ifBlank { "yandex" },

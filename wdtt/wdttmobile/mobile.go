@@ -45,16 +45,19 @@ type Options struct {
 	// RawTun (with Raw): no SOCKS — the host builds its TUN from the "RAWCONF:…" the sink gets and hands
 	// the fd over with AttachTunFd. Android only.
 	RawTun bool `json:"raw_tun"`
-	// VKAuthMode: "account" when VKCookies are provided, else "anonymous".
-	VKAuthMode  string `json:"vk_auth_mode"`
-	VKCookies   string `json:"vk_cookies"`
-	VKUserAgent string `json:"vk_user_agent"`
+	// VKAuthMode: "account" when VKCookies are provided, "anonymous" if explicitly set, else "teams" (VK Teams, no VK login required).
+	VKAuthMode     string `json:"vk_auth_mode"`
+	VKCookies      string `json:"vk_cookies"`
+	VKUserAgent    string `json:"vk_user_agent"`
+	TeamsCacheFile string `json:"teams_cache_file"`
 }
 
 func (o Options) config() core.Config {
-	authMode := "anonymous"
+	authMode := "teams"
 	if strings.TrimSpace(o.VKCookies) != "" || strings.EqualFold(strings.TrimSpace(o.VKAuthMode), "account") {
 		authMode = "account"
+	} else if strings.EqualFold(strings.TrimSpace(o.VKAuthMode), "anonymous") {
+		authMode = "anonymous"
 	}
 	return core.Config{
 		Peer:           o.Peer,
@@ -70,6 +73,7 @@ func (o Options) config() core.Config {
 		Obfs:           o.Obfs,
 		GoDNS:          o.GoDNS,
 		VKAnonPath:     o.VKAnonPath,
+		TeamsCacheFile: o.TeamsCacheFile,
 		RawMode:        o.Raw,
 		RawTunFromHost: o.Raw && o.RawTun,
 		VKAuthMode:     authMode,
@@ -83,7 +87,7 @@ var (
 )
 
 // wdttVersion identifies the vendored core: qWDTT release + upstream commit.
-const wdttVersion = "qWDTT 1.4.6 (5964f7f)"
+const wdttVersion = "qWDTT 1.5.1 (de48ed1)"
 
 // Version returns the VK-TURN (qWDTT) core version for display in the app's settings.
 func Version() string { return wdttVersion }

@@ -28,7 +28,6 @@ type Config struct {
 	Listen         string
 	DNSMode        string
 	DNSServers     string
-	ManualCaptcha  bool
 	KCP            *KCP
 	Comment        string
 	VKLink         string
@@ -52,7 +51,6 @@ type wire struct {
 	Listen         string `json:"listen,omitempty"`
 	DNSMode        string `json:"dns,omitempty"`
 	DNSServers     string `json:"dnss,omitempty"`
-	ManualCaptcha  bool   `json:"mcap,omitempty"`
 	KCP            *KCP   `json:"kcp,omitempty"`
 	Name           string `json:"name,omitempty"`
 	VK             string `json:"vk,omitempty"`
@@ -104,7 +102,6 @@ func Parse(s string) (*Config, error) {
 		Listen:         w.Listen,
 		DNSMode:        w.DNSMode,
 		DNSServers:     w.DNSServers,
-		ManualCaptcha:  w.ManualCaptcha,
 		KCP:            w.KCP,
 		Comment:        w.Name,
 		VKLink:         w.VK,
@@ -127,7 +124,6 @@ func (c *Config) String() string {
 		Listen:         c.Listen,
 		DNSMode:        c.DNSMode,
 		DNSServers:     c.DNSServers,
-		ManualCaptcha:  c.ManualCaptcha,
 		KCP:            c.KCP,
 		Name:           c.Comment,
 		VK:             c.VKLink,

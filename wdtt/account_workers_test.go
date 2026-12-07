@@ -25,6 +25,7 @@ func TestAccountWorkerPlan(t *testing.T) {
 			t.Errorf("%s: accountWorkerPlan(%d, %d, %d) = (%d, %d), want (%d, %d)",
 				c.name, c.requested, c.perHash, c.hashes, total, size, c.wantTotal, c.wantGroupSize)
 		}
+		// Квота: групп не больше, чем ссылок, и ни одна группа не больше 10.
 		groups := (total + size - 1) / size
 		hashes := c.hashes
 		if hashes < 1 {

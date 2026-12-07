@@ -36,26 +36,35 @@ func (s *Shaper) Wait() {
 	}
 
 	s.mu.Lock()
+	now := time.Now()
 	if s.burst > 0 {
 		s.burst--
-		s.lastSend = time.Now()
+		if now.After(s.lastSend) {
+			s.lastSend = now
+		}
 		s.mu.Unlock()
 		return
 	}
 	if randx.Intn(100) < burstPercent {
 		s.burst = randx.Intn(burstMax)
-		s.lastSend = time.Now()
+		if now.After(s.lastSend) {
+			s.lastSend = now
+		}
 		s.mu.Unlock()
 		return
 	}
 
-	wait := s.interval - time.Since(s.lastSend)
+	wait := s.interval - now.Sub(s.lastSend)
 	if wait > 0 {
 		if jitter := time.Duration(float64(s.interval) * jitterPct); jitter > 0 {
-			wait += time.Duration(randx.Intn(int(jitter)*2+1)) - jitter
+			// Вычитание в миллисекундах избегает переполнения 32-bit int при больших -obf-timing.
+			jMs := int(min(jitter/time.Millisecond, 60_000))
+			if jMs > 0 {
+				wait += time.Duration(randx.Intn(jMs*2+1)-jMs) * time.Millisecond
+			}
 		}
 	}
-	s.lastSend = time.Now().Add(max(wait, 0))
+	s.lastSend = now.Add(max(wait, 0))
 	s.mu.Unlock()
 
 	if wait > 0 {

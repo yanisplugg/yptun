@@ -65,8 +65,11 @@ func TestSessionFailureAfterFINStopsCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	client, local := tcpPair(t)
-	done := make(chan error, 1)
-	go func() { done <- Copy(ctx, local, []net.Conn{lane}, nil) }()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = Copy(ctx, local, []net.Conn{lane}, nil)
+	}()
 	if err = writeFrame(remote, frameFIN, 0, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -106,8 +109,11 @@ func TestLaneFailureUnblocksLocalWrite(t *testing.T) {
 	local := &blockedWriter{Conn: a, writing: make(chan struct{})}
 	lane, remote := net.Pipe()
 	defer func() { _ = remote.Close() }()
-	done := make(chan error, 1)
-	go func() { done <- Copy(ctx, local, []net.Conn{lane}, nil) }()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = Copy(ctx, local, []net.Conn{lane}, nil)
+	}()
 	if err := writeFrame(remote, frameData, 0, []byte("blocked")); err != nil {
 		t.Fatal(err)
 	}

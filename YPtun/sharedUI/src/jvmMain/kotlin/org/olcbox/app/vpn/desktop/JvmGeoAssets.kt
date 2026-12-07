@@ -148,6 +148,7 @@ internal object JvmGeoAssets {
         }
 
         val c = requireNotNull(conn)
+        val expectedLen = c.contentLengthLong
         val tmp = File(target.parentFile, "${target.name}.tmp")
         var total = 0L
         try {
@@ -163,6 +164,9 @@ internal object JvmGeoAssets {
                 }
             }
             require(total >= MIN_DAT_BYTES) { "${target.name} too small ($total bytes)" }
+            if (expectedLen > 0) {
+                require(total == expectedLen) { "${target.name} truncated ($total of $expectedLen bytes)" }
+            }
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             return total
         } catch (t: Throwable) {

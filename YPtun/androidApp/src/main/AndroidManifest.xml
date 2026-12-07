@@ -116,6 +116,12 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <activity
+            android:name="org.olcbox.app.ui.components.VkLoginActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Launcher icons. MainActivity itself has NO launcher entry: exactly one of these aliases is
              enabled at a time (AppIcons.kt flips them from Settings → Оформление). The default alias keeps
              the old name .AppActivity so launcher shortcuts pinned before the switch keep resolving. -->

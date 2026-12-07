@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pion/stun/v3"
+	"github.com/pion/stun/v4"
 	"github.com/pion/turn/v5"
 	"github.com/samosvalishe/free-turn-proxy/internal/logx"
 	"github.com/samosvalishe/free-turn-proxy/internal/netconn"
@@ -100,12 +100,15 @@ func Open(ctx context.Context, cfg Config, peer *net.UDPAddr, user, pass, rawAdd
 		return nil, fmt.Errorf("TURN listen: %w", withClose(err, closeConn))
 	}
 	// Allocate не принимает ctx: отмену доставляет закрытие клиента и транспорта.
+	hookDone := make(chan struct{})
 	stopCancel := context.AfterFunc(ctx, func() {
+		defer close(hookDone)
 		client.Close()
 		_ = closeConn()
 	})
 	relay, err := client.Allocate()
 	if !stopCancel() {
+		<-hookDone
 		if err == nil {
 			_ = relay.Close()
 		}
@@ -120,20 +123,23 @@ func Open(ctx context.Context, cfg Config, peer *net.UDPAddr, user, pass, rawAdd
 		return nil, fmt.Errorf("TURN allocate: %w", err)
 	}
 
+	var closeOnce sync.Once
+	var closeErr error
 	return &Stream{
 		Relay:         relay,
 		ServerUDPAddr: serverAddr,
 		PermDead:      permDead,
 		close: func() error {
-			var firstErr error
-			if cerr := relay.Close(); cerr != nil {
-				firstErr = cerr
-			}
-			client.Close()
-			if cerr := closeConn(); cerr != nil && firstErr == nil {
-				firstErr = cerr
-			}
-			return firstErr
+			closeOnce.Do(func() {
+				if cerr := relay.Close(); cerr != nil {
+					closeErr = cerr
+				}
+				client.Close()
+				if cerr := closeConn(); cerr != nil && closeErr == nil {
+					closeErr = cerr
+				}
+			})
+			return closeErr
 		},
 	}, nil
 }

@@ -35,7 +35,6 @@ Payload - JSON-объект, закодированный `base64url` (без pa
 | `listen` | `-listen` | локальный `ip:port` для WireGuard/Xray. |
 | `dns` | `-dns-mode` | резолвер клиента: `plain` \| `doh` \| `auto`. |
 | `dnss` | `-dns-servers` | свои DNS через запятую. |
-| `mcap` | `-manual-captcha` | ручная captcha (`true`). |
 | `kcp` | `-kcp-*` | профиль ARQ для `mode: tcp` (`nodelay`, `interval`, `resend`, `nc`, `sndwnd`, `rcvwnd`, `mtu`, `acknodelay`); отсутствует - дефолт. |
 | `name` | - | имя клиента / комментарий. |
 

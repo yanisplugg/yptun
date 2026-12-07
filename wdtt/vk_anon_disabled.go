@@ -26,7 +26,7 @@ func isVkAnonDisabledError(err error) bool {
 var vkAnonDisabledOnce sync.Once
 
 // announceVkAnonDisabled один раз сообщает приложению, что без аккаунта
-// подключиться нельзя.
+// подключиться нельзя: строка VK_ANON_DISABLED| ловится в TunnelManager.
 func announceVkAnonDisabled() {
 	vkAnonDisabledOnce.Do(func() {
 		log.Printf("[VK Auth] VK отключил анонимный вход в звонки — нужен вход через аккаунт VK")

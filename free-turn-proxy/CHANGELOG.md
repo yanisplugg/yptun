@@ -1,5 +1,28 @@
 # Changelog
 
+## [5.1.0](https://github.com/hackdiaz-dev/free-turn-proxy/compare/v5.0.0...v5.1.0) (2026-12-05)
+
+
+### Features
+
+* добавить гостевое подключение через VK WorkSpace ([fa3edc4](https://github.com/hackdiaz-dev/free-turn-proxy/commit/fa3edc460c7cb1d50609ae94547f784652e23b30)) — вклад [@1984Enjoyer](https://github.com/1984Enjoyer) ([PR #39](https://github.com/hackdiaz-dev/free-turn-proxy/pull/39)).
+
+## [5.0.0](https://github.com/hackdiaz-dev/free-turn-proxy/compare/v4.2.1...v5.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **vk:** перевести авторизацию на веб-сессию аккаунта и удалить капчу
+
+### Features
+
+* **vk:** перевести авторизацию на веб-сессию аккаунта и удалить капчу ([c8a10a1](https://github.com/hackdiaz-dev/free-turn-proxy/commit/c8a10a1f341ce3fdc542a9266c5d99eea7dd273e))
+
+
+### Bug Fixes
+
+* исправить гонки, утечки, регрессии pow/config и удалить мертвый код ([596fc81](https://github.com/hackdiaz-dev/free-turn-proxy/commit/596fc81eaa444d743e8a91ca26dfd4871ecd38f3))
+
 ## [4.2.1](https://github.com/hackdiaz-dev/free-turn-proxy/compare/v4.2.0...v4.2.1) (2026-11-19)
 
 

@@ -61,7 +61,7 @@ func runRoundTrip(t *testing.T, dropEvery uint64) {
 	accepted := make(chan *smux.Session, 1)
 	serverErr := make(chan error, 1)
 	go func() {
-		kcpSess, err := Accept(serverConn, profile)
+		kcpSess, err := Accept(t.Context(), serverConn, profile)
 		if err != nil {
 			serverErr <- err
 			return

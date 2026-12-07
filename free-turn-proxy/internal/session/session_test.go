@@ -12,13 +12,13 @@ import (
 	"github.com/samosvalishe/free-turn-proxy/internal/safego"
 )
 
-func newTestSession(t *testing.T, opts Options, captcha func() bool) *Session {
+func newTestSession(t *testing.T, opts Options, authPending func() bool) *Session {
 	t.Helper()
 	cfg := &config.Client{
 		TURN: config.TURNOpts{N: 2},
 		VK:   config.VKOpts{Links: []string{"a"}},
 	}
-	s, err := New(cfg, Deps{Options: opts, CaptchaActive: captcha})
+	s, err := New(cfg, Deps{Options: opts, AuthPending: authPending})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -134,7 +134,7 @@ func TestWatchReportsConnected(t *testing.T) {
 	}
 }
 
-func TestWatchCaptchaSuspendsTimeout(t *testing.T) {
+func TestWatchAuthPendingSuspendsTimeout(t *testing.T) {
 	s := newTestSession(t, Options{
 		ConnectTimeout: 20 * time.Millisecond,
 		StatusInterval: 5 * time.Millisecond,
@@ -145,8 +145,8 @@ func TestWatchCaptchaSuspendsTimeout(t *testing.T) {
 	go func() { errCh <- s.watch(ctx, cancel) }()
 
 	time.Sleep(100 * time.Millisecond)
-	if got := s.Snapshot().Phase; got != PhaseCaptcha {
-		t.Fatalf("Phase = %q, want %q", got, PhaseCaptcha)
+	if got := s.Snapshot().Phase; got != PhaseAuthRequired {
+		t.Fatalf("Phase = %q, want %q", got, PhaseAuthRequired)
 	}
 	cancel()
 
@@ -178,8 +178,11 @@ func TestObserverSeesOnlyChanges(t *testing.T) {
 	s.deps.Observer = obs
 
 	ctx, cancel := context.WithCancel(context.Background())
-	errCh := make(chan error, 1)
-	go func() { errCh <- s.watch(ctx, cancel) }()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = s.watch(ctx, cancel)
+	}()
 
 	time.Sleep(60 * time.Millisecond)
 	if got := obs.snapshot(); len(got) != 0 {
@@ -189,7 +192,7 @@ func TestObserverSeesOnlyChanges(t *testing.T) {
 	s.connected.Store(1)
 	time.Sleep(40 * time.Millisecond)
 	cancel()
-	<-errCh
+	<-done
 
 	got := obs.snapshot()
 	if len(got) != 1 || got[0] != PhaseConnected {

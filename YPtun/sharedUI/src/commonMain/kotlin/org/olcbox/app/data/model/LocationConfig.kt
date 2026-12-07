@@ -281,6 +281,7 @@ data class VkTurnConfig(
         deviceId: String,
         vkCookies: String = "",
         vkUserAgent: String = "",
+        teamsCacheFile: String = "",
     ): String {
         val p = wdttPlus
         return buildJsonObject {
@@ -295,7 +296,7 @@ data class VkTurnConfig(
             put("turn_host", p.turnHost.trim())
             put("turn_port", p.turnPort.trim())
             put("turn_tcp", p.rtNetworkMode)
-            put("obfs", if (p.obfsVideo) "video" else "audio")
+            put("obfs", p.obfsMode.ifBlank { if (p.obfsVideo) "video" else "audio" })
             put("go_dns", p.goDns.trim())
             put("vk_anon_path", if (p.vkAnonLegacy) "legacy" else "vkcalls")
             if (vkCookies.isNotBlank()) {
@@ -304,6 +305,9 @@ data class VkTurnConfig(
                 if (vkUserAgent.isNotBlank()) {
                     put("vk_user_agent", vkUserAgent.trim())
                 }
+            }
+            if (teamsCacheFile.isNotBlank()) {
+                put("teams_cache_file", teamsCacheFile.trim())
             }
         }.toString()
     }
@@ -390,6 +394,8 @@ data class WdttPlusOptions(
     /** RTP camouflage as a video stream instead of audio. */
     @SerialName("obfs_video")
     val obfsVideo: Boolean = false,
+    @SerialName("obfs_mode")
+    val obfsMode: String = "",
     /** DNS the core resolves VK with: yandex/cloudflare/google, doh-*, custom:IP, doh:URL. Blank = yandex. */
     @SerialName("go_dns")
     val goDns: String = "",
