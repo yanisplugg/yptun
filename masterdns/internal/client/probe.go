@@ -39,7 +39,11 @@ func (c *Client) TunnelProbes() ([]TunnelProbe, error) {
 	}
 
 	minDown := max(minDownloadMTUFloor, c.cfg.MinDownloadMTU)
-	effDown := effectiveDownloadMTUProbeSize(minDown)
+	targetDown := max(minDown, 350)
+	if c.cfg.MaxDownloadMTU > 0 && targetDown > c.cfg.MaxDownloadMTU {
+		targetDown = max(minDown, c.cfg.MaxDownloadMTU)
+	}
+	effDown := effectiveDownloadMTUProbeSize(targetDown)
 	downReqLen := max(1+mtuProbeCodeLength+2, minUpload)
 	downPayload, downCode, downBase64, err := c.buildMTUProbePayload(downReqLen)
 	if err != nil {

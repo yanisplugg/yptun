@@ -12,6 +12,8 @@ package mdnsmobile
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -456,7 +458,7 @@ func (c *MasterDnsClient) Start() error {
 	if want <= 0 {
 		want = defaultPoolWant
 	}
-	historyPath := filepath.Join(c.workDir, smartPoolHistoryFile)
+	historyPath := c.historyFilePath()
 	history := dnspool.LoadHistory(historyPath)
 	history.Sort(candidates)
 	poolLog := smartPoolLogger{log: logger.New("MasterDnsVPN SmartPool", c.logLevel)}
@@ -559,6 +561,14 @@ func probeTunnel(ctx context.Context, app *client.Client, address string) error 
 		}
 	}
 	return nil
+}
+
+func (c *MasterDnsClient) historyFilePath() string {
+	// Scope Smart Pool history by tunnel domains so a misconfigured domain never poisons fast
+	// public resolvers for another configuration.
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.Join(c.domains, ","))))
+	tag := hex.EncodeToString(sum[:6])
+	return filepath.Join(c.workDir, "smart_pool_history_"+tag+".json")
 }
 
 func (c *MasterDnsClient) resolveSmartPoolConfig() SmartPoolConfig {
