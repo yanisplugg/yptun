@@ -2,6 +2,7 @@ package org.olcbox.app.vpn.desktop
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.olcbox.app.data.model.RoutingProfile
 import org.olcbox.app.desktop.DesktopPaths
 import java.io.File
 import java.net.HttpURLConnection
@@ -21,15 +22,17 @@ internal object JvmGeoAssets {
 
     private const val GEOIP_FILE = "geoip.dat"
     private const val GEOSITE_FILE = "geosite.dat"
+    private const val GEOIP_SOURCE_MARKER = ".geoip.source"
+    private const val GEOSITE_SOURCE_MARKER = ".geosite.source"
     private const val MIN_DAT_BYTES = 50_000L
     private const val CONNECT_TIMEOUT_MS = 20_000
     private const val READ_TIMEOUT_MS = 120_000
     private const val MAX_REDIRECTS = 8
 
-    const val DEFAULT_GEOIP_URL =
-        "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
-    const val DEFAULT_GEOSITE_URL =
-        "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"
+    const val DEFAULT_GEOIP_URL = RoutingProfile.DEFAULT_GEOIP_URL
+    const val DEFAULT_GEOSITE_URL = RoutingProfile.DEFAULT_GEOSITE_URL
+
+    private val downloadLock = Any()
 
     data class DownloadResult(
         val success: Boolean,
@@ -45,9 +48,22 @@ internal object JvmGeoAssets {
         DesktopPaths.appDataDir().resolve("geo").toFile().apply { if (!exists()) mkdirs() }
 
     fun hasAssets(): Boolean {
-        val ip = File(assetDir(), GEOIP_FILE)
-        val site = File(assetDir(), GEOSITE_FILE)
+        val dir = assetDir()
+        val ip = File(dir, GEOIP_FILE)
+        val site = File(dir, GEOSITE_FILE)
         return ip.isFile && ip.length() >= MIN_DAT_BYTES && site.isFile && site.length() >= MIN_DAT_BYTES
+    }
+
+    private fun hasAssetsFor(ipUrl: String, siteUrl: String): Boolean {
+        if (!hasAssets()) return false
+        val dir = assetDir()
+        val ipSrc = runCatching { File(dir, GEOIP_SOURCE_MARKER).readText().trim() }.getOrDefault("")
+        val siteSrc = runCatching { File(dir, GEOSITE_SOURCE_MARKER).readText().trim() }.getOrDefault("")
+        return ipSrc == ipUrl && siteSrc == siteUrl
+    }
+
+    private fun writeMarker(dir: File, markerName: String, url: String) {
+        runCatching { File(dir, markerName).writeText(url) }
     }
 
     /**
@@ -63,46 +79,55 @@ internal object JvmGeoAssets {
         httpProxyPort: Int = 0,
         proxyAuth: Pair<String, String>? = null,
     ): DownloadResult = withContext(Dispatchers.IO) {
-        val dir = assetDir()
-        val ipUrl = geoipUrl.ifBlank { DEFAULT_GEOIP_URL }
-        val siteUrl = geositeUrl.ifBlank { DEFAULT_GEOSITE_URL }
-        val proxy = if (!httpProxyHost.isNullOrBlank() && httpProxyPort in 1..65535) {
-            Proxy(Proxy.Type.HTTP, InetSocketAddress(httpProxyHost, httpProxyPort))
-        } else null
+        synchronized(downloadLock) {
+            val dir = assetDir()
+            val ipUrl = geoipUrl.ifBlank { DEFAULT_GEOIP_URL }
+            val siteUrl = geositeUrl.ifBlank { DEFAULT_GEOSITE_URL }
+            val proxy = if (!httpProxyHost.isNullOrBlank() && httpProxyPort in 1..65535) {
+                Proxy(Proxy.Type.HTTP, InetSocketAddress(httpProxyHost, httpProxyPort))
+            } else null
 
-        val attempts: List<Pair<Proxy?, Pair<String, String>?>> = if (proxy != null) {
-            listOf(proxy to proxyAuth, Proxy.NO_PROXY to null)
-        } else {
-            listOf(null to null) // use JVM default ProxySelector (honors system proxy if any)
-        }
-
-        var lastErr: Throwable? = null
-        for ((p, auth) in attempts) {
-            val res = runCatching {
-                val ipBytes = downloadTo(ipUrl, File(dir, GEOIP_FILE), p, auth)
-                val siteBytes = downloadTo(siteUrl, File(dir, GEOSITE_FILE), p, auth)
-                DownloadResult(success = true, bytes = ipBytes + siteBytes)
+            val attempts: List<Pair<Proxy?, Pair<String, String>?>> = if (proxy != null) {
+                listOf(proxy to proxyAuth, Proxy.NO_PROXY to null)
+            } else {
+                listOf(null to null) // use JVM default ProxySelector (honors system proxy if any)
             }
-            if (res.isSuccess) return@withContext res.getOrThrow()
-            lastErr = res.exceptionOrNull()
+
+            var lastErr: Throwable? = null
+            for ((p, auth) in attempts) {
+                val res = runCatching {
+                    val ipBytes = downloadTo(ipUrl, File(dir, GEOIP_FILE), p, auth)
+                    writeMarker(dir, GEOIP_SOURCE_MARKER, ipUrl)
+                    val siteBytes = downloadTo(siteUrl, File(dir, GEOSITE_FILE), p, auth)
+                    writeMarker(dir, GEOSITE_SOURCE_MARKER, siteUrl)
+                    DownloadResult(success = true, bytes = ipBytes + siteBytes)
+                }
+                if (res.isSuccess) return@synchronized res.getOrThrow()
+                lastErr = res.exceptionOrNull()
+            }
+            DownloadResult(
+                success = false,
+                error = lastErr?.message ?: lastErr?.javaClass?.simpleName ?: "download failed",
+            )
         }
-        DownloadResult(
-            success = false,
-            error = lastErr?.message ?: lastErr?.javaClass?.simpleName ?: "download failed",
-        )
     }
 
-    /** True when both .dat files are present (downloading any that are missing). */
-    fun ensureAssets(geoipUrl: String, geositeUrl: String): Boolean {
-        if (hasAssets()) return true
+    /** True when both .dat files are present for the given URLs (downloading if missing or source changed). */
+    fun ensureAssets(geoipUrl: String, geositeUrl: String): Boolean = synchronized(downloadLock) {
         val dir = assetDir()
         val ipUrl = geoipUrl.ifBlank { DEFAULT_GEOIP_URL }
         val siteUrl = geositeUrl.ifBlank { DEFAULT_GEOSITE_URL }
-        return runCatching {
+        if (hasAssetsFor(ipUrl, siteUrl)) return@synchronized true
+        runCatching {
             downloadTo(ipUrl, File(dir, GEOIP_FILE), proxy = null, proxyAuth = null)
+            writeMarker(dir, GEOIP_SOURCE_MARKER, ipUrl)
             downloadTo(siteUrl, File(dir, GEOSITE_FILE), proxy = null, proxyAuth = null)
+            writeMarker(dir, GEOSITE_SOURCE_MARKER, siteUrl)
             hasAssets()
-        }.getOrDefault(false)
+        }.getOrElse {
+            // If re-download failed (e.g. offline), allow previously cached .dat files if present.
+            hasAssets()
+        }
     }
 
     private fun downloadTo(

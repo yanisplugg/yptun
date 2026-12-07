@@ -68,8 +68,11 @@ class DesktopVpnManager private constructor(
         // at our now-dead local port (no internet). Clear that leftover on launch.
         scope.launch { runCatching { proxyController.clearStaleProxy() } }
         scope.launch(Dispatchers.IO) {
-            if (!org.olcbox.app.vpn.desktop.JvmGeoAssets.hasAssets()) {
-                runCatching { org.olcbox.app.vpn.desktop.JvmGeoAssets.ensureAssets("", "") }
+            runCatching {
+                val state = org.olcbox.app.vpn.desktop.JvmVpnSettings.loadRoutingProfiles()
+                if (org.olcbox.app.vpn.desktop.JvmGeoAssets.ensureAssets(state.geoipUrl, state.geositeUrl) && state.geoLastUpdated == 0L) {
+                    org.olcbox.app.vpn.desktop.JvmVpnSettings.saveRoutingProfiles(state.copy(geoLastUpdated = System.currentTimeMillis()))
+                }
             }
         }
     }
