@@ -27,14 +27,27 @@ object MasterDnsUriParser {
         val rest = t.substring(PREFIX.length)
         val name = rest.substringAfter('#', "").let(UriCodec::percentDecode)
         val q = UriCodec.parseQuery(rest.substringBefore('#').substringAfter('?', ""))
+        val resolvers = q["resolvers"].orEmpty().ifBlank { MasterDnsConfig.AUTO_RESOLVER }
+        val smartPoolParam = q["smart_pool"]?.trim()?.lowercase()
+        val smartPool = when (smartPoolParam) {
+            "1", "true", "yes" -> true
+            "0", "false", "no" -> false
+            else -> resolvers.split(',', ';', ' ', '\n').any {
+                it.trim().equals(MasterDnsConfig.AUTO_RESOLVER, ignoreCase = true) || it.contains("://")
+            }
+        }
         val config = MasterDnsConfig(
             domains = q["domains"].orEmpty(),
             encryptionKey = q["key"].orEmpty(),
             encryptionMethod = q["enc"]?.toIntOrNull() ?: MasterDnsConfig.DEFAULT_ENCRYPTION_METHOD,
-            resolvers = q["resolvers"].orEmpty(),
+            resolvers = resolvers,
             balancingStrategy = q["bal"]?.toIntOrNull() ?: 0,
             packetDuplication = q["dup"]?.toIntOrNull() ?: 0,
             proxyLink = q["proxy"]?.let(SubscriptionDecoder::decodeBase64Chunk).orEmpty(),
+            smartPool = smartPool,
+            smartPoolLoadBalance = q["sp_lb"].orEmpty(),
+            smartPoolWant = q["sp_want"]?.toIntOrNull() ?: MasterDnsConfig.DEFAULT_SMART_POOL_WANT,
+            smartPoolCountry = q["sp_country"].orEmpty(),
         ).normalized()
         return if (config.isComplete()) MasterDnsLink(name, config) else null
     }

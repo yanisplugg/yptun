@@ -1255,7 +1255,7 @@ private fun LazyListScope.masterDnsSection(
         ) {
             SectionTitle(
                 title = "MasterDNS — туннель через DNS",
-                subtitle = "Домен и ключ шифрования от твоего MasterDNS-сервера; резолверы — любые UDP-DNS, которые его дотягивают"
+                subtitle = "Домен и ключ шифрования от вашего MasterDNS-сервера; резолверы можно подобрать автоматически через Smart Pool"
             )
             OutlinedTextField(
                 value = config.domains,
@@ -1278,17 +1278,10 @@ private fun LazyListScope.masterDnsSection(
                 enabled = enabled,
                 onSelected = { v -> onChange { it.copy(encryptionMethod = v) } }
             )
-            OutlinedTextField(
-                value = config.resolvers,
-                onValueChange = { v -> onChange { it.copy(resolvers = v) } },
-                label = { Text("DNS-резолверы (UDP)") },
-                placeholder = { Text("1.1.1.1, 8.8.8.8:53, 192.168.1.0/30") },
-                supportingText = {
-                    Text("Через запятую или с новой строки. Чем больше живых резолверов, тем стабильнее и быстрее туннель.")
-                },
+            org.olcbox.app.ui.components.MasterDnsResolversEditor(
+                config = config,
                 enabled = enabled,
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
+                onChange = onChange
             )
             MasterDnsTuningRow(
                 config = config,
@@ -1394,9 +1387,20 @@ private fun LazyListScope.vkTurnSection(
     onFreeturnAutoInstall: () -> Unit
 ) {
     if (draft.core != VkTurnConfig.CORE_TURNABLE) item {
+        val isWorkspace = draft.core != VkTurnConfig.CORE_WDTT &&
+            draft.core != VkTurnConfig.CORE_CSQTT &&
+            draft.provider.equals("workspace", ignoreCase = true)
+        val isWdttTeams = draft.core == VkTurnConfig.CORE_WDTT &&
+            draft.wdttPlus.authMode.trim().lowercase() in setOf("", "teams")
         VkTurnLinksField(
             value = draft.vkLink,
             enabled = enabled,
+            placeholderOverride = if (isWorkspace) "https://calls.myteam.mail.ru/join/…" else null,
+            subtitleOverride = when {
+                isWdttTeams -> "Необязательно для VK Teams (оставьте пустым или укажите ссылку для резервного режима)."
+                isWorkspace -> "Вставьте гостевую инвайт-ссылку VK WorkSpace (аккаунт VK не требуется)."
+                else -> null
+            },
             onChange = { v -> onChange { it.copy(vkLink = v) } }
         )
     }
@@ -1591,6 +1595,19 @@ private fun LazyListScope.vkTurnSection(
             // freeturn-specific peer/transport/obfuscation fields — hidden for the WDTT core, which uses
             // its own wdtt-server + password block above.
             if (!isWdtt) {
+                SettingsDropdown(
+                    label = "Провайдер (freeturn)",
+                    selectedValue = draft.provider.trim().lowercase().takeIf { it in setOf("vk", "workspace") } ?: "vk",
+                    options = listOf("vk", "workspace"),
+                    enabled = enabled,
+                    valueLabel = {
+                        when (it) {
+                            "workspace" -> "VK WorkSpace (гость, calls.myteam.mail.ru)"
+                            else -> "VK (аккаунт VK, vk.com/call/join/...)"
+                        }
+                    },
+                    onValueSelected = { p -> onChange { it.copy(provider = p) } },
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -3511,7 +3528,9 @@ private fun isBadVkCallLink(value: String): Boolean {
     val v = value.trim()
     if (v.isEmpty()) return false
     val isUrl = v.startsWith("http://", ignoreCase = true) || v.startsWith("https://", ignoreCase = true)
-    return isUrl && !v.contains("/call/join/", ignoreCase = true)
+    return isUrl &&
+        !v.contains("/call/join/", ignoreCase = true) &&
+        !v.contains("calls.myteam.mail.ru/join/", ignoreCase = true)
 }
 
 /**
@@ -3523,6 +3542,8 @@ private fun isBadVkCallLink(value: String): Boolean {
 private fun VkTurnLinksField(
     value: String,
     enabled: Boolean,
+    placeholderOverride: String? = null,
+    subtitleOverride: String? = null,
     onChange: (String) -> Unit
 ) {
     val maxLinks = 5
@@ -3547,13 +3568,13 @@ private fun VkTurnLinksField(
     ) {
         SectionTitle(
             title = LocalStrings.current.vkCallLinksSection,
-            subtitle = LocalStrings.current.vkCallLinksSubtitle
+            subtitle = subtitleOverride ?: LocalStrings.current.vkCallLinksSubtitle
         )
         VkTurnField(
             value = line(0),
             onValueChange = { setLine(0, it) },
             label = LocalStrings.current.vkCallLink,
-            placeholder = "https://vk.com/call/join/…",
+            placeholder = placeholderOverride ?: "https://vk.com/call/join/…",
             enabled = enabled,
             isError = isBadVkCallLink(line(0))
         )
@@ -3564,7 +3585,7 @@ private fun VkTurnLinksField(
                     value = line(i),
                     onValueChange = { setLine(i, it) },
                     label = LocalStrings.current.vkCallLinkNumbered(i + 1),
-                    placeholder = "https://vk.com/call/join/…",
+                    placeholder = placeholderOverride ?: "https://vk.com/call/join/…",
                     enabled = enabled,
                     isError = isBadVkCallLink(line(i))
                 )
@@ -3733,15 +3754,41 @@ private fun WdttPlusAdvanced(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        SettingsDropdown(
+            label = "Авторизация (источник TURN)",
+            selectedValue = options.authMode.trim().lowercase().takeIf { it in setOf("teams", "account", "anonymous") } ?: "",
+            options = listOf("", "teams", "account", "anonymous"),
+            enabled = enabled,
+            valueLabel = {
+                when (it) {
+                    "teams" -> "VK Teams (без аккаунта и ссылки)"
+                    "account" -> "Аккаунт VK (веб-сессия и ссылка)"
+                    "anonymous" -> "Анонимно по ссылке звонка"
+                    else -> "Авто (VK Teams или аккаунт VK)"
+                }
+            },
+            onValueSelected = { mode -> onChange { it.copy(authMode = mode) } },
+        )
         VkTurnSwitchRow("Расширенные настройки qWDTT", expanded, enabled) { expanded = it }
         if (!expanded) return@Column
 
         VkTurnSwitchRow("TURN по TCP (если сеть режет UDP к VK, напр. Ростелеком)", options.rtNetworkMode, enabled) { v ->
             onChange { it.copy(rtNetworkMode = v) }
         }
-        VkTurnSwitchRow("Маскировка под видео (иначе — под аудио)", options.obfsVideo, enabled) { v ->
-            onChange { it.copy(obfsVideo = v) }
-        }
+        SettingsDropdown(
+            label = "Маскировка трафика (RTP-obfs)",
+            selectedValue = options.obfsMode.ifBlank { if (options.obfsVideo) "video" else "audio" },
+            options = listOf("audio", "video", "unified"),
+            enabled = enabled,
+            valueLabel = {
+                when (it) {
+                    "unified" -> "Голос + видео (unified)"
+                    "video" -> "Видео"
+                    else -> "Аудио"
+                }
+            },
+            onValueSelected = { mode -> onChange { it.copy(obfsMode = mode, obfsVideo = mode == "video") } },
+        )
         SettingsDropdown(
             label = "DNS для VK",
             selectedValue = options.goDns.ifBlank { "yandex" },
@@ -3924,27 +3971,30 @@ private fun MasterDnsTuningRow(
     enabled: Boolean,
     onChange: ((MasterDnsConfig) -> MasterDnsConfig) -> Unit
 ) {
+    val usingPool = config.usesSmartPool()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = "Выбор резолверов",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            MASTER_DNS_BALANCING_LABELS.forEach { (value, label) ->
-                FilterChip(
-                    selected = config.balancingStrategy == value,
-                    onClick = { onChange { it.copy(balancingStrategy = value) } },
-                    enabled = enabled,
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                )
+        if (!usingPool) {
+            Text(
+                text = "Выбор резолверов",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MASTER_DNS_BALANCING_LABELS.forEach { (value, label) ->
+                    FilterChip(
+                        selected = config.balancingStrategy == value,
+                        onClick = { onChange { it.copy(balancingStrategy = value) } },
+                        enabled = enabled,
+                        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
+                }
             }
         }
         Text(
@@ -3957,7 +4007,8 @@ private fun MasterDnsTuningRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf(0 to "По умолчанию", 1 to "1×", 2 to "2×", 3 to "3×", 4 to "4×").forEach { (value, label) ->
+            val dupDefaultLabel = if (usingPool) "Авто (3× в пуле)" else "По умолчанию"
+            listOf(0 to dupDefaultLabel, 1 to "1×", 2 to "2×", 3 to "3×", 4 to "4×").forEach { (value, label) ->
                 FilterChip(
                     selected = config.packetDuplication == value,
                     onClick = { onChange { it.copy(packetDuplication = value) } },
@@ -3967,7 +4018,11 @@ private fun MasterDnsTuningRow(
             }
         }
         Text(
-            text = "Больше копий — выше шанс доставки на рваном канале, но и трафика больше.",
+            text = if (usingPool) {
+                "Smart Pool отправляет копии запроса сразу на несколько свободных резолверов — меньше задержек при потерях."
+            } else {
+                "Больше копий — выше шанс доставки на рваном канале, но и трафика больше."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

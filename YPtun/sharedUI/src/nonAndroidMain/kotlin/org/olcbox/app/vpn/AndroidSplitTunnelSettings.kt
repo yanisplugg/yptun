@@ -4,7 +4,18 @@ data class AndroidSplitTunnelSettings(
     val mode: AndroidSplitTunnelMode = AndroidSplitTunnelMode.AllApps,
     val proxyPackages: Set<String> = emptySet(),
     val bypassPackages: Set<String> = emptySet()
-)
+) {
+    fun pruneUnavailable(installedPackages: Set<String>): AndroidSplitTunnelSettings {
+        if (installedPackages.isEmpty()) return this
+        val nextProxy = proxyPackages.filterTo(LinkedHashSet()) { it in installedPackages }
+        val nextBypass = bypassPackages.filterTo(LinkedHashSet()) { it in installedPackages }
+        return if (nextProxy.size == proxyPackages.size && nextBypass.size == bypassPackages.size) {
+            this
+        } else {
+            copy(proxyPackages = nextProxy, bypassPackages = nextBypass)
+        }
+    }
+}
 
 enum class AndroidSplitTunnelMode(val value: String) {
     AllApps("all_apps"),

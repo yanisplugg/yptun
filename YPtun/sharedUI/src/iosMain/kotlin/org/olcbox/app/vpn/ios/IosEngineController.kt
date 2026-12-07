@@ -389,15 +389,19 @@ internal class IosEngineController(
         IosNet.awaitLocalPortClosed(listenPort, 3000)
         require(!IosNet.isLocalPortOpen(listenPort)) { "SOCKS port $listenPort is still in use" }
 
+        val masterDnsWorkDir = IosSharedStore.path("masterdns")
+        platform.Foundation.NSFileManager.defaultManager.createDirectoryAtPath(masterDnsWorkDir, true, null, null)
+        IosSharedStore.writeText("masterdns/smart_pool.json", masterDns.smartPoolConfigJson())
+
         val masterDnsAddr = "$LISTEN_HOST:$masterDnsPort"
         log(
             "Starting MasterDNS on $masterDnsAddr (domains=${masterDns.domains}, " +
-                "resolvers=${masterDns.resolverList().size}, " +
+                "resolvers=${masterDns.resolvers}, smartPool=${masterDns.usesSmartPool()}, " +
                 "encryption=${MasterDnsConfig.ENCRYPTION_LABELS.getOrElse(masterDns.encryptionMethod) { "?" }})"
         )
         runCatching { core.masterDnsStop() }
         core.masterDnsStart(
-            workDir = IosSharedStore.path("masterdns"),
+            workDir = masterDnsWorkDir,
             domains = masterDns.domains,
             key = masterDns.encryptionKey,
             encryptionMethod = masterDns.encryptionMethod,

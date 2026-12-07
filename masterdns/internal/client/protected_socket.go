@@ -27,10 +27,11 @@ import (
 // socket fd to the protect server before connect/bind, so an Android
 // VpnService host can keep it outside the tunnel. Otherwise it does nothing.
 func (c *Client) protectControl(network, address string, rc syscall.RawConn) error {
-	// LOCAL PATCH (olcvpn-client): the host app installs an in-process protector (netutil.SetProtectFD,
-	// VpnService.protect on Android); apply it before the unix-socket protocol upstream added. No-op
-	// when none is installed (desktop).
-	netutil.ProtectRaw(rc)
+	// LOCAL PATCH (olcvpn-client): apply in-process Android protector and desktop interface binding
+	// before the optional unix-socket protector.
+	if err := netutil.ProtectAndBindRaw(network, address, rc); err != nil {
+		return fmt.Errorf("protect/bind upstream socket %s %s: %w", network, address, err)
+	}
 
 	path := c.cfg.FDControlUnixSocket
 	if path == "" {

@@ -1205,15 +1205,18 @@ internal class DesktopEngineController(
             requirePortFree(masterDnsPort) { "MasterDNS internal port $masterDnsPort is still in use" }
         }
 
+        val masterDnsDir = DesktopPaths.appDataDir().resolve("masterdns").toFile().apply { mkdirs() }
+        masterDnsDir.resolve("smart_pool.json").writeText(masterDns.smartPoolConfigJson())
+
         val masterDnsAddr = "$listenHost:$masterDnsPort"
         log(
             "Starting MasterDNS on $masterDnsAddr (domains=${masterDns.domains}, " +
-                "resolvers=${masterDns.resolverList().size}, " +
+                "resolvers=${masterDns.resolvers}, smartPool=${masterDns.usesSmartPool()}, " +
                 "encryption=${MasterDnsConfig.ENCRYPTION_LABELS.getOrElse(masterDns.encryptionMethod) { "?" }})"
         )
         runCatching { YpTunCore.masterDnsStop() }
         YpTunCore.masterDnsStart(
-            workDir = DesktopPaths.appDataDir().resolve("masterdns").toString(),
+            workDir = masterDnsDir.absolutePath,
             domains = masterDns.domains,
             encryptionKey = masterDns.encryptionKey,
             encryptionMethod = masterDns.encryptionMethod,
@@ -1227,7 +1230,11 @@ internal class DesktopEngineController(
             packetDuplication = masterDns.packetDuplication,
         )
         if (!awaitSocksPortOpen(masterDnsPort, MOBILE_READY_TIMEOUT_MS)) {
-            throw IllegalStateException("MasterDNS SOCKS port $masterDnsPort did not open")
+            val detail = YpTunCore.masterDnsLastError().trim()
+            throw IllegalStateException(
+                "MasterDNS SOCKS port $masterDnsPort did not open" +
+                    if (detail.isNotBlank()) " ($detail)" else ""
+            )
         }
         log("MasterDNS ready on $masterDnsAddr")
         if (!useProxy) return
@@ -1426,6 +1433,7 @@ internal class DesktopEngineController(
                     deviceId = deviceId,
                     vkCookies = vkBehavior.vkAccountCookies,
                     vkUserAgent = vkBehavior.vkAccountUserAgent,
+                    teamsCacheFile = org.olcbox.app.desktop.DesktopPaths.appDataDir().resolve("wdtt-teams-cache.json").toString(),
                 )
             )
         } else {
