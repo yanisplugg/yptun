@@ -212,6 +212,8 @@ interface Strings {
     val community: String
     val termsOfUse: String
     val howToConnect: String
+    val featuresGuideTitle: String
+    val featuresGuideSubtitle: String
     val donate: String
     val donateSubtitle: String
     val donateAddressCopied: String
@@ -1155,6 +1157,8 @@ object RuStrings : Strings {
     override val community = "Сообщество"
     override val termsOfUse = "Условия использования"
     override val howToConnect = "Как подключиться?"
+    override val featuresGuideTitle = "Информация о функциях приложения"
+    override val featuresGuideSubtitle = "Описание всех настроек и протоколов на GitHub"
     override val donate = "Поддержать проект"
     override val donateSubtitle = "USDT · TON · GRAM — нажмите, чтобы скопировать адрес"
     override val donateAddressCopied = "Адрес кошелька скопирован"
@@ -2052,6 +2056,8 @@ object EnStrings : Strings {
     override val community = "Community"
     override val termsOfUse = "Terms of Use"
     override val howToConnect = "How to connect?"
+    override val featuresGuideTitle = "App features & settings guide"
+    override val featuresGuideSubtitle = "Full description of every setting on GitHub"
     override val donate = "Support the project"
     override val donateSubtitle = "USDT · TON · GRAM — tap to copy the address"
     override val donateAddressCopied = "Wallet address copied"
@@ -2943,6 +2949,8 @@ object FaStrings : Strings {
     override val community = "انجمن"
     override val termsOfUse = "شرایط استفاده"
     override val howToConnect = "چگونه متصل شویم؟"
+    override val featuresGuideTitle = "اطلاعات امکانات و تنظیمات برنامه"
+    override val featuresGuideSubtitle = "توضیح کامل تمام تنظیمات در GitHub"
     override val donate = "حمایت از پروژه"
     override val donateSubtitle = "USDT · TON · GRAM — برای کپی آدرس ضربه بزنید"
     override val donateAddressCopied = "آدرس کیف پول کپی شد"
@@ -3840,6 +3848,8 @@ object ZhStrings : Strings {
     override val community = "社区"
     override val termsOfUse = "使用条款"
     override val howToConnect = "如何连接？"
+    override val featuresGuideTitle = "应用功能与设置说明"
+    override val featuresGuideSubtitle = "在 GitHub 查看所有设置的详细说明"
     override val donate = "支持项目"
     override val donateSubtitle = "USDT · TON · GRAM — 点按复制地址"
     override val donateAddressCopied = "钱包地址已复制"

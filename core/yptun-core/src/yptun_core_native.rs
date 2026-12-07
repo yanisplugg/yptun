@@ -106,6 +106,11 @@ struct Fns {
     tg_awg_start: unsafe extern "C" fn(S, S, S, S) -> P,
     tg_awg_stop: unsafe extern "C" fn(),
     tg_awg_running: unsafe extern "C" fn() -> i32,
+    sstp_version: unsafe extern "C" fn() -> P,
+    sstp_start: unsafe extern "C" fn(S, S) -> P,
+    sstp_stop: unsafe extern "C" fn(),
+    sstp_running: unsafe extern "C" fn() -> i32,
+    sstp_probe: unsafe extern "C" fn(S) -> i64,
 
     ft_version: unsafe extern "C" fn() -> P,
     ft_set_auto_captcha: unsafe extern "C" fn(i32),
@@ -194,6 +199,11 @@ impl NativeYpTunCoreLib {
                 tg_awg_start: sym(&lib, "YpTgAwgStart")?,
                 tg_awg_stop: sym(&lib, "YpTgAwgStop")?,
                 tg_awg_running: sym(&lib, "YpTgAwgRunning")?,
+                sstp_version: sym(&lib, "YpSstpVersion")?,
+                sstp_start: sym(&lib, "YpSstpStart")?,
+                sstp_stop: sym(&lib, "YpSstpStop")?,
+                sstp_running: sym(&lib, "YpSstpRunning")?,
+                sstp_probe: sym(&lib, "YpSstpProbe")?,
                 ft_version: sym(&lib, "YpFtVersion")?,
                 ft_set_auto_captcha: sym(&lib, "YpFtSetAutoCaptcha")?,
                 ft_start: sym(&lib, "YpFtStart")?,
@@ -343,6 +353,23 @@ impl YpTunCoreLib for NativeYpTunCoreLib {
     }
     fn tg_awg_running(&self) -> i32 {
         unsafe { (self.f.tg_awg_running)() }
+    }
+    fn sstp_version(&self) -> Option<String> {
+        self.take(unsafe { (self.f.sstp_version)() })
+    }
+    fn sstp_start(&self, config_json: &str, listen_addr: &str) -> Option<String> {
+        let (a, b) = (c_string(config_json), c_string(listen_addr));
+        self.take(unsafe { (self.f.sstp_start)(a.as_ptr(), b.as_ptr()) })
+    }
+    fn sstp_stop(&self) {
+        unsafe { (self.f.sstp_stop)() }
+    }
+    fn sstp_running(&self) -> i32 {
+        unsafe { (self.f.sstp_running)() }
+    }
+    fn sstp_probe(&self, config_json: &str) -> i64 {
+        let a = c_string(config_json);
+        unsafe { (self.f.sstp_probe)(a.as_ptr()) }
     }
 
     fn ft_version(&self) -> Option<String> {

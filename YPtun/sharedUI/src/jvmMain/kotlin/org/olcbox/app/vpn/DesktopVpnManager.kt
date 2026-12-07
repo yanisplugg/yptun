@@ -67,6 +67,14 @@ class DesktopVpnManager private constructor(
         // If a previous run crashed while system-proxy mode was active, the OS proxy may still point
         // at our now-dead local port (no internet). Clear that leftover on launch.
         scope.launch { runCatching { proxyController.clearStaleProxy() } }
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val state = org.olcbox.app.vpn.desktop.JvmVpnSettings.loadRoutingProfiles()
+                if (org.olcbox.app.vpn.desktop.JvmGeoAssets.ensureAssets(state.geoipUrl, state.geositeUrl) && state.geoLastUpdated == 0L) {
+                    org.olcbox.app.vpn.desktop.JvmVpnSettings.saveRoutingProfiles(state.copy(geoLastUpdated = System.currentTimeMillis()))
+                }
+            }
+        }
     }
 
     private val _logs = MutableStateFlow<List<String>>(emptyList())
@@ -148,6 +156,18 @@ class DesktopVpnManager private constructor(
 
     /** Proxy mode only: the HTTP front the OS system proxy points at (see [startSystemProxy]). */
     private var httpProxyBridge: DesktopHttpProxyBridge? = null
+
+    /** Returns `(host, port, auth?)` for an active VPN HTTP proxy so app downloads can route through it. */
+    internal fun activeHttpProxyForAppRequests(): Triple<String, Int, Pair<String, String>?>? {
+        if (!isConnected.value) return null
+        val socks = liveSocks()
+        val host = if (socks.host == "0.0.0.0" || socks.host == "::") "127.0.0.1" else socks.host
+        if (httpProxyBridge != null) {
+            return Triple(host, DesktopHttpProxyBridge.httpPortFor(socks.port), null)
+        }
+        val auth = if (socks.username.isNotBlank()) socks.username to socks.password else null
+        return Triple(host, socks.port, auth)
+    }
 
     /**
      * Set while a connect is waiting for the user to decide what to do about another VPN client that
@@ -280,9 +300,20 @@ class DesktopVpnManager private constructor(
         } else null
         val server = mieruEndpoint?.server ?: rawServer
         val serverPort = mieruEndpoint?.serverPort ?: rawServerPort
+        val proxyType = profile?.type
         when (behavior.pingMode) {
             org.olcbox.app.data.model.AppBehaviorSettings.PING_TCP ->
-                if (hasProxy) return tcpPing(server, serverPort)
+                if (hasProxy) {
+                    return when (proxyType) {
+                        ProxyProfile.TYPE_AMNEZIAWG ->
+                            if (isActive && isConnected.value) tunnelPing()
+                            else awgProbePing(profile?.awgConfig.orEmpty())
+                        ProxyProfile.TYPE_HYSTERIA2 ->
+                            if (isActive && isConnected.value) tunnelPing()
+                            else icmpPing(profile?.server.orEmpty())
+                        else -> tcpPing(server, serverPort)
+                    }
+                }
             org.olcbox.app.data.model.AppBehaviorSettings.PING_ICMP ->
                 if (hasProxy) return icmpPing(server)
             org.olcbox.app.data.model.AppBehaviorSettings.PING_PROXY_GET ->
@@ -291,7 +322,6 @@ class DesktopVpnManager private constructor(
                 if (hasProxy) return proxyUrlTest(config, behavior.effectivePingUrl(), "HEAD", isActive)
             else -> { /* PING_AUTO → engine-specific default below */ }
         }
-        val proxyType = profile?.type
         return when {
             // Obfuscated transports whose real endpoint is blocked/hidden: probe through the live
             // tunnel when connected; otherwise the best standalone probe available.
@@ -311,6 +341,8 @@ class DesktopVpnManager private constructor(
                 if (isActive && isConnected.value) tunnelPing() else tcpPing(server, serverPort)
             proxyType == ProxyProfile.TYPE_OPENVPN ->
                 if (isActive && isConnected.value) tunnelPing() else icmpPing(profile?.server.orEmpty())
+            proxyType == ProxyProfile.TYPE_SSTP ->
+                if (isActive && isConnected.value) tunnelPing() else sstpProbePing(profile)
             proxyType == ProxyProfile.TYPE_NAIVE ->
                 if (isActive && isConnected.value) tunnelPing() else naiveReachabilityPing(profile)
             config.engine == EngineType.Standard || config.engine == EngineType.Chain ->
@@ -387,6 +419,14 @@ class DesktopVpnManager private constructor(
     private suspend fun awgProbePing(awgConfig: String): Long? = kotlinx.coroutines.withContext(Dispatchers.IO) {
         if (awgConfig.isBlank()) return@withContext null
         val ms = runCatching { org.olcbox.app.vpn.desktop.YpTunCore.awgProbe(awgConfig) }.getOrDefault(-1L)
+        if (ms >= 0) ms else null
+    }
+
+    private suspend fun sstpProbePing(profile: ProxyProfile?): Long? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        if (profile == null || profile.server.isBlank()) return@withContext null
+        val ms = runCatching {
+            org.olcbox.app.vpn.desktop.YpTunCore.sstpProbe(SstpConfigJson.encode(profile))
+        }.getOrDefault(-1L)
         if (ms >= 0) ms else null
     }
 
@@ -485,12 +525,32 @@ class DesktopVpnManager private constructor(
             return@withContext null
         }
             if (profile.type == ProxyProfile.TYPE_AMNEZIAWG) {
+                if (isActive && isConnected.value) {
+                    val socks = liveSocks()
+                    val configJson = PingProbeHelpers.buildLiveSocksPingConfig(
+                        tag = "awg-live-ping",
+                        host = socks.host,
+                        port = socks.port,
+                        username = socks.username,
+                        password = socks.password,
+                    )
+                    val ms = runCatching {
+                        org.olcbox.app.vpn.desktop.YpTunCore.xrayMeasureDelay(configJson, url, method, pingTimeoutMs.toInt())
+                    }.getOrDefault(-1L)
+                    if (ms >= 0) return@withContext ms
+                    val fallbackRtt = tunnelPing()
+                    if (fallbackRtt != null && fallbackRtt >= 0) return@withContext fallbackRtt
+                }
                 val awgConfig = profile.awgConfig.orEmpty()
                 if (awgConfig.isBlank()) return@withContext null
                 val ms = runCatching {
                     org.olcbox.app.vpn.desktop.YpTunCore.awgMeasureDelay(awgConfig, url, method, pingTimeoutMs.toInt())
                 }.getOrDefault(-1L)
-                return@withContext if (ms >= 0) ms else null
+                if (ms >= 0) return@withContext ms
+                val handshakeMs = runCatching {
+                    org.olcbox.app.vpn.desktop.YpTunCore.awgProbe(awgConfig)
+                }.getOrDefault(-1L)
+                return@withContext if (handshakeMs >= 0) handshakeMs else null
             }
             // Trust Tunnel isn't xray-serviceable either: raise a throwaway SOCKS-only client and fetch through it.
             if (profile.type == ProxyProfile.TYPE_TRUSTTUNNEL) {
@@ -518,8 +578,34 @@ class DesktopVpnManager private constructor(
                     }.getOrDefault(-1L)
                     if (ms >= 0) return@withContext ms
                 }
-                addLog("Proxy $method ping: Mieru is supported on Android or while connected")
-                return@withContext null
+                val link = profile.mieruConfig.trim()
+                if (link.isBlank()) return@withContext null
+                val port = runCatching { java.net.ServerSocket(0).use { it.localPort } }.getOrNull() ?: return@withContext null
+                val proc = org.olcbox.app.vpn.desktop.DesktopMieru(::addLog)
+                try {
+                    proc.start(shareLink = link, listenPort = port)
+                    val configJson = org.olcbox.app.vpn.xray.XrayConfig.build(
+                        profile = ProxyProfile(
+                            tag = "mieru-probe",
+                            type = "socks",
+                            server = "127.0.0.1",
+                            serverPort = port,
+                        ),
+                        listenPort = (20_000..60_000).random(),
+                        listenHost = "127.0.0.1",
+                        logLevel = "none",
+                        blockQuic = false,
+                    )
+                    val ms = runCatching {
+                        org.olcbox.app.vpn.desktop.YpTunCore.xrayMeasureDelay(configJson, url, method, pingTimeoutMs.toInt())
+                    }.getOrDefault(-1L)
+                    return@withContext if (ms >= 0) ms else null
+                } catch (e: Exception) {
+                    addLog("Proxy $method ping (Mieru) failed: ${e.message}")
+                    return@withContext null
+                } finally {
+                    proc.stop()
+                }
             }
             if (profile.type == ProxyProfile.TYPE_NAIVE) {
                 if (isActive && isConnected.value) {
@@ -1820,6 +1906,7 @@ class DesktopVpnManager private constructor(
         _status.value = status
         val connected = status is VpnStatus.Connected
         _isConnected.value = connected
+        org.olcbox.app.vpn.desktop.JvmGeoAssets.activeProxy = if (connected) activeHttpProxyForAppRequests() else null
         if (connected) {
             if (speedJob?.isActive != true) startSpeedUpdater()
         } else {

@@ -94,6 +94,7 @@ object SettingsSearch {
         row("SplitTunneling", s.connectionSettings, s.splitTunneling, "", "приложения apps исключения обход split bypass", rowOnPage = false)
         row("ConnectionSettings", s.connectionSettings, s.telegramProxyTitle, s.telegramProxySubtitle, "telegram tg телеграм mtproto")
         row("ConnectionSettings", s.connectionSettings, s.autoConnectTitle, s.autoConnectSubtitle, "автозапуск автоподключение старт launch startup")
+        row("ConnectionSettings", s.connectionSettings, "Аккаунт VK", "Авторизация VK для freeturn, qWDTT и Turnable", "vk вк аккаунт авторизация вход freeturn qwdtt turnable cookie")
         if (desktop) {
             row("ConnectionSettings", s.connectionSettings, s.setSystemProxyTitle, "", "системный прокси windows system proxy режим")
             row("SocksProxy", s.socks5Proxy, s.securedSocksProxy, s.securedSocksProxySubtitle, "логин пароль авторизация auth password socks5")

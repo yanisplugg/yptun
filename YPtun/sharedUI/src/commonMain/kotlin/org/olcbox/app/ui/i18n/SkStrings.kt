@@ -152,6 +152,8 @@ object SkStrings : Strings {
     override val community = "Komunita"
     override val termsOfUse = "Podmienky používania"
     override val howToConnect = "Ako sa pripojiť?"
+    override val featuresGuideTitle = "Informácie o funkciách aplikácie"
+    override val featuresGuideSubtitle = "Popis všetkých nastavení a protokolov na GitHub"
     override val donate = "Podporiť projekt"
     override val donateSubtitle = "USDT · TON · GRAM — ťuknutím skopírujete adresu"
     override val donateAddressCopied = "Adresa peňaženky skopírovaná"

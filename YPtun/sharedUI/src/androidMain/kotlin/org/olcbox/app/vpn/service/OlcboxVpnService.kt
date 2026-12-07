@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.service
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,6 +14,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.VpnService
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
@@ -49,6 +51,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import awg.Awg
 import awg.LogWriter as AwgLogWriter
 import awg.Protector as AwgProtector
+import sstp.Sstp
+import sstp.LogWriter as SstpLogWriter
+import sstp.Protector as SstpProtector
 import xraybridge.Xraybridge
 import xraybridge.Protector as XrayProtector
 import freeturn.CaptchaPresenter as FreeturnCaptchaPresenter
@@ -247,6 +252,7 @@ class OlcboxVpnService : VpnService() {
     private var tun2socksStopRequested = false
 
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private lateinit var connectivityManager: ConnectivityManager
     @Volatile private var currentNetwork: Network? = null
     @Volatile private var bindAwgToUpstream = false
@@ -299,6 +305,18 @@ class OlcboxVpnService : VpnService() {
 
     private val xrayProtector = object : XrayProtector {
         override fun protect(fd: Long): Boolean = safeProtect(fd)
+    }
+
+    private val sstpProtector = object : SstpProtector {
+        override fun protect(fd: Long): Boolean = safeProtect(fd)
+    }
+
+    private val sstpLogWriter = object : SstpLogWriter {
+        override fun writeLog(line: String) {
+            val trimmed = line.trimEnd()
+            addLog("sstp: $trimmed")
+            Log.v("sstp", trimmed)
+        }
     }
 
     private val awgProtector = object : AwgProtector {
@@ -528,6 +546,16 @@ class OlcboxVpnService : VpnService() {
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Olcbox::VpnWakeLock")
             .apply { setReferenceCounted(false) }
+        wifiLock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
+            ?.createWifiLock(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                },
+                "Olcbox::VpnWifiLock"
+            )?.apply { setReferenceCounted(false) }
 
         // A killed process leaves the redirect rules pointing at a dead port = no internet at all.
         if (tproxyFlagFile.exists()) scope.launch { teardownTproxyRules() }
@@ -704,7 +732,15 @@ class OlcboxVpnService : VpnService() {
                 return START_NOT_STICKY
             }
 
-            OlcboxVpnActions.ACTION_START_VPN -> Unit
+            OlcboxVpnActions.ACTION_START_VPN -> {
+                if (intent.getBooleanExtra(EXTRA_ENSURE_ALIVE, false) &&
+                    OlcboxVpnState.status.value is VpnStatus.Connected &&
+                    coreRunning()
+                ) {
+                    startForeground(connectedNotificationText())
+                    return START_REDELIVER_INTENT
+                }
+            }
             else -> {
                 cleanup()
                 stopSelf()
@@ -736,10 +772,12 @@ class OlcboxVpnService : VpnService() {
         VpnSocketProtectBridge.protect = null
         runCatching { Xraybridge.setProtector(null) }
         runCatching { Awg.setProtector(null) }
+        runCatching { Sstp.setProtector(null) }
         runCatching { Mobile.setLogWriter(null) }
         runCatching { Freeturn.setCaptchaPresenter(null) }
         runCatching { Freeturn.setLogWriter(null) }
         runCatching { Awg.setLogWriter(null) }
+        runCatching { Sstp.setLogWriter(null) }
         cleanup(stopService = false)
         super.onDestroy()
     }
@@ -749,6 +787,17 @@ class OlcboxVpnService : VpnService() {
         cleanup()
         stopSelf()
         super.onRevoke()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val status = OlcboxVpnState.status.value
+        if (status is VpnStatus.Connected ||
+            status is VpnStatus.Connecting ||
+            status is VpnStatus.Reconnecting
+        ) {
+            scheduleEnsureAliveAlarm()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun installMobileCallbacks() {
@@ -763,6 +812,9 @@ class OlcboxVpnService : VpnService() {
         runCatching {
             Awg.setProtector(awgProtector)
         }.onFailure { Log.w(TAG, "awg setProtector failed", it) }
+        runCatching {
+            Sstp.setProtector(sstpProtector)
+        }.onFailure { Log.w(TAG, "sstp setProtector failed", it) }
         Mobile.setLogWriter(rtcLogWriter)
     }
 
@@ -972,7 +1024,9 @@ class OlcboxVpnService : VpnService() {
                     }
                 }
             } finally {
-                if (requestedGeneration == generation) {
+                if (requestedGeneration == generation &&
+                    (activeEnergySaver || OlcboxVpnState.status.value !is VpnStatus.Connected)
+                ) {
                     releaseWakeLock()
                 }
             }
@@ -1112,6 +1166,7 @@ class OlcboxVpnService : VpnService() {
             Log.d(TAG, "safeProtect drained fd=$f -> $ok")
         }
         runCatching { Awg.protectSockets() }
+        runCatching { Sstp.protectSockets() }
 
         // Publish protect() so the independent Telegram-over-WARP proxy can keep its WARP UDP socket
         // out of this tun while it's up (see VpnSocketProtectBridge). Cleared on teardown.
@@ -2091,6 +2146,7 @@ class OlcboxVpnService : VpnService() {
             // Trust Tunnel (AdGuard) — like AmneziaWG, raises a local SOCKS5 (its own native client in
             // SOCKS-only mode) that the proxy routes through; a full TCP/UDP tunnel over HTTP2/QUIC.
             val isTrustTunnel = profile.type == ProxyProfile.TYPE_TRUSTTUNNEL
+            val isSstp = profile.type == ProxyProfile.TYPE_SSTP
             // Native sing-box 1.14 endpoint; Xray has no OpenVPN client.
             val isOpenVpn = profile.type == ProxyProfile.TYPE_OPENVPN
             val hasOpenVpn = isOpenVpn || secondProfile?.type == ProxyProfile.TYPE_OPENVPN
@@ -2098,9 +2154,10 @@ class OlcboxVpnService : VpnService() {
                 isClientWarp -> localSocksProfile("WARP", awgLocalPort)
                 isAwg -> prepareAmneziaWgProxy(profile)
                 isTrustTunnel -> prepareTrustTunnelProxy(profile)
+                isSstp -> prepareSstpProxy(profile)
                 else -> profile
             }
-            val isLocalUdpTunnel = isAwg || isTrustTunnel || isClientWarp
+            val isLocalUdpTunnel = isAwg || isTrustTunnel || isSstp || isClientWarp
 
             // Happ-style routing profile (per-location override → global default), if any.
             val profilesState = loadRoutingProfilesState()
@@ -2125,7 +2182,7 @@ class OlcboxVpnService : VpnService() {
             val isTproxy = connectionMode == AndroidConnectionMode.Tproxy
             val globalCore = loadAppBehavior().globalProxyCore
             activeProxyCore = when {
-                isTproxy || isAwg || isTrustTunnel || isHy2 || isNaive || hasOpenVpn -> ProxyCore.SingBox
+                isTproxy || isAwg || isTrustTunnel || isSstp || isHy2 || isNaive || hasOpenVpn -> ProxyCore.SingBox
                 isClientWarp && profile.requiresXray() -> ProxyCore.Xray
                 isClientWarp -> config.copy(proxy = profile, proxy2 = null).resolvedCore(globalCore)
                 else -> config.resolvedCore(globalCore)
@@ -2529,9 +2586,16 @@ class OlcboxVpnService : VpnService() {
             var wdttConfigSignal: CompletableDeferred<String>? = null
             var csqttStarted = false
 
+            val vkBehavior = loadAppBehavior()
             if (usesTurnable) {
                 addLog("Starting Turnable client on 127.0.0.1:${vk.listenPort}")
-                turnableProcess.start(applicationContext, vk.turnableConfig, vk.listenPort)
+                turnableProcess.start(
+                    applicationContext,
+                    vk.turnableConfig,
+                    vk.listenPort,
+                    vkCookies = vkBehavior.vkAccountCookies,
+                    vkUserAgent = vkBehavior.vkAccountUserAgent,
+                )
             } else if (usesCsqtt) {
                 // csqtt core: a Rust client (libcsqtt.so) behind the Go bridge (libcsqtthost.so), which serves
                 // the tunnel as a SOCKS5 on [awgLocalPort] — the shape of the AmneziaWG exit. Awaited below,
@@ -2575,6 +2639,9 @@ class OlcboxVpnService : VpnService() {
                     vk.wdttCoreOptionsJson(
                         listen = coreListen,
                         deviceId = deviceIdentityProvider.hwid(),
+                        vkCookies = vkBehavior.vkAccountCookies,
+                        vkUserAgent = vkBehavior.vkAccountUserAgent,
+                        teamsCacheFile = java.io.File(noBackupFilesDir, "wdtt-teams-cache.json").absolutePath,
                     ),
                     object : WdttConfigSink {
                         override fun onConfig(wgConf: String) {
@@ -2593,6 +2660,7 @@ class OlcboxVpnService : VpnService() {
                 // freeturn client: local WireGuard entry listener tunnelling through VK.
                 Freeturn.setDebug(false)
                 Freeturn.setAutoCaptcha(vk.autoCaptcha)
+                Freeturn.setVkSession(vkBehavior.vkAccountCookies, vkBehavior.vkAccountUserAgent)
                 Freeturn.setLogWriter(freeturnLogWriter)
                 // VK auth may hit a Smart Captcha the auto-solver can't pass (status=BOT). Without a
                 // presenter freeturn falls back to "open localhost:8765 in a browser", which nothing on
@@ -3448,6 +3516,9 @@ class OlcboxVpnService : VpnService() {
                 append(" --repeats ").append(config.rootFakeCount.coerceIn(1, 5))
                 append(" --badsum ").append(if (config.rootBadSum) 1 else 0)
                 append(" --split-sni ").append(if (config.rootSplitSni) 1 else 0)
+                val hostFake = config.splitMode == org.olcbox.app.data.model.ZapretConfig.SPLIT_MODE_HOST_FAKE ||
+                    config.strategy == org.olcbox.app.data.model.ZapretConfig.STRATEGY_ALT8
+                append(" --hostfake ").append(if (hostFake) 1 else 0)
             }
             val cmd = """
                 export PATH=/system/bin:/system/xbin:/vendor/bin:${'$'}PATH
@@ -3792,9 +3863,25 @@ class OlcboxVpnService : VpnService() {
         } else {
             WATCHDOG_INTERVAL_MS
         }
+        if (!activeEnergySaver) {
+            refreshWakeLock()
+            refreshWifiLock()
+        }
         watchdogJob = scope.launch {
+            var lastWallMs = System.currentTimeMillis()
             while (isActive && OlcboxVpnState.status.value is VpnStatus.Connected) {
                 delay(watchdogInterval)
+                val nowWallMs = System.currentTimeMillis()
+                val elapsedWallMs = nowWallMs - lastWallMs
+                lastWallMs = nowWallMs
+                val wokeFromSleep = elapsedWallMs > watchdogInterval * 3
+                if (wokeFromSleep) {
+                    addLog("Watchdog: woke from deep sleep (${elapsedWallMs / 1000}s)")
+                }
+                if (!activeEnergySaver) {
+                    refreshWakeLock(force = wokeFromSleep)
+                    refreshWifiLock()
+                }
 
                 when {
                     !coreRunning() -> {
@@ -3842,6 +3929,9 @@ class OlcboxVpnService : VpnService() {
                     return@launch
                 }
 
+                if (wokeFromSleep && currentNetwork == upstream && coreRunning()) {
+                    singBox?.notifyDefaultInterface()
+                }
                 if (mode == AndroidConnectionMode.Tun && isTunTrafficStalled()) {
                     addLog("Watchdog: TUN traffic has no upstream response")
                     requestTransportRecovery("TUN traffic stalled", fullRestart = false)
@@ -3860,7 +3950,10 @@ class OlcboxVpnService : VpnService() {
         // Explicit user stop (ACTION_STOP_VPN / revoke / manager.stopVpn) resets the timer; a bare
         // onDestroy (stopService=false, e.g. process teardown on app-swipe) must NOT, so the
         // auto-restarted service can restore the running clock.
-        if (stopService) clearPersistedConnectedClock()
+        if (stopService) {
+            clearPersistedConnectedClock()
+            cancelEnsureAliveAlarm()
+        }
         if (cleanupJob?.isActive == true) return
 
         val status = OlcboxVpnState.status.value
@@ -3889,6 +3982,7 @@ class OlcboxVpnService : VpnService() {
         recoveryJob?.cancel()
         recoveryJob = null
         releaseWakeLock()
+        releaseWifiLock()
 
         if (isCallbackRegistered) {
             runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
@@ -4031,6 +4125,7 @@ class OlcboxVpnService : VpnService() {
         zapretServer = null
         stopZapretRootHelperSync()
         runCatching { Awg.stop() }
+        runCatching { Sstp.stop() }
         stopTrustTunnelProcess()
         val provider = lastMobileProvider
         val wasRunning = mobileRuntime.isRunning()
@@ -4050,6 +4145,9 @@ class OlcboxVpnService : VpnService() {
 
     /** Trust Tunnel's local SOCKS port (native VpnClient, SOCKS-only mode) for TYPE_TRUSTTUNNEL. */
     private val trustTunnelLocalPort: Int get() = socksListenPort + 5
+
+    /** SSTP's local SOCKS port (kazcores/sstp) for TYPE_SSTP. */
+    private val sstpLocalPort: Int get() = socksListenPort + 7
 
     /** Transparent-proxy (tproxy) listen port; offset from the SOCKS port to avoid collisions. */
     private val tproxyPort: Int get() = socksListenPort + 4
@@ -4149,6 +4247,30 @@ class OlcboxVpnService : VpnService() {
             runCatching { Awg.protectSockets() }
         }
         return localSocksProfile(profile.tag.ifBlank { "AmneziaWG" }, awgLocalPort)
+    }
+
+    /**
+     * If [profile] is SSTP, raise the `kazcores/sstp` tunnel (TLS + PPP/MS-CHAPv2 + gVisor IPv4)
+     * exposing a loopback SOCKS5 on [sstpLocalPort] so sing-box routes through it seamlessly.
+     */
+    private suspend fun prepareSstpProxy(profile: ProxyProfile): ProxyProfile {
+        if (profile.type != ProxyProfile.TYPE_SSTP) return profile
+        runCatching { Sstp.stop() }
+        Sstp.setLogWriter(sstpLogWriter)
+        Sstp.setProtector(sstpProtector)
+        val listen = "127.0.0.1:$sstpLocalPort"
+        val cfgJson = org.olcbox.app.vpn.SstpConfigJson.encode(profile)
+        addLog("Starting SSTP SOCKS on $listen -> ${profile.server}:${profile.serverPort}")
+        withContext(Dispatchers.IO) {
+            Sstp.start(cfgJson, listen)
+        }
+        if (!awaitSocksPortOpen(sstpLocalPort, MOBILE_READY_TIMEOUT_MS)) {
+            throw IllegalStateException("SSTP SOCKS port $sstpLocalPort did not open")
+        }
+        if (vpnInterface != null) {
+            runCatching { Sstp.protectSockets() }
+        }
+        return localSocksProfile(profile.tag.ifBlank { "SSTP" }, sstpLocalPort)
     }
 
     /** A SOCKS5 outbound to a loopback listener one of our cores serves (AmneziaWG, qWDTT Raw). */
@@ -4777,6 +4899,73 @@ class OlcboxVpnService : VpnService() {
         lastWakeLockRefreshAtMs = 0L
     }
 
+    private fun refreshWifiLock() {
+        val lock = wifiLock ?: return
+        val shouldHold = !activeEnergySaver &&
+            OlcboxVpnState.status.value is VpnStatus.Connected &&
+            currentNetworkTransport == UpstreamTransport.Wifi
+        if (!shouldHold) {
+            releaseWifiLock()
+            return
+        }
+        runCatching {
+            if (!lock.isHeld) lock.acquire()
+        }.onFailure {
+            Log.w(TAG, "Failed to acquire VPN Wi-Fi lock", it)
+        }
+    }
+
+    private fun releaseWifiLock() {
+        runCatching {
+            wifiLock?.let { if (it.isHeld) it.release() }
+        }.onFailure {
+            Log.w(TAG, "Failed to release VPN Wi-Fi lock", it)
+        }
+    }
+
+    private fun ensureAlivePendingIntent(): PendingIntent {
+        val restart = Intent(applicationContext, OlcboxVpnService::class.java).apply {
+            action = OlcboxVpnActions.ACTION_START_VPN
+            putExtra(EXTRA_ENSURE_ALIVE, true)
+        }
+        val flags = PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(
+                applicationContext,
+                ENSURE_ALIVE_ALARM_REQUEST_CODE,
+                restart,
+                flags
+            )
+        } else {
+            PendingIntent.getService(
+                applicationContext,
+                ENSURE_ALIVE_ALARM_REQUEST_CODE,
+                restart,
+                flags
+            )
+        }
+    }
+
+    private fun scheduleEnsureAliveAlarm() {
+        runCatching {
+            val am = applicationContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + 1_000L,
+                ensureAlivePendingIntent()
+            )
+        }.onFailure {
+            Log.w(TAG, "Failed to schedule VPN task-removal restart", it)
+        }
+    }
+
+    private fun cancelEnsureAliveAlarm() {
+        runCatching {
+            val am = applicationContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.cancel(ensureAlivePendingIntent())
+        }
+    }
+
     private fun scheduleTransportRetry(
         requestedGeneration: Long,
         reason: String,
@@ -4892,6 +5081,7 @@ class OlcboxVpnService : VpnService() {
             bindProcessToNetwork(network)
         }
         runCatching { Awg.protectSockets() }
+        runCatching { Sstp.protectSockets() }
         singBox?.notifyDefaultInterface()
     }
 
@@ -5413,6 +5603,8 @@ class OlcboxVpnService : VpnService() {
         private const val PROXY_SELF_CHECK_HOST = "api.ipify.org"
         private const val WAKE_LOCK_REFRESH_INTERVAL_MS = 30_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 1000L
+        private const val EXTRA_ENSURE_ALIVE = "ensure_alive"
+        private const val ENSURE_ALIVE_ALARM_REQUEST_CODE = 107
         private const val TUN_MTU = 1500
         // Proxy types xray-core can serve from typed fields (used to prefer Xray for the RU blocklist).
         private val XRAY_SUPPORTED_TYPES = setOf(

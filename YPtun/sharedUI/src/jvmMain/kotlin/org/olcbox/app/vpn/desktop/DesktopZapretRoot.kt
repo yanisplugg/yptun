@@ -179,6 +179,7 @@ internal class DesktopZapretRoot(
                 "--repeats", n.rootFakeCount.toString(),
                 "--badsum", if (n.rootBadSum) "1" else "0",
                 "--split-sni", if (n.rootSplitSni) "1" else "0",
+                "--hostfake", if (n.splitMode == ZapretConfig.SPLIT_MODE_HOST_FAKE || n.strategy == ZapretConfig.STRATEGY_ALT8) "1" else "0",
             )
         }
 

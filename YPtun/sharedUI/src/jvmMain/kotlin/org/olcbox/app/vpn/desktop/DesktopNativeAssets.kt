@@ -148,6 +148,17 @@ internal object DesktopNativeAssets {
         return resolveBinary(fileName = fileName, resourceName = "native/$fileName", candidates = emptyList())
     }
 
+    /** Mieru client (built from ../mieru by desktopApp's buildMieruHost). */
+    fun resolveMieruBinary(): Path {
+        val fileName = when (DesktopPaths.os) {
+            DesktopOs.Linux -> "mieru-linux-${desktopArch()}"
+            DesktopOs.Windows -> "mieru-windows-${desktopArch()}.exe"
+            DesktopOs.MacOS -> "mieru-darwin-${desktopArch()}"
+            else -> error("Mieru is not bundled for ${DesktopPaths.os}")
+        }
+        return resolveBinary(fileName = fileName, resourceName = "native/$fileName", candidates = emptyList())
+    }
+
     /**
      * The csqtt core: the Go bridge (SOCKS5 over the netstack) and the Rust client it runs, both from
      * csqtt/prebuilt (copied in by desktopApp's copyCsqttHost). Returns (bridge, client).

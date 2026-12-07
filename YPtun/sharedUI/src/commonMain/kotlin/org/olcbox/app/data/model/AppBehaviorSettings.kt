@@ -274,7 +274,14 @@ data class AppBehaviorSettings(
     val allowConfigEditing: Boolean = false,
     /** Location share link: true = universal yptun:// (whole inbound), false = the engine's own protocol link. */
     val shareUniversalLink: Boolean = true,
+    /** Logged-in VK web-session Cookie header (used by freeturn, qWDTT, and Turnable). */
+    val vkAccountCookies: String = "",
+    /** User-Agent captured from the browser/WebView during VK login. */
+    val vkAccountUserAgent: String = "",
+    /** True once the user acknowledged the VK account ban/sanctions disclaimer. */
+    val vkAuthDisclaimerAccepted: Boolean = false,
 ) {
+    fun hasVkAccountSession(): Boolean = vkAccountCookies.isNotBlank()
     /**
      * A subscription's group key (`name|url`, also its folder member key) changed because its URL did: carry the
      * pin, collapse, ping-sort and folder choices over to [newKey] instead of dropping them.

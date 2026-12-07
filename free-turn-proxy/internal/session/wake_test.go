@@ -20,7 +20,7 @@ func newWakeSession(t *testing.T, window time.Duration) *Session {
 }
 
 // Пробуждение при живом канале не должно стоить рецикла: аллокация переживает сон, а её
-// пересоздание тянет за собой поход в VK и капчу.
+// пересоздание тянет за собой лишний поход в VK.
 func TestWakeSkipsRecycleWhenTrafficFlows(t *testing.T) {
 	t.Parallel()
 	// Окно с запасом: пакет обязан лечь между снимком счётчика и концом окна, а не
@@ -55,7 +55,7 @@ func TestWakeRecyclesOnSilence(t *testing.T) {
 	}
 }
 
-// Пробуждение во время подъёма сессии отменило бы перебор реквизитов и решение капчи.
+// Пробуждение во время подъёма сессии прервало бы получение реквизитов и авторизацию.
 func TestWakeSkipsRecycleWhileConnecting(t *testing.T) {
 	t.Parallel()
 	s := newWakeSession(t, 50*time.Millisecond)

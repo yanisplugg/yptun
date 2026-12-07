@@ -1017,6 +1017,13 @@ private fun AppSettingsHubContent(
             )
             SettingsGroupDivider()
             SettingsGroupRow(
+                title = s.coreVersion("Zapret", org.olcbox.app.vpn.CoreVersions.ZAPRET),
+                icon = Icons.Outlined.Tune,
+                enabled = true,
+                showChevron = false
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
                 title = s.hwid(hwid.ifBlank { "—" }),
                 icon = Icons.Rounded.Key,
                 enabled = hwid.isNotBlank(),
@@ -1043,6 +1050,13 @@ private fun AppSettingsHubContent(
                 icon = Icons.Outlined.Shield,
                 enabled = true,
                 onClick = { communityUriHandler.openUri("https://t.me/YPtun") }
+            )
+            SettingsGroupDivider()
+            SettingsGroupRow(
+                title = s.featuresGuideTitle,
+                icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                enabled = true,
+                onClick = { communityUriHandler.openUri(org.olcbox.app.DonationInfo.FEATURES_DOCS_URL) }
             )
         }
 

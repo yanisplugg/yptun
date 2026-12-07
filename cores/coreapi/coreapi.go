@@ -29,6 +29,8 @@ import (
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all"
+	"kazcores/sstp"
+	"kazcores/xraybridge"
 	"masterdnsvpn-go/mdnsmobile"
 	"wg-turn-client/wdttmobile"
 
@@ -147,6 +149,7 @@ func XrayStart(configJSON string) error {
 	if xrayInstance != nil {
 		return errors.New("xray already running")
 	}
+	configJSON = xraybridge.SanitizeGeoSelectors(configJSON)
 	config, err := serial.LoadJSONConfig(bytes.NewReader([]byte(configJSON)))
 	if err != nil {
 		return err
@@ -187,6 +190,7 @@ func XrayMeasureDelay(configJSON, url, method string, timeoutMs int) (result int
 			result = -1
 		}
 	}()
+	configJSON = xraybridge.SanitizeGeoSelectors(configJSON)
 	config, err := serial.LoadJSONConfig(bytes.NewReader([]byte(configJSON)))
 	if err != nil {
 		return -1
@@ -307,6 +311,19 @@ func AwgMeasureDelay(iniConfig, url, method string, timeoutMs int) int64 {
 func AwgGenerateKeyPair() string { return awg.GenerateKeyPair() }
 
 // ---------------------------------------------------------------------------
+// SSTP (kazcores/sstp)
+
+func SstpStart(configJSON, listenAddr string) error {
+	sstp.SetLogWriter(tagWriter{"sstp"})
+	return sstp.Start(configJSON, listenAddr)
+}
+
+func SstpVersion() string       { return sstp.Version() }
+func SstpStop()                 { sstp.Stop() }
+func SstpRunning() bool         { return sstp.IsRunning() }
+func SstpProbe(cfg string) int64 { return sstp.Probe(cfg) }
+
+// ---------------------------------------------------------------------------
 // Telegram-over-WARP proxy: a SECOND, independent AmneziaWG tunnel exposing its own authenticated
 // SOCKS5, on its own awg.Instance so it never disturbs the main AmneziaWG transport.
 
@@ -358,6 +375,8 @@ func TgAwgRunning() bool {
 func FtVersion() string { return freeturn.Version() }
 
 func FtSetAutoCaptcha(enabled bool) { freeturn.SetAutoCaptcha(enabled) }
+
+func FtSetVkSession(cookies, ua string) { freeturn.SetVkSession(cookies, ua) }
 
 func FtStart(uri, listenAddr, vkLink string, nStreams int) error {
 	freeturn.SetLogWriter(tagWriter{"vkturn"})

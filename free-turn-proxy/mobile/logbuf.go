@@ -17,10 +17,12 @@ type logBuffer struct {
 func (b *logBuffer) append(line string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.lines = append(b.lines, line)
-	if len(b.lines) > logBufMax {
-		b.lines = b.lines[len(b.lines)-logBufMax:]
+	if len(b.lines) == logBufMax {
+		copy(b.lines, b.lines[1:])
+		b.lines[logBufMax-1] = line
+		return
 	}
+	b.lines = append(b.lines, line)
 }
 
 func (b *logBuffer) get() string {
@@ -32,7 +34,8 @@ func (b *logBuffer) get() string {
 func (b *logBuffer) clear() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.lines = b.lines[:0]
+	clear(b.lines)
+	b.lines = nil
 }
 
 var sharedLogBuf = &logBuffer{}

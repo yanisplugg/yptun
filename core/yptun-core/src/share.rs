@@ -36,6 +36,7 @@ pub fn compose(p: &ProxyProfile) -> Option<String> {
         TYPE_VMESS => Some(compose_vmess(p)),
         TYPE_HYSTERIA2 => Some(compose_hysteria2(p)),
         TYPE_NAIVE => Some(compose_naive(p)),
+        TYPE_SSTP => Some(compose_sstp(p)),
         _ => p.raw_outbound.clone().filter(|s| !s.trim().is_empty()),
     }
 }
@@ -60,6 +61,33 @@ fn compose_naive(p: &ProxyProfile) -> String {
     s += &format!("{}:{}", p.server, p.server_port);
     if !p.sni.trim().is_empty() {
         s += &format!("?sni={}", percent_encode(&p.sni));
+    }
+    s + &remark(&p.tag)
+}
+
+fn compose_sstp(p: &ProxyProfile) -> String {
+    let mut s = String::from("sstp://");
+    if !p.username.trim().is_empty() || !p.password.trim().is_empty() {
+        s += &percent_encode(&p.username);
+        if !p.password.is_empty() {
+            s += &format!(":{}", percent_encode(&p.password));
+        }
+        s.push('@');
+    }
+    s += &p.server;
+    if p.server_port != 443 && (1..=65535).contains(&p.server_port) {
+        s += &format!(":{}", p.server_port);
+    }
+    let mut params: Vec<(&str, String)> = Vec::new();
+    if !p.sni.trim().is_empty() && p.sni != p.server {
+        params.push(("sni", p.sni.clone()));
+    }
+    if p.allow_insecure {
+        params.push(("insecure", "1".into()));
+    }
+    if !params.is_empty() {
+        s.push('?');
+        s += &query(&params);
     }
     s + &remark(&p.tag)
 }

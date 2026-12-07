@@ -32,28 +32,51 @@ func Handle(ctx context.Context, logger logx.Logger, conn net.Conn, connectAddr 
 	ctx2, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	context.AfterFunc(ctx2, func() {
-		if err := conn.SetDeadline(time.Now()); err != nil {
-			logger.Errorf("udpserver: set incoming deadline: %s", err)
-		}
-		if err := serverConn.SetDeadline(time.Now()); err != nil {
-			logger.Errorf("udpserver: set outgoing deadline: %s", err)
-		}
+	var dlMu sync.Mutex
+	stopped := false
+	hookDone := make(chan struct{})
+	stopHook := context.AfterFunc(ctx2, func() {
+		defer close(hookDone)
+		dlMu.Lock()
+		stopped = true
+		now := time.Now()
+		_ = conn.SetDeadline(now)
+		_ = serverConn.SetDeadline(now)
+		dlMu.Unlock()
 	})
+	setDeadlines := func(src, dst net.Conn, until time.Time) bool {
+		dlMu.Lock()
+		defer dlMu.Unlock()
+		if stopped {
+			return false
+		}
+		if err := src.SetReadDeadline(until); err != nil {
+			logger.Errorf("udpserver: set read deadline: %s", err)
+			return false
+		}
+		if err := dst.SetWriteDeadline(until); err != nil {
+			logger.Errorf("udpserver: set write deadline: %s", err)
+			return false
+		}
+		return true
+	}
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		defer cancel()
-		copyOne(ctx2, logger, conn, serverConn)
+		copyOne(ctx2, logger, conn, serverConn, setDeadlines)
 	})
 	wg.Go(func() {
 		defer cancel()
-		copyOne(ctx2, logger, serverConn, conn)
+		copyOne(ctx2, logger, serverConn, conn, setDeadlines)
 	})
 	wg.Wait()
+	if !stopHook() {
+		<-hookDone
+	}
 }
 
-func copyOne(ctx context.Context, logger logx.Logger, src, dst net.Conn) {
+func copyOne(ctx context.Context, logger logx.Logger, src, dst net.Conn, setDeadlines func(net.Conn, net.Conn, time.Time) bool) {
 	buf := make([]byte, udpRelayBufSize)
 	var refreshed time.Time
 	for {
@@ -64,12 +87,7 @@ func copyOne(ctx context.Context, logger logx.Logger, src, dst net.Conn) {
 		}
 		if now := time.Now(); now.Sub(refreshed) >= udpDeadlineRefresh {
 			refreshed = now
-			if err := src.SetReadDeadline(now.Add(udpIdleTimeout)); err != nil {
-				logger.Errorf("udpserver: set read deadline: %s", err)
-				return
-			}
-			if err := dst.SetWriteDeadline(now.Add(udpIdleTimeout)); err != nil {
-				logger.Errorf("udpserver: set write deadline: %s", err)
+			if !setDeadlines(src, dst, now.Add(udpIdleTimeout)) {
 				return
 			}
 		}

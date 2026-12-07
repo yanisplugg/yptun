@@ -614,18 +614,19 @@ pub fn over_tunnel_proxy_core(chosen: ProxyCore, profile: Option<&ProxyProfile>,
 
 pub const OF_YANDEX: &str = "yandex";
 pub const OF_VYANDEX: &str = "vyandex";
+pub const OF_BOARDS: &str = "boards";
 pub const OF_MAX: &str = "oneme";
 pub const OF_MAILRU: &str = "mailru";
 pub const OF_CUPS: &str = "cupsonline";
 pub const OF_TELEMOST: &str = "telemost";
 pub const OF_AVITO: &str = "avito";
 pub const OF_DIRECT: &str = "direct";
-pub const OF_TRANSPORTS: [&str; 7] = [OF_YANDEX, OF_VYANDEX, OF_MAILRU, OF_CUPS, OF_AVITO, OF_TELEMOST, OF_MAX];
-pub const OF_SESSION_CARRIERS: [&str; 6] = [OF_DIRECT, OF_YANDEX, OF_VYANDEX, OF_MAILRU, OF_CUPS, OF_AVITO];
+pub const OF_TRANSPORTS: [&str; 8] = [OF_YANDEX, OF_VYANDEX, OF_BOARDS, OF_MAILRU, OF_CUPS, OF_AVITO, OF_TELEMOST, OF_MAX];
+pub const OF_SESSION_CARRIERS: [&str; 8] = [OF_DIRECT, OF_YANDEX, OF_VYANDEX, OF_BOARDS, OF_MAILRU, OF_CUPS, OF_AVITO, OF_TELEMOST];
 pub const OF_DEFAULT_DNS: &str = "1.1.1.1:53";
 pub const OF_DEFAULT_PRIORITY: i32 = 50;
 
-static OF_ROOM_LIST: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[A-Za-z0-9_-]{16,}$").unwrap());
+static OF_ROOM_LIST: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[A-Za-z0-9_-]{4,}$").unwrap());
 
 fn default_of_transport() -> String {
     OF_YANDEX.into()

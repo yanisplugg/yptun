@@ -51,6 +51,11 @@ impl YpTunCoreLib for Shared {
     fn tg_awg_start(&self, _i: &str, _l: &str, _u: &str, _p: &str) -> Option<String> { self.0.err() }
     fn tg_awg_stop(&self) { self.0.rec("tg_awg_stop".into()) }
     fn tg_awg_running(&self) -> i32 { self.0.running }
+    fn sstp_version(&self) -> Option<String> { Some("s1".into()) }
+    fn sstp_start(&self, _c: &str, _l: &str) -> Option<String> { self.0.err() }
+    fn sstp_stop(&self) { self.0.rec("sstp_stop".into()) }
+    fn sstp_running(&self) -> i32 { self.0.running }
+    fn sstp_probe(&self, _c: &str) -> i64 { 9 }
     fn ft_version(&self) -> Option<String> { Some("ft1".into()) }
     fn ft_set_auto_captcha(&self, enabled: i32) { self.0.rec(format!("ft_auto {enabled}")) }
     fn ft_start(&self, _u: &str, _l: &str, _v: &str, _n: i32) -> Option<String> { self.0.err() }
@@ -282,7 +287,7 @@ fn stop_all_order() {
     core.stop_all();
     assert_eq!(
         calls(&fake),
-        vec!["sb_stop", "xray_stop", "ft_stop", "wdtt_stop", "master_dns_stop", "awg_stop", "rtc_stop", "rtc_stop_all_rooms"]
+        vec!["sb_stop", "xray_stop", "ft_stop", "wdtt_stop", "master_dns_stop", "awg_stop", "sstp_stop", "rtc_stop", "rtc_stop_all_rooms"]
     );
 }
 

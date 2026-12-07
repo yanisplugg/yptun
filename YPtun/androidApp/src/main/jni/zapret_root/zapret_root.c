@@ -182,6 +182,7 @@ int main(int argc, char **argv) {
     int repeats = 2;
     int badsum = 1;
     int split_sni = 1;
+    int hostfake = 0;
 
     for (int i = 1; i + 1 < argc; i += 2) {
         if (strcmp(argv[i], "--queue") == 0) queue_num = (uint16_t)atoi(argv[i + 1]);
@@ -190,6 +191,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--repeats") == 0) repeats = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--badsum") == 0) badsum = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--split-sni") == 0) split_sni = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--hostfake") == 0) hostfake = atoi(argv[i + 1]);
     }
     if (fake_ttl < 1) fake_ttl = 1;
     if (fake_ttl > 32) fake_ttl = 32;
@@ -323,6 +325,19 @@ int main(int argc, char **argv) {
                                     cut = 2;
                                 }
                                 if (cut > 1 && cut < payload_len) {
+                                    if (hostfake && kind == 1) {
+                                        size_t decoy_len = strlen(decoy_sni);
+                                        if (decoy_len > 0 && decoy_len < 128) {
+                                            (void)send_raw_ipv4_tcp(
+                                                raw_fd,
+                                                pkt, ip_len,
+                                                pkt + ip_len, tcp_len,
+                                                (const uint8_t *)decoy_sni, decoy_len,
+                                                fake_ttl, 190, (uint32_t)cut,
+                                                0, badsum
+                                            );
+                                        }
+                                    }
                                     int ok1 = send_raw_ipv4_tcp_chunked(
                                         raw_fd,
                                         pkt, ip_len,

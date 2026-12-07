@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
-	"io"
 	"log"
 	"math/rand"
 	"net"
@@ -17,7 +16,7 @@ import (
 	"github.com/pion/dtls/v3"
 	"github.com/pion/dtls/v3/pkg/crypto/selfsign"
 	"github.com/pion/logging"
-	"github.com/pion/transport/v4/stdnet"
+	"github.com/pion/transport/v5/stdnet"
 	"github.com/pion/turn/v5"
 )
 
@@ -27,10 +26,7 @@ const (
 	readBufSize        = 1600
 	socketBufSize      = 625 * 1024
 	keepaliveByte      = 0xFF // keepalive marker (DTLS-level или прямой obfs-кадр)
-	// keepaliveInterval: 1с (как у референсного клиента) — агрессивнее держит
-	// TURN permission/NAT-маппинг "тёплым" на каждом из 18-108 relay-сокетов
-	// сессии, чем прежние 15с/5с.
-	keepaliveInterval = 10 * time.Second
+	// keepaliveInterval и режим экрана — в liveness.go.
 	// keepaliveMinSize/keepaliveMaxSize: keepalive-пакет теперь не
 	// фиксированного размера (было 1 байт постоянно) — случайная длина
 	// 25-44 байта имитирует "тишину" OPUS в реальном звонке; постоянный
@@ -58,7 +54,7 @@ type obfsDirectConn struct {
 }
 
 func (c *obfsDirectConn) Read(b []byte) (int, error) {
-	wire := make([]byte, len(b)+80) // RTP-заголовок(12) + AEAD tag + padding
+	wire := make([]byte, len(b)+128)
 	for {
 		n, _, err := c.relay.ReadFrom(wire)
 		if err != nil {
@@ -71,8 +67,14 @@ func (c *obfsDirectConn) Read(b []byte) (int, error) {
 		if unwrapErr != nil {
 			continue
 		}
-		if !c.replay.accept(wire[:n]) {
+		if !c.replay.accept(c.wrapKey, wire[:n]) {
 			continue
+		}
+		if obfsHasExtension(wire[:n]) {
+			c.writeState.EnableExtension()
+			if c.cfg.Unified && obfsPeerAcceptsDual(wire[:n]) && c.writeState.EnableDual(c.wrapKey, c.cfg.SSRC) {
+				log.Printf("[ПРЯМОЙ] RTP: голос и видео идут отдельными потоками")
+			}
 		}
 		return m, nil
 	}
@@ -96,8 +98,20 @@ func (c *obfsDirectConn) SetDeadline(t time.Time) error      { return c.relay.Se
 func (c *obfsDirectConn) SetReadDeadline(t time.Time) error  { return c.relay.SetReadDeadline(t) }
 func (c *obfsDirectConn) SetWriteDeadline(t time.Time) error { return c.relay.SetWriteDeadline(t) }
 
-// Handshake semaphore: limit to 3 concurrent DTLS handshakes
-var handshakeSem = make(chan struct{}, 3)
+// handshakeSem ограничивает одновременные DTLS-рукопожатия. Было 3: на
+// 18+ потоках рукопожатия шли тройками, а одно зависшее держало слот до
+// таймаута. Рукопожатие — несколько пакетов через VK и одна ECDSA-подпись,
+// так что 16 параллельно не нагружают даже слабый телефон.
+var handshakeSem = make(chan struct{}, 16)
+
+// dtlsHandshakeTimeout — сколько ждать рукопожатие. Через VK оно занимает
+// доли секунды; если за 20 с (с повтором полётов каждые 0,5 с) не прошло —
+// дальше ждать бесполезно, лучше переподключить поток. Было 50 с.
+const dtlsHandshakeTimeout = 20 * time.Second
+
+// dtlsFlightInterval — как часто DTLS повторяет потерянный полёт
+// (по умолчанию в pion 1 с).
+const dtlsFlightInterval = 500 * time.Millisecond
 
 // NullLoggerFactory подавляет логи pion
 type NullLoggerFactory struct{}
@@ -116,44 +130,6 @@ func (n *NullLogger) Warn(_ string)                     {}
 func (n *NullLogger) Warnf(_ string, _ ...interface{})  {}
 func (n *NullLogger) Error(_ string)                    {}
 func (n *NullLogger) Errorf(_ string, _ ...interface{}) {}
-
-// connectedUDPConn — обёртка для connected UDP socket → PacketConn
-type connectedUDPConn struct{ *net.UDPConn }
-
-func (c *connectedUDPConn) WriteTo(p []byte, _ net.Addr) (int, error) { return c.Write(p) }
-
-// dialTURNConn открывает сокет до TURN-сервера и оборачивает его в
-// net.PacketConn, которого ждёт turn.ClientConfig.Conn. По умолчанию — UDP
-// (как раньше). Если tcp=true, поднимает обычное TCP-соединение и
-// оборачивает его через turn.NewSTUNConn — это штатная, задокументированная
-// pion/turn возможность (см. examples/turn-client/tcp), а не самописный
-// протокол: NewSTUNConn сам разбирает STUN/ChannelData framing поверх
-// потокового TCP. Нужен на сетях (замечено на Ростелекоме), где UDP до
-// TURN-relay душится/дропается, а TCP до того же relay проходит — сравни
-// github.com/anton48/vk-turn-proxy-ios, который к той же VK/OK TURN-инфре
-// (calls.okcdn.ru) по умолчанию ходит именно через TCP.
-func dialTURNConn(turnAddr string, tcp bool) (net.PacketConn, io.Closer, error) {
-	if !tcp {
-		resolved, err := net.ResolveUDPAddr("udp", turnAddr)
-		if err != nil {
-			return nil, nil, fmt.Errorf("резолв TURN: %w", err)
-		}
-		c, err := net.DialUDP("udp", nil, resolved)
-		if err != nil {
-			return nil, nil, fmt.Errorf("подключение TURN UDP: %w", err)
-		}
-		_ = c.SetReadBuffer(socketBufSize)
-		_ = c.SetWriteBuffer(socketBufSize)
-		return &connectedUDPConn{c}, c, nil
-	}
-
-	d := net.Dialer{Timeout: 10 * time.Second}
-	c, err := d.Dial("tcp", turnAddr)
-	if err != nil {
-		return nil, nil, fmt.Errorf("подключение TURN TCP: %w", err)
-	}
-	return turn.NewSTUNConn(c), c, nil
-}
 
 func RunSession(
 	ctx context.Context,
@@ -175,34 +151,19 @@ func RunSession(
 	var firstWireWrite uint32
 	var firstWireRead uint32
 
-	if len(creds.TurnURLs) == 0 {
-		return false, fmt.Errorf("нет TURN URL в учетных данных")
-	}
-	selectedURL := creds.TurnURLs[sessionID%len(creds.TurnURLs)]
-
-	urlhost, urlport, err := net.SplitHostPort(selectedURL)
+	target, err := selectTurnTarget(tp, creds.TurnURLs, sessionID)
 	if err != nil {
-		return false, fmt.Errorf("разбор TURN URL %q: %w", selectedURL, err)
+		return false, err
 	}
-	if tp.Host != "" {
-		urlhost = tp.Host
-	}
-	if tp.Port != "" {
-		urlport = tp.Port
-	}
-	turnAddr := net.JoinHostPort(urlhost, urlport)
+	turnAddr := target.Addr
 
-	turnConn, turnConnCloser, err := dialTURNConn(turnAddr, tp.TCPTransport)
+	turnConn, turnConnCloser, err := dialTURNConn(ctx, target)
 	if err != nil {
 		return false, err
 	}
 	defer turnConnCloser.Close()
 
-	if tp.TCPTransport {
-		log.Printf("[СЕССИЯ #%d] TURN TCP (%s)", sessionID, turnAddr)
-	} else {
-		log.Printf("[СЕССИЯ #%d] TURN UDP (%s)", sessionID, turnAddr)
-	}
+	log.Printf("[СЕССИЯ #%d] TURN %s (%s)", sessionID, strings.ToUpper(target.Transport), turnAddr)
 
 	// RequestedAddressFamily
 	var addrFamily turn.RequestedAddressFamily
@@ -304,6 +265,7 @@ func RunSession(
 		if obfsErr != nil {
 			return false, fmt.Errorf("RTP-obfs state: %w", obfsErr)
 		}
+		obfsWriteState.OfferExtension()
 		activeConn = &obfsDirectConn{
 			relay:      relay,
 			peer:       peer,
@@ -311,7 +273,7 @@ func RunSession(
 			cfg:        obfsCfg,
 			writeState: obfsWriteState,
 		}
-		log.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS, только RTP-obfs AEAD ✓", sessionID)
+		log.Printf("[ВОРКЕР #%d] [ПРЯМОЙ] Без DTLS: RTP-obfs до %s через %s", sessionID, peer, turnAddr)
 	} else {
 		// ─── Классический режим: DTLS поверх RTP-obfs (обратная совместимость) ───
 		pipeA, pipeB := connutil.AsyncPacketPipe()
@@ -329,6 +291,7 @@ func RunSession(
 			if err != nil {
 				return false, fmt.Errorf("RTP-obfs state: %w", err)
 			}
+			obfsWriteState.OfferExtension()
 		}
 
 		relayWg.Add(2)
@@ -343,7 +306,7 @@ func RunSession(
 			defer relayWg.Done()
 			defer sessCancel()
 			// Max incoming: RTP header (12) + AEAD tag (16) + padding.
-			readBufLen := readBufSize + 80
+			readBufLen := readBufSize + 128
 			buf := make([]byte, readBufLen)
 			plain := make([]byte, readBufSize)
 			var replay replayWindow
@@ -355,21 +318,27 @@ func RunSession(
 				payload := buf[:n]
 				if useWrap {
 					if !obfsIsRTPPacket(payload) {
-						log.Printf("[СЕССИЯ #%d] OBFS unwrap: unexpected packet (n=%d)", sessionID, n)
+						log.Printf("[СЕССИЯ #%d] OBFS: пакет не распознан (%d байт)", sessionID, n)
 						continue
 					}
 					m, wrapErr := obfsUnwrapPacket(tp.WrapKey, payload, plain)
 					if wrapErr != nil {
-						log.Printf("[СЕССИЯ #%d] OBFS unwrap: %v (n=%d)", sessionID, wrapErr, n)
+						log.Printf("[СЕССИЯ #%d] OBFS: не расшифровался пакет (%d байт): %v", sessionID, n, wrapErr)
 						continue
 					}
-					if !replay.accept(payload) {
+					if !replay.accept(tp.WrapKey, payload) {
 						continue
+					}
+					if obfsWriteState != nil && obfsHasExtension(payload) {
+						obfsWriteState.EnableExtension()
+						if dtlsObfsCfg.Unified && obfsPeerAcceptsDual(payload) && obfsWriteState.EnableDual(tp.WrapKey, dtlsObfsCfg.SSRC) {
+							log.Printf("[СЕССИЯ #%d] RTP: голос и видео идут отдельными потоками", sessionID)
+						}
 					}
 					payload = plain[:m]
 				}
 				if atomic.CompareAndSwapUint32(&firstWrapUp, 0, 1) {
-					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно расшифрован/получен ПЕРВЫЙ пакет от TURN Relay (%d байт)", sessionID, len(payload))
+					log.Printf("[СЕССИЯ #%d] Первый пакет от relay %s (%d байт)", sessionID, relay.LocalAddr(), len(payload))
 				}
 				if _, writeErr := pipeA.WriteTo(payload, peer); writeErr != nil {
 					return
@@ -392,14 +361,14 @@ func RunSession(
 					if dtlsObfsCfg != nil && obfsWriteState != nil {
 						wrapped, wrapErr := obfsWrapPacket(tp.WrapKey, out, dtlsObfsCfg, obfsWriteState)
 						if wrapErr != nil {
-							log.Printf("[СЕССИЯ #%d] OBFS wrap: %v", sessionID, wrapErr)
+							log.Printf("[СЕССИЯ #%d] OBFS: ошибка упаковки: %v", sessionID, wrapErr)
 							return
 						}
 						out = wrapped
 					}
 				}
 				if atomic.CompareAndSwapUint32(&firstWrapDown, 0, 1) {
-					log.Printf("[СЕССИЯ #%d] [ДЕБАГ] Успешно зашифрован/отправлен ПЕРВЫЙ пакет на TURN Relay (%d байт)", sessionID, len(out))
+					log.Printf("[СЕССИЯ #%d] Первый пакет в relay %s (%d байт)", sessionID, relay.LocalAddr(), len(out))
 				}
 				if _, writeErr := relay.WriteTo(out, peer); writeErr != nil {
 					return
@@ -427,6 +396,7 @@ func RunSession(
 			CipherSuites:          []dtls.CipherSuiteID{dtls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
 			ConnectionIDGenerator: dtls.OnlySendCIDGenerator(),
 			MTU:                   1100,
+			FlightInterval:        dtlsFlightInterval,
 			// No ServerName (SNI) — less detectable by DPI
 		}
 
@@ -436,8 +406,8 @@ func RunSession(
 			return false, fmt.Errorf("DTLS клиент: %w", err)
 		}
 
-		hctx, hcancel := context.WithTimeout(sessCtx, 50*time.Second)
-		log.Printf("[ВОРКЕР #%d] [DTLS] Рукопожатие (Handshake)...", sessionID)
+		hctx, hcancel := context.WithTimeout(sessCtx, dtlsHandshakeTimeout)
+		log.Printf("[ВОРКЕР #%d] [DTLS] Рукопожатие с %s через %s", sessionID, peer, turnAddr)
 		err = dtlsConn.HandshakeContext(hctx)
 		hcancel()
 		<-handshakeSem // RELEASE SEMAPHORE IMMEDIATELY AFTER HANDSHAKE
@@ -452,7 +422,7 @@ func RunSession(
 			}
 			return false, fmt.Errorf("DTLS хендшейк: %w", err)
 		}
-		log.Printf("[ВОРКЕР #%d] [DTLS] Соединение установлено ✓", sessionID)
+		log.Printf("[ВОРКЕР #%d] [DTLS] Соединение с %s установлено", sessionID, peer)
 		activeConn = dtlsConn
 	}
 	defer activeConn.Close()
@@ -474,13 +444,13 @@ func RunSession(
 			select {
 			case configCh <- conf:
 				configDelivered = true
-				log.Printf("[ВОРКЕР #%d] RAW-конфиг получен (ip=%s)", sessionID, ip)
+				log.Printf("[ВОРКЕР #%d] RAW-конфиг получен, IP туннеля %s", sessionID, ip)
 			default:
 				configDelivered = true
-				log.Printf("[ВОРКЕР #%d] RAW-конфиг уже был доставлен другим воркером", sessionID)
+				log.Printf("[ВОРКЕР #%d] RAW-конфиг уже получен другим воркером", sessionID)
 			}
 		} else {
-			log.Printf("[ВОРКЕР #%d] Сервер ещё не назначил raw IP, повторим позже", sessionID)
+			log.Printf("[ВОРКЕР #%d] Сервер пока не выдал IP туннеля, повторю позже", sessionID)
 		}
 	} else if getConfig && configCh != nil {
 		conf, confErr := RequestConfig(activeConn, localPort, deviceID, password)
@@ -497,10 +467,10 @@ func RunSession(
 				log.Printf("[ВОРКЕР #%d] Конфиг получен", sessionID)
 			default:
 				configDelivered = true
-				log.Printf("[ВОРКЕР #%d] Конфиг уже был доставлен другим воркером", sessionID)
+				log.Printf("[ВОРКЕР #%d] Конфиг уже получен другим воркером", sessionID)
 			}
 		} else {
-			log.Printf("[ВОРКЕР #%d] Сервер ещё не выдал WireGuard-конфиг, повторим позже", sessionID)
+			log.Printf("[ВОРКЕР #%d] Сервер пока не выдал WireGuard-конфиг, повторю позже", sessionID)
 		}
 	} else {
 		if authErr := SendAuth(activeConn, deviceID, password); authErr != nil {
@@ -508,7 +478,10 @@ func RunSession(
 		}
 	}
 
-	log.Printf("[ВОРКЕР #%d] [READY] Туннель готов к работе ✓", sessionID)
+	log.Printf("[ВОРКЕР #%d] [READY] Поток работает: TURN %s (relay %s) → сервер %s", sessionID, turnAddr, relay.LocalAddr(), peer)
+	if getVkAuthMode() == vkAuthModeTeams {
+		confirmTeamsStored(getCacheID(creds.CacheStreamID))
+	}
 
 	// Регистрация в диспетчере
 	slot := &WorkerSlot{
@@ -551,19 +524,34 @@ func RunSession(
 	// конкурирующая за conn с основным Writer'ом ниже) — кладётся в
 	// slot.PrioCh неблокирующе, тем же путём, что и мелкие ACK-пакеты, и
 	// уходит через единственную writer-горутину.
+	liveness := newSessionLiveness(time.Now())
 	go func() {
 		defer proxyWg.Done()
-		t := time.NewTicker(keepaliveInterval)
+		t := time.NewTicker(livenessTick)
 		defer t.Stop()
 
 		didBytes := make([]byte, 16)
 		copy(didBytes, deviceID)
+		planner := newLivenessPlanner(liveness, time.Now())
 
 		for {
 			select {
 			case <-sessCtx.Done():
 				return
-			case <-t.C:
+			case now := <-t.C:
+				st := planner.step(now, lowPowerMode.Load())
+				if st.dead {
+					log.Printf("[ВОРКЕР #%d] Сервер %s молчит %d с, переподключаю поток", sessionID, peer, int(st.silent.Seconds()))
+					select {
+					case sessionErrCh <- fmt.Errorf("поток не отвечает %d с", int(st.silent.Seconds())):
+					default:
+					}
+					sessCancel()
+					return
+				}
+				if !st.sendKeepalive {
+					continue
+				}
 				size := keepaliveMinSize + rand.Intn(keepaliveMaxSize)
 				pkt := getPktBuf(size)
 				pkt[0] = keepaliveByte
@@ -629,12 +617,12 @@ func RunSession(
 			// диспетчером выше (см. readLoop в dispatcher.go).
 			_ = activeConn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 			if atomic.CompareAndSwapUint32(&firstWireWrite, 0, 1) {
-				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Отправлен ПЕРВЫЙ пакет в соединение (%d байт)", sessionID, len(pkt))
+				log.Printf("[ВОРКЕР #%d] Первый пакет к серверу (%d байт)", sessionID, len(pkt))
 			}
 			_, writeErr := activeConn.Write(pkt)
 			putPktBuf(pkt)
 			if writeErr != nil {
-				log.Printf("[ВОРКЕР #%d] Ошибка Writer: %v", sessionID, writeErr)
+				log.Printf("[ВОРКЕР #%d] Ошибка записи: %v", sessionID, writeErr)
 				select {
 				case sessionErrCh <- fmt.Errorf("transport writer: %w", writeErr):
 				default:
@@ -659,7 +647,7 @@ func RunSession(
 				if ne, ok := readErr.(net.Error); ok && ne.Timeout() {
 					continue
 				}
-				log.Printf("[ВОРКЕР #%d] Ошибка Reader: %v", sessionID, readErr)
+				log.Printf("[ВОРКЕР #%d] Ошибка чтения: %v", sessionID, readErr)
 				select {
 				case sessionErrCh <- fmt.Errorf("transport reader: %w", readErr):
 				default:
@@ -667,13 +655,15 @@ func RunSession(
 				return
 			}
 
-			// Skip keepalive pong from server
+			// Ответ сервера на keepalive — пульс для проверки живости.
 			if n == 1 && b[0] == keepaliveByte {
+				liveness.notePong(time.Now())
 				continue
 			}
+			liveness.noteRx(time.Now())
 
 			if atomic.CompareAndSwapUint32(&firstWireRead, 0, 1) {
-				log.Printf("[ВОРКЕР #%d] [ДЕБАГ] Получен ПЕРВЫЙ пакет из соединения (%d байт)", sessionID, n)
+				log.Printf("[ВОРКЕР #%d] Первый пакет от сервера (%d байт)", sessionID, n)
 			}
 
 			pkt := getPktBuf(n)
@@ -720,24 +710,13 @@ func RunPing(
 ) (int64, error) {
 	startPing := time.Now()
 
-	if len(creds.TurnURLs) == 0 {
-		return 0, fmt.Errorf("нет TURN URL")
-	}
-	selectedURL := creds.TurnURLs[0]
-
-	urlhost, urlport, err := net.SplitHostPort(selectedURL)
+	target, err := selectTurnTarget(tp, creds.TurnURLs, 0)
 	if err != nil {
 		return 0, err
 	}
-	if tp.Host != "" {
-		urlhost = tp.Host
-	}
-	if tp.Port != "" {
-		urlport = tp.Port
-	}
-	turnAddr := net.JoinHostPort(urlhost, urlport)
+	turnAddr := target.Addr
 
-	turnConn, turnConnCloser, err := dialTURNConn(turnAddr, tp.TCPTransport)
+	turnConn, turnConnCloser, err := dialTURNConn(ctx, target)
 	if err != nil {
 		return 0, err
 	}
@@ -803,7 +782,7 @@ func RunPing(
 	go func() {
 		defer relayWg.Done()
 		defer sessCancel()
-		buf := make([]byte, readBufSize+80)
+		buf := make([]byte, readBufSize+128)
 		plain := make([]byte, readBufSize)
 		var replay replayWindow
 		for {
@@ -820,7 +799,7 @@ func RunPing(
 				if err != nil {
 					continue
 				}
-				if !replay.accept(payload) {
+				if !replay.accept(tp.WrapKey, payload) {
 					continue
 				}
 				payload = plain[:m]
@@ -863,6 +842,7 @@ func RunPing(
 		CipherSuites:          []dtls.CipherSuiteID{dtls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
 		ConnectionIDGenerator: dtls.OnlySendCIDGenerator(),
 		MTU:                   1100,
+		FlightInterval:        dtlsFlightInterval,
 	}
 
 	dtlsConn, err := dtls.Client(pipeB, peer, dtlsCfg)

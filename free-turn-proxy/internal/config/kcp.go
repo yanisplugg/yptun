@@ -13,43 +13,16 @@ type KCPOpts struct {
 	Profile kcpmux.Profile
 }
 
-// kcpFlags держит указатели на -kcp-*; флаги регистрируются одинаково у клиента и
-// сервера, потому что окна и MTU настраиваются на каждой стороне отдельно.
-type kcpFlags struct {
-	noDelay    *int
-	interval   *int
-	resend     *int
-	nc         *int
-	sndWnd     *int
-	rcvWnd     *int
-	mtu        *int
-	ackNoDelay *bool
-}
-
-func registerKCPFlags(fs *flag.FlagSet, def kcpmux.Profile) *kcpFlags {
-	return &kcpFlags{
-		noDelay:    fs.Int("kcp-nodelay", def.NoDelay, "KCP nodelay: 0 (обычный) | 1 (быстрый)"),
-		interval:   fs.Int("kcp-interval", def.Interval, "интервал внутреннего цикла KCP, мс; больше = меньше служебного трафика"),
-		resend:     fs.Int("kcp-resend", def.Resend, "быстрая повторная отправка после N дубликатов ACK; 0=выкл"),
-		nc:         fs.Int("kcp-nc", def.NC, "KCP congestion control: 0 (вкл) | 1 (выкл)"),
-		sndWnd:     fs.Int("kcp-sndwnd", def.SndWnd, "окно отправки KCP в пакетах"),
-		rcvWnd:     fs.Int("kcp-rcvwnd", def.RcvWnd, "окно приёма KCP в пакетах"),
-		mtu:        fs.Int("kcp-mtu", def.MTU, "MTU сегмента KCP в байтах"),
-		ackNoDelay: fs.Bool("kcp-acknodelay", def.ACKNoDelay, "отправлять ACK сразу; ниже задержка, выше служебный трафик. Все -kcp-* работают только с -mode tcp"),
-	}
-}
-
-func (k *kcpFlags) profile() kcpmux.Profile {
-	return kcpmux.Profile{
-		NoDelay:    *k.noDelay,
-		Interval:   *k.interval,
-		Resend:     *k.resend,
-		NC:         *k.nc,
-		SndWnd:     *k.sndWnd,
-		RcvWnd:     *k.rcvWnd,
-		MTU:        *k.mtu,
-		ACKNoDelay: *k.ackNoDelay,
-	}
+// registerKCPFlags регистрирует -kcp-* прямо в p: и у клиента, и у сервера окна и MTU настраиваются раздельно.
+func registerKCPFlags(fs *flag.FlagSet, p *kcpmux.Profile) {
+	fs.IntVar(&p.NoDelay, "kcp-nodelay", p.NoDelay, "KCP nodelay: 0 (обычный) | 1 (быстрый)")
+	fs.IntVar(&p.Interval, "kcp-interval", p.Interval, "интервал внутреннего цикла KCP, мс; больше = меньше служебного трафика")
+	fs.IntVar(&p.Resend, "kcp-resend", p.Resend, "быстрая повторная отправка после N дубликатов ACK; 0=выкл")
+	fs.IntVar(&p.NC, "kcp-nc", p.NC, "KCP congestion control: 0 (вкл) | 1 (выкл)")
+	fs.IntVar(&p.SndWnd, "kcp-sndwnd", p.SndWnd, "окно отправки KCP в пакетах")
+	fs.IntVar(&p.RcvWnd, "kcp-rcvwnd", p.RcvWnd, "окно приёма KCP в пакетах")
+	fs.IntVar(&p.MTU, "kcp-mtu", p.MTU, "MTU сегмента KCP в байтах")
+	fs.BoolVar(&p.ACKNoDelay, "kcp-acknodelay", p.ACKNoDelay, "отправлять ACK сразу; ниже задержка, выше служебный трафик. Все -kcp-* работают только с -mode tcp")
 }
 
 const (

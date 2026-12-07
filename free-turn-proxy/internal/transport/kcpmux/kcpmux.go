@@ -4,6 +4,7 @@
 package kcpmux
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"time"
@@ -93,7 +94,7 @@ func (s *ServerSession) Close() error {
 }
 
 // Accept ждёт первую KCP-датаграмму на conn и возвращает серверную сессию.
-func Accept(conn net.Conn, profile Profile) (*ServerSession, error) {
+func Accept(ctx context.Context, conn net.Conn, profile Profile) (*ServerSession, error) {
 	block, err := noneCrypt()
 	if err != nil {
 		return nil, err
@@ -102,6 +103,8 @@ func Accept(conn net.Conn, profile Profile) (*ServerSession, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kcpmux serve: %w", err)
 	}
+	stopCancel := context.AfterFunc(ctx, func() { _ = listener.Close() })
+	defer stopCancel()
 	if err = listener.SetDeadline(time.Now().Add(acceptTimeout)); err != nil {
 		_ = listener.Close()
 		return nil, fmt.Errorf("kcpmux accept deadline: %w", err)
@@ -109,6 +112,9 @@ func Accept(conn net.Conn, profile Profile) (*ServerSession, error) {
 	sess, err := listener.AcceptKCP()
 	if err != nil {
 		_ = listener.Close()
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("kcpmux accept: %w", ctx.Err())
+		}
 		return nil, fmt.Errorf("kcpmux accept: %w", err)
 	}
 	apply(sess, profile)

@@ -26,20 +26,6 @@ func TestParseClientJSONFillsDefaults(t *testing.T) {
 	if !reflect.DeepEqual(*c, want) {
 		t.Errorf("parsed config differs from defaults:\n got %+v\nwant %+v", *c, want)
 	}
-	if !c.VK.AutoCaptcha {
-		t.Fatal("omitted vk.autoCaptcha disabled automatic CAPTCHA solving")
-	}
-}
-
-func TestParseClientJSONHonorsExplicitAutoCaptchaFalse(t *testing.T) {
-	in := `{"peer":"1.2.3.4:5000","vk":{"links":["https://vk.ru/call/join/CODE"],"autoCaptcha":false}}`
-	c, err := ParseClientJSON([]byte(in), "")
-	if err != nil {
-		t.Fatalf("ParseClientJSON() error = %v", err)
-	}
-	if c.VK.AutoCaptcha {
-		t.Fatal("explicit vk.autoCaptcha=false was ignored")
-	}
 }
 
 func TestParseClientJSONAppliesFields(t *testing.T) {
@@ -48,7 +34,7 @@ func TestParseClientJSONAppliesFields(t *testing.T) {
 		"clientId": "abc",
 		"turn":  {"n": 3, "transport": "udp"},
 		"proxy": {"listen": "127.0.0.1:1080"},
-		"vk":    {"links": ["A", "B"], "streamsPerCred": 4, "manualCaptcha": true, "platform": "mobile"},
+		"vk":    {"links": ["A", "B"], "streamsPerCred": 4, "platform": "mobile"},
 		"obf":   {"profile": "rtpopus3", "key": "` + testObfKey + `"},
 		"dns":   {"mode": "doh", "servers": ["1.1.1.1", "8.8.8.8"]},
 		"log":   {"debug": true}
@@ -64,7 +50,7 @@ func TestParseClientJSONAppliesFields(t *testing.T) {
 	if c.Proxy.Listen != "127.0.0.1:1080" {
 		t.Errorf("Proxy = %+v", c.Proxy)
 	}
-	if len(c.VK.Links) != 2 || c.VK.Platform != PlatformMobile || !c.VK.ManualCaptcha {
+	if len(c.VK.Links) != 2 || c.VK.Platform != PlatformMobile || c.VK.StreamsPerCred != 4 {
 		t.Errorf("VK = %+v", c.VK)
 	}
 	if c.Obf.Profile != ObfProfileRTPOpus3 || len(c.Obf.Key) != 32 {

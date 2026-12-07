@@ -110,6 +110,7 @@ func MeasureDelay(configJSON, url, method string, timeoutMs int) (result int64) 
 		}
 	}()
 
+	configJSON = SanitizeGeoSelectors(configJSON)
 	config, err := serial.LoadJSONConfig(bytes.NewReader([]byte(configJSON)))
 	if err != nil {
 		return -1
@@ -218,6 +219,7 @@ func Start(configJSON string) error {
 	if instance != nil {
 		return errors.New("xray already running")
 	}
+	configJSON = SanitizeGeoSelectors(configJSON)
 	config, err := serial.LoadJSONConfig(bytes.NewReader([]byte(configJSON)))
 	if err != nil {
 		return err

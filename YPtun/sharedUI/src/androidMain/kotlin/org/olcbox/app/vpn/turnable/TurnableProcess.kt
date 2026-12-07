@@ -23,7 +23,13 @@ internal class TurnableProcess(
 
     fun isRunning(): Boolean = process?.isAlive == true
 
-    suspend fun start(context: Context, config: String, listenPort: Int) = withContext(Dispatchers.IO) {
+    suspend fun start(
+        context: Context,
+        config: String,
+        listenPort: Int,
+        vkCookies: String = "",
+        vkUserAgent: String = "",
+    ) = withContext(Dispatchers.IO) {
         require(config.isNotBlank()) { "Turnable: client config is empty" }
         require(listenPort in 1..65535) { "Turnable: invalid local port $listenPort" }
         stop()
@@ -56,7 +62,16 @@ internal class TurnableProcess(
         val child = ProcessBuilder(args)
             .directory(workDir)
             .redirectErrorStream(true)
-            .apply { environment()["TMPDIR"] = context.cacheDir.absolutePath }
+            .apply {
+                val env = environment()
+                env["TMPDIR"] = context.cacheDir.absolutePath
+                if (vkCookies.isNotBlank()) {
+                    env["TURNABLE_VK_COOKIES"] = vkCookies.trim()
+                }
+                if (vkUserAgent.isNotBlank()) {
+                    env["TURNABLE_VK_UA"] = vkUserAgent.trim()
+                }
+            }
             .start()
         process = child
         thread(name = "turnable-log", isDaemon = true) {

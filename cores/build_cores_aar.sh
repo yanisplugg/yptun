@@ -25,6 +25,7 @@ gomobile bind \
     wg-turn-client/wdttmobile \
     masterdnsvpn-go/mdnsmobile \
     github.com/olc/awgproxy/awg \
+    kazcores/sstp \
     kazcores/xraybridge
 
 echo "BUILD SUCCESS: ${OUTPUT}"

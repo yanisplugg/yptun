@@ -351,9 +351,10 @@ class ZapretSocksServerTest {
         )
         val args = DesktopZapretRoot.buildHelperArgs(cfg)
         assertEquals(
-            listOf("--ttl", "4", "--sni", "ya.ru", "--repeats", "3", "--badsum", "1", "--split-sni", "0"),
+            listOf("--ttl", "4", "--sni", "ya.ru", "--repeats", "3", "--badsum", "1", "--split-sni", "0", "--hostfake", "0"),
             args,
         )
+        assertTrue("--hostfake" in DesktopZapretRoot.buildHelperArgs(ZapretConfig(strategy = ZapretConfig.STRATEGY_ALT8)))
 
         val down = DesktopZapretRoot.buildLinuxDownScript(uid = 1000)
         assertTrue("--uid-owner 1000" in down)
@@ -514,5 +515,28 @@ class ZapretSocksServerTest {
             adminRequired = true,
         )
         assertTrue(probeRes.adminRequired)
+    }
+
+    @Test
+    fun zapret2TlsModPaddingQuicFakeAndPresetsWork() {
+        val hello = ZapretSocksServer.buildProbeClientHello("www.youtube.com")
+        val padded = ZapretSocksServer.applyTlsModPadding(hello, hello.size)
+        assertTrue(padded.size > hello.size + 4)
+        val recLen = ((padded[3].toInt() and 0xFF) shl 8) or (padded[4].toInt() and 0xFF)
+        assertEquals(padded.size, 5 + recLen)
+        assertEquals("www.youtube.com", ZapretSocksServer.sniffHost(padded, padded.size))
+
+        val quicFake = ZapretSocksServer.buildQuicInitialFakePacket()
+        assertEquals(1200, quicFake.size)
+        assertEquals(0xC0, quicFake[0].toInt() and 0xF0)
+        assertEquals(0x01, quicFake[4].toInt() and 0xFF)
+
+        val alt8 = ZapretConfig(strategy = ZapretConfig.STRATEGY_ALT8).normalized()
+        assertEquals(ZapretConfig.SPLIT_MODE_HOST_FAKE, alt8.splitMode)
+        assertTrue(alt8.tlsModPadding)
+
+        val alt9 = ZapretConfig(strategy = ZapretConfig.STRATEGY_ALT9).normalized()
+        assertTrue(alt9.tlsModPadding)
+        assertEquals(4, alt9.wssizeKb)
     }
 }

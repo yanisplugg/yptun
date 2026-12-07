@@ -1169,7 +1169,7 @@ private fun ProxyField(
             isError = error != null,
             supportingText = {
                 val text = error
-                    ?: currentProxy?.let { "${engineProtocolLabel(it.type)} · ${it.displayName()}" }
+                    ?: currentProxy?.let { "${it.protocolDisplayName()} · ${it.displayName()}" }
                 if (text != null) Text(text)
             },
             minLines = 2,
@@ -1337,6 +1337,10 @@ private fun LazyListScope.vkTurnSection(
     onTurnableAutoInstall: () -> Unit,
     onFreeturnAutoInstall: () -> Unit
 ) {
+    item {
+        org.olcbox.app.ui.components.VkTurnAccountCard()
+    }
+
     if (draft.core != VkTurnConfig.CORE_TURNABLE) item {
         VkTurnLinksField(value = draft.vkLink, enabled = enabled) { v -> onChange { it.copy(vkLink = v) } }
     }
@@ -1970,6 +1974,7 @@ private fun LazyListScope.openFluxSection(
                                     when (transport) {
                                         OpenFluxConfig.TRANSPORT_MAX -> "MAX (звонок)"
                                         OpenFluxConfig.TRANSPORT_VYANDEX -> "Яндекс Документы · новый редактор"
+                                        OpenFluxConfig.TRANSPORT_BOARDS -> "Яндекс Доски"
                                         OpenFluxConfig.TRANSPORT_MAILRU -> "Mail.ru Документы"
                                         OpenFluxConfig.TRANSPORT_CUPS -> "cups.online (комната собеседования)"
                                         OpenFluxConfig.TRANSPORT_AVITO -> "Avito Code (комнаты)"
@@ -2438,6 +2443,7 @@ private fun LazyListScope.zapretSection(
                             ZapretConfig.SPLIT_MODE_ONE_PLUS_MIDSLD to "1 + середина SNI",
                             ZapretConfig.SPLIT_MODE_MIDSLD to "Середина SNI",
                             ZapretConfig.SPLIT_MODE_SNI_HOLE to "SNI-дыра (Hole)",
+                            ZapretConfig.SPLIT_MODE_HOST_FAKE to "HostFakeSplit (Zapret2)",
                             ZapretConfig.SPLIT_MODE_MULTI_SNI to "Multisplit SNI",
                             ZapretConfig.SPLIT_MODE_FIXED to "Фикс. куски",
                         ).forEach { (modeKey, modeLabel) ->
@@ -2615,6 +2621,25 @@ private fun LazyListScope.zapretSection(
                         ) { v ->
                             onChange { it.copy(rootSplitSni = v) }
                         }
+                        VkTurnSwitchRow(
+                            "Zapret2 TLSMod: Padding (0x0015)",
+                            normalized.tlsModPadding,
+                            enabled
+                        ) { v ->
+                            onChange { it.copy(tlsModPadding = v) }
+                        }
+                        VkTurnField(
+                            value = config.wssizeKb.toString(),
+                            onValueChange = { v ->
+                                val n = v.filter(Char::isDigit).toIntOrNull()?.coerceIn(0, 32) ?: 0
+                                onChange { it.copy(wssizeKb = n) }
+                            },
+                            label = "Zapret2 WSSize RX (КБ, 0 = выкл, 1–32)",
+                            placeholder = "0",
+                            enabled = enabled,
+                            keyboardType = KeyboardType.Number,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     if (normalized.strategy == ZapretConfig.STRATEGY_AUTO) {
@@ -4340,9 +4365,20 @@ private fun WdttPlusAdvanced(
         VkTurnSwitchRow("TURN по TCP (если сеть режет UDP к VK, напр. Ростелеком)", options.rtNetworkMode, enabled) { v ->
             onChange { it.copy(rtNetworkMode = v) }
         }
-        VkTurnSwitchRow("Маскировка под видео (иначе — под аудио)", options.obfsVideo, enabled) { v ->
-            onChange { it.copy(obfsVideo = v) }
-        }
+        SettingsDropdown(
+            label = "Маскировка трафика (RTP-obfs)",
+            selectedValue = options.obfsMode.ifBlank { if (options.obfsVideo) "video" else "audio" },
+            options = listOf("audio", "video", "unified"),
+            enabled = enabled,
+            valueLabel = {
+                when (it) {
+                    "unified" -> "Голос + видео (unified)"
+                    "video" -> "Видео"
+                    else -> "Аудио"
+                }
+            },
+            onValueSelected = { mode -> onChange { it.copy(obfsMode = mode, obfsVideo = mode == "video") } },
+        )
         SettingsDropdown(
             label = "DNS для VK",
             selectedValue = options.goDns.ifBlank { "yandex" },
@@ -4849,21 +4885,6 @@ private fun CoreRow(
         enabled = enabled,
         onSelected = onSelected
     )
-}
-
-private fun engineProtocolLabel(type: String): String = when (type) {
-    ProxyProfile.TYPE_VLESS -> "VLESS"
-    ProxyProfile.TYPE_VMESS -> "VMess"
-    ProxyProfile.TYPE_TROJAN -> "Trojan"
-    ProxyProfile.TYPE_SHADOWSOCKS -> "Shadowsocks"
-    ProxyProfile.TYPE_AMNEZIAWG -> "AmneziaWG"
-    ProxyProfile.TYPE_TRUSTTUNNEL -> "Trust Tunnel"
-    ProxyProfile.TYPE_HYSTERIA2 -> "Hysteria2"
-    ProxyProfile.TYPE_NAIVE -> "Naive"
-    ProxyProfile.TYPE_MIERU -> "Mieru"
-    ProxyProfile.TYPE_SSTP -> "SSTP"
-    ProxyProfile.TYPE_OPENVPN -> "OpenVPN"
-    else -> type.uppercase()
 }
 
 @Composable

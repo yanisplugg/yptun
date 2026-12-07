@@ -6,6 +6,8 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -46,6 +48,9 @@ func (l *listener) Accept() (net.Conn, error) {
 		args := [3]uintptr{uintptr(l.fd), uintptr(unsafe.Pointer(&addr[0])), uintptr(unsafe.Pointer(&addrlen))}
 
 		r1, _, errno := syscall.Syscall6(102, 5, uintptr(unsafe.Pointer(&args)), 0, 0, 0, 0)
+		runtime.KeepAlive(addr)
+		runtime.KeepAlive(&addrlen)
+		runtime.KeepAlive(&args)
 		if errno != 0 {
 			if errno == syscall.EINTR {
 				continue
@@ -65,6 +70,7 @@ func (l *listener) Accept() (net.Conn, error) {
 }
 
 func (l *listener) Close() error {
+	_ = syscall.Shutdown(l.fd, syscall.SHUT_RDWR)
 	err1 := l.f.Close()
 	err2 := l.Listener.Close()
 	if err1 != nil {
@@ -74,7 +80,8 @@ func (l *listener) Close() error {
 }
 
 type ishConn struct {
-	fd int
+	fd     int
+	closed atomic.Bool
 }
 
 func (c *ishConn) Read(b []byte) (n int, err error) {
@@ -87,7 +94,7 @@ func (c *ishConn) Read(b []byte) (n int, err error) {
 			return n, err
 		}
 		if n == 0 {
-			return 0, os.ErrClosed
+			return 0, io.EOF
 		}
 		return n, nil
 	}
@@ -111,6 +118,9 @@ func (c *ishConn) Write(b []byte) (n int, err error) {
 }
 
 func (c *ishConn) Close() error {
+	if !c.closed.CompareAndSwap(false, true) {
+		return nil
+	}
 	return syscall.Close(c.fd)
 }
 

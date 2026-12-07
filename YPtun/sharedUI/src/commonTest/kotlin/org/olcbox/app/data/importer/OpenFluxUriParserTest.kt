@@ -100,6 +100,23 @@ class OpenFluxUriParserTest {
     }
 
     @Test
+    fun boardsTelemostAndFragmentNameImportCleanly() {
+        val boards = OpenFluxUriParser.parse(
+            link("""{"transports":[{"type":"boards","url":"https://boards.yandex.ru/b/123"}]}""") + "#MyBoards"
+        )
+        assertNotNull(boards)
+        assertEquals("MyBoards", boards.name)
+        assertEquals(OpenFluxConfig.TRANSPORT_BOARDS, boards.config.transport)
+
+        val session = OpenFluxUriParser.parse(
+            link("""{"secret":"abcdefghijklmnop","transports":[{"type":"boards","url":"https://boards.yandex.ru/b/1","priority":80},{"type":"telemost","url":"https://telemost.yandex.ru/j/123","priority":50}]}""").replaceFirst("openflux://", "OpenFlux://")
+        )
+        assertNotNull(session)
+        assertEquals(true, session.config.isSession())
+        assertEquals(2, session.config.carriers.size)
+    }
+
+    @Test
     fun avitoLinkCarriesRoomListAndClientCookies() {
         val c = OpenFluxUriParser.parse(link("""{"transports":[{"type":"avito","url":"ROOMLISTROOMLIST1234567890","cookies":"sid=c1"}]}"""))!!.config
         assertEquals(OpenFluxConfig.TRANSPORT_AVITO, c.transport)

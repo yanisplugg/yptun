@@ -158,6 +158,7 @@ int main(int argc, char **argv) {
     int repeats = 2;
     int badsum = 1;
     int split_sni = 1;
+    int hostfake = 0;
     int block_quic = 1;
     DWORD parent_pid = 0;
 
@@ -167,6 +168,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--repeats") == 0) repeats = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--badsum") == 0) badsum = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--split-sni") == 0) split_sni = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--hostfake") == 0) hostfake = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--block-quic") == 0) block_quic = atoi(argv[i + 1]);
         else if (strcmp(argv[i], "--parent-pid") == 0) parent_pid = (DWORD)strtoul(argv[i + 1], NULL, 10);
     }
@@ -292,6 +294,18 @@ int main(int argc, char **argv) {
                                 cut = 2;
                             }
                             if (cut > 1 && cut < payload_len) {
+                                if (hostfake && kind == 1) {
+                                    size_t decoy_len = strlen(decoy_sni);
+                                    if (decoy_len > 0 && decoy_len < 128) {
+                                        (void)send_divert_ipv4_tcp(
+                                            h, &addr,
+                                            rx, ip_len, tcp, tcp_len,
+                                            (const uint8_t *)decoy_sni, decoy_len,
+                                            fake_ttl, 190, (uint32_t)cut,
+                                            0, badsum
+                                        );
+                                    }
+                                }
                                 int orig_psh = (tcp[13] & 0x08u) ? 1 : 0;
                                 // 1 + midsld out-of-order: tail [cut..end], middle [1..cut], head [0..1]
                                 int ok1 = send_divert_ipv4_tcp_chunked(

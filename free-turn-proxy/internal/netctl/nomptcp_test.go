@@ -11,8 +11,12 @@ func TestNoMPTCPForcesMPTCPOff(t *testing.T) {
 	if !cfg.MultipathTCP() {
 		t.Skip("MPTCP cannot be enabled explicitly on this platform")
 	}
-	if NoMPTCP(cfg).MultipathTCP() {
+	got := NoMPTCP(cfg)
+	if got.MultipathTCP() {
 		t.Fatal("NoMPTCP left MPTCP enabled")
+	}
+	if !cfg.MultipathTCP() {
+		t.Fatal("NoMPTCP mutated caller's ListenConfig")
 	}
 }
 

@@ -60,6 +60,7 @@ import kotlinx.serialization.json.jsonObject
 import org.olcbox.app.data.importer.AmneziaWgParser
 import org.olcbox.app.data.importer.OpenVpnParser
 import org.olcbox.app.data.importer.QwdttUriParser
+import org.olcbox.app.data.importer.ShareLinkParser
 import org.olcbox.app.data.model.AppBehaviorSettings
 import org.olcbox.app.data.model.EngineType
 import org.olcbox.app.ui.components.SettingsCaption
@@ -287,6 +288,7 @@ internal fun describeImportText(text: String, s: Strings): String? {
     val trimmed = QwdttUriParser.unwrapJsonFence(text)
     if (OpenVpnParser.looksLikeOpenVpn(trimmed)) return s.addDetectedConfig("OpenVPN")
     if (AmneziaWgParser.looksLikeAmneziaWg(trimmed)) return s.addDetectedConfig("AmneziaWG")
+    if (AmneziaWgParser.looksLikeWireGuard(trimmed)) return s.addDetectedConfig("WireGuard")
     val lines = trimmed.lines().map { it.trim() }.filter { it.isNotEmpty() }
     if (lines.isEmpty()) return null
     if (lines.size > 1 && lines.all { it.contains("://") }) return s.addDetectedMany(lines.size)
@@ -300,6 +302,15 @@ internal fun describeImportText(text: String, s: Strings): String? {
         }
         first.startsWith("http://", true) || first.startsWith("https://", true) ->
             s.addDetectedSubscription(Regex("^https?://([^/?#:]+)", RegexOption.IGNORE_CASE).find(first)?.groupValues?.get(1).orEmpty())
+        first.startsWith("amneziawg://", true) || first.startsWith("wireguard://", true) -> {
+            val parsed = ShareLinkParser.parse(first)
+            val proto = if (parsed?.isPlainWireGuard() == true || first.startsWith("wireguard://", true) && parsed == null) {
+                "WireGuard"
+            } else {
+                "AmneziaWG"
+            }
+            s.addDetectedKey(proto)
+        }
         first.contains("://") -> s.addDetectedKey(first.substringBefore("://").uppercase())
         else -> null
     }

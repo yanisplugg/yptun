@@ -10,12 +10,13 @@ import (
 )
 
 const (
-	MaxLanes          = 256
-	SetupTimeout      = 10 * time.Second
-	maxChunk          = 16 * 1024
-	pendingCap        = 256
-	frameData    byte = 1
-	frameFIN     byte = 2
+	MaxLanes            = 256
+	SetupTimeout        = 10 * time.Second
+	frameHeaderLen      = 13
+	maxChunk            = 16 * 1024
+	pendingCap          = 256
+	frameData      byte = 1
+	frameFIN       byte = 2
 )
 
 var ErrProtocol = errors.New("bond: invalid protocol")
@@ -56,11 +57,15 @@ type frame struct {
 	data []byte
 }
 
+func putFrameHeader(dst []byte, typ byte, seq uint64, size int) {
+	dst[0] = typ
+	binary.BigEndian.PutUint64(dst[1:9], seq)
+	binary.BigEndian.PutUint32(dst[9:13], uint32(size)) //nolint:gosec // payload ограничен maxChunk
+}
+
 func writeFrame(w io.Writer, typ byte, seq uint64, data []byte) error {
-	var b [13]byte
-	b[0] = typ
-	binary.BigEndian.PutUint64(b[1:9], seq)
-	binary.BigEndian.PutUint32(b[9:13], uint32(len(data))) //nolint:gosec // payload ограничен maxChunk
+	var b [frameHeaderLen]byte
+	putFrameHeader(b[:], typ, seq, len(data))
 	if err := writeFull(w, b[:]); err != nil {
 		return err
 	}
@@ -68,7 +73,7 @@ func writeFrame(w io.Writer, typ byte, seq uint64, data []byte) error {
 }
 
 func readFrame(r io.Reader) (frame, error) {
-	var b [13]byte
+	var b [frameHeaderLen]byte
 	if _, err := io.ReadFull(r, b[:]); err != nil {
 		return frame{}, fmt.Errorf("bond frame: %w", err)
 	}
@@ -76,6 +81,9 @@ func readFrame(r io.Reader) (frame, error) {
 	f := frame{typ: b[0], seq: binary.BigEndian.Uint64(b[1:9])}
 	if (f.typ != frameData && f.typ != frameFIN) || size > maxChunk || (f.typ == frameFIN && size != 0) {
 		return frame{}, fmt.Errorf("%w: frame", ErrProtocol)
+	}
+	if size == 0 {
+		return f, nil
 	}
 	f.data = make([]byte, size)
 	if _, err := io.ReadFull(r, f.data); err != nil {

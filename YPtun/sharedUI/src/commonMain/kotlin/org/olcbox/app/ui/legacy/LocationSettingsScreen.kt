@@ -1225,7 +1225,7 @@ private fun ProxyField(
             isError = error != null,
             supportingText = {
                 val text = error
-                    ?: currentProxy?.let { "${engineProtocolLabel(it.type)} · ${it.displayName()}" }
+                    ?: currentProxy?.let { "${it.protocolDisplayName()} · ${it.displayName()}" }
                 if (text != null) Text(text)
             },
             minLines = 2,
@@ -4044,21 +4044,6 @@ private fun engineSubtitle(engine: EngineType): String = when (engine) {
     EngineType.OpenFlux -> "TCP-туннель через Яндекс Документы (старый или новый редактор) или звонок MAX до своей выходной ноды"
     EngineType.Snolc -> "Rust-туннель Noise по TCP до своей ноды (github.com/owenewans/snolc), автоустановка на VPS"
     EngineType.Zapret -> "Локальный DPI-обход (фрагментация TLS/TCP + DoH, без сервера)"
-}
-
-private fun engineProtocolLabel(type: String): String = when (type) {
-    ProxyProfile.TYPE_VLESS -> "VLESS"
-    ProxyProfile.TYPE_VMESS -> "VMess"
-    ProxyProfile.TYPE_TROJAN -> "Trojan"
-    ProxyProfile.TYPE_SHADOWSOCKS -> "Shadowsocks"
-    ProxyProfile.TYPE_AMNEZIAWG -> "AmneziaWG"
-    ProxyProfile.TYPE_TRUSTTUNNEL -> "Trust Tunnel"
-    ProxyProfile.TYPE_HYSTERIA2 -> "Hysteria2"
-    ProxyProfile.TYPE_NAIVE -> "Naive"
-    ProxyProfile.TYPE_MIERU -> "Mieru"
-    ProxyProfile.TYPE_SSTP -> "SSTP"
-    ProxyProfile.TYPE_OPENVPN -> "OpenVPN"
-    else -> type.uppercase()
 }
 
 @Composable

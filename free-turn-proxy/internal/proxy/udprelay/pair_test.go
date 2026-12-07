@@ -80,9 +80,10 @@ func TestOneDTLSPublishesPairOnce(t *testing.T) {
 	defer cancel()
 	peer := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9}
 
-	done := make(chan error, 1)
+	done := make(chan struct{})
 	go func() {
-		done <- oneDTLS(ctx, deps, &Params{}, peer, listenConn, make(chan *Packet), connchan, nil, 1)
+		defer close(done)
+		_ = oneDTLS(ctx, deps, &Params{}, peer, listenConn, make(chan *Packet), connchan, nil, 1)
 	}()
 
 	select {

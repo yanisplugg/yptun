@@ -256,6 +256,28 @@ func YpAwgMeasureDelay(iniConfig, url, method *C.char, timeoutMs C.int) C.longlo
 func YpAwgGenerateKeyPair() *C.char { return cs(coreapi.AwgGenerateKeyPair()) }
 
 // ---------------------------------------------------------------------------
+// SSTP (kazcores/sstp)
+
+//export YpSstpStart
+func YpSstpStart(configJSON, listenAddr *C.char) *C.char {
+	return errOut(coreapi.SstpStart(gs(configJSON), gs(listenAddr)))
+}
+
+//export YpSstpVersion
+func YpSstpVersion() *C.char { return cs(coreapi.SstpVersion()) }
+
+//export YpSstpStop
+func YpSstpStop() { coreapi.SstpStop() }
+
+//export YpSstpRunning
+func YpSstpRunning() C.int { return cbool(coreapi.SstpRunning()) }
+
+//export YpSstpProbe
+func YpSstpProbe(configJSON *C.char) C.longlong {
+	return C.longlong(coreapi.SstpProbe(gs(configJSON)))
+}
+
+// ---------------------------------------------------------------------------
 // Telegram-over-WARP proxy (its own awg.Instance, see coreapi.TgAwgStart)
 
 //export YpTgAwgStart
@@ -277,6 +299,9 @@ func YpFtVersion() *C.char { return cs(coreapi.FtVersion()) }
 
 //export YpFtSetAutoCaptcha
 func YpFtSetAutoCaptcha(enabled C.int) { coreapi.FtSetAutoCaptcha(enabled != 0) }
+
+//export YpFtSetVkSession
+func YpFtSetVkSession(cookies, ua *C.char) { coreapi.FtSetVkSession(gs(cookies), gs(ua)) }
 
 //export YpFtStart
 func YpFtStart(uri, listenAddr, vkLink *C.char, nStreams C.int) *C.char {

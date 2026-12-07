@@ -147,7 +147,9 @@ func (db *DB) save(next Data) error {
 	tmpFile := db.path + ".tmp"
 	err = writeSync(tmpFile, b)
 	if err == nil {
-		err = os.Rename(tmpFile, db.path)
+		if err = os.Rename(tmpFile, db.path); err != nil {
+			_ = os.Remove(tmpFile)
+		}
 	}
 	if err == nil {
 		syncDir(filepath.Dir(db.path))
@@ -222,9 +224,15 @@ func idRecord(clientID string, mode byte) []byte {
 
 func WriteClientID(ctx context.Context, conn net.Conn, clientID string, mode byte) error {
 	defer func() { _ = conn.SetReadDeadline(time.Time{}) }()
+	stopCancel := context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Unix(1, 0)) })
+	defer stopCancel()
+
 	rec := idRecord(clientID, mode)
-	var buf [16]byte
+	var buf [2048]byte
 	for _, wait := range idRetransmit {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if _, err := conn.Write(rec); err != nil {
 			return fmt.Errorf("send client ID: %w", err)
 		}
@@ -237,6 +245,9 @@ func WriteClientID(ctx context.Context, conn net.Conn, clientID string, mode byt
 				return nil
 			}
 			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
 				var ne net.Error
 				if !errors.As(err, &ne) || !ne.Timeout() {
 					return fmt.Errorf("await client ID ack: %w", err)

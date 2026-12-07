@@ -145,6 +145,8 @@ object BeStrings : Strings {
     override val community = "Супольнасць"
     override val termsOfUse = "Умовы выкарыстання"
     override val howToConnect = "Як падключыцца?"
+    override val featuresGuideTitle = "Інфармацыя пра функцыі праграмы"
+    override val featuresGuideSubtitle = "Апісанне ўсіх налад і пратаколаў на GitHub"
     override val donate = "Падтрымаць праект"
     override val donateSubtitle = "USDT · TON · GRAM — націсніце, каб скапіяваць адрас"
     override val donateAddressCopied = "Адрас гаманца скапіяваны"

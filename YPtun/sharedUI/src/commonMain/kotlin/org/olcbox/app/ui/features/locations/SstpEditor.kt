@@ -46,7 +46,12 @@ internal fun SstpEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((ProxyP
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                field("Адрес сервера", p.server, KeyboardType.Uri, placeholder = "vpn.example.com") { x, v -> x.copy(server = v) }
+                field("Адрес сервера", p.server, KeyboardType.Uri, placeholder = "vpn.example.com") { x, v ->
+                    val cleaned = if (v.contains("://") || v.contains('/')) {
+                        org.olcbox.app.vpn.SstpConfigJson.sanitizeServerHost(v)
+                    } else v
+                    x.copy(server = cleaned)
+                }
                 field("Порт", p.serverPort.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = "443") { x, v ->
                     x.copy(serverPort = v.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)
                 }

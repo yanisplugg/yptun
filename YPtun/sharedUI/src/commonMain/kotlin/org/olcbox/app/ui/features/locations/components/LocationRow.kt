@@ -397,13 +397,13 @@ private fun locationSubtitle(location: LocationItem): String {
 
     val engineParts = when (config?.engine) {
         EngineType.Standard -> listOfNotNull(
-            protocolLabel(config.proxy?.type),
+            protocolLabel(config.proxy),
             config.proxy?.displayServer
         )
 
         EngineType.Chain -> listOfNotNull(
             "Chain",
-            protocolLabel(config.proxy?.type),
+            protocolLabel(config.proxy),
             config.proxy?.displayServer
         )
 
@@ -439,19 +439,7 @@ private fun locationSubtitle(location: LocationItem): String {
     )).joinToString(" · ")
 }
 
-private fun protocolLabel(type: String?): String = when (type) {
-    ProxyProfile.TYPE_VLESS -> "VLESS"
-    ProxyProfile.TYPE_VMESS -> "VMess"
-    ProxyProfile.TYPE_TROJAN -> "Trojan"
-    ProxyProfile.TYPE_SHADOWSOCKS -> "Shadowsocks"
-    ProxyProfile.TYPE_MIERU -> "Mieru"
-    ProxyProfile.TYPE_NAIVE -> "Naive"
-    ProxyProfile.TYPE_HYSTERIA2 -> "Hysteria2"
-    ProxyProfile.TYPE_SSTP -> "SSTP"
-    ProxyProfile.TYPE_AMNEZIAWG -> "AmneziaWG"
-    null, "" -> "Proxy"
-    else -> type.uppercase()
-}
+private fun protocolLabel(proxy: ProxyProfile?): String = proxy?.protocolDisplayName() ?: "Proxy"
 
 private fun quotaText(used: String?, available: String?): String? {
     return when {
