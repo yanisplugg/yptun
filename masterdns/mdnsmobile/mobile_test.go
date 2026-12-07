@@ -112,3 +112,49 @@ func TestNewClientRejectsIncompleteInput(t *testing.T) {
 		t.Fatal("unsupported cipher: expected an error")
 	}
 }
+
+func TestSmartPoolConfigResolutionAndWriteConfig(t *testing.T) {
+	dir := t.TempDir()
+	enabled := true
+	spRaw, err := json.Marshal(SmartPoolConfig{
+		Enabled:     &enabled,
+		LoadBalance: "lowest_latency",
+		Want:        12,
+		Country:     "RU",
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, smartPoolConfigFile), spRaw, 0o600); err != nil {
+		t.Fatalf("write smart_pool.json: %v", err)
+	}
+
+	client, err := NewClient(dir, "v.example.com", "secret", EncryptionXOR, "auto", "127.0.0.1:10802", "", "")
+	if err != nil {
+		t.Fatalf("NewClient(auto): %v", err)
+	}
+
+	resolved := client.resolveSmartPoolConfig()
+	if resolved.Enabled == nil || !*resolved.Enabled || resolved.LoadBalance != "lowest_latency" || resolved.Want != 12 || resolved.Country != "RU" {
+		t.Fatalf("unexpected resolved smart_pool config: %+v", resolved)
+	}
+
+	// Simulate Start writing the client config against SmartPool's local listener.
+	if err := client.writeConfigFilesForResolvers([]string{"127.0.0.1:53535"}, true); err != nil {
+		t.Fatalf("writeConfigFilesForResolvers: %v", err)
+	}
+	rawResolvers, err := os.ReadFile(filepath.Join(dir, "client_resolvers.txt"))
+	if err != nil {
+		t.Fatalf("read resolvers: %v", err)
+	}
+	if got := string(rawResolvers); got != "127.0.0.1:53535\n" {
+		t.Fatalf("client_resolvers.txt = %q, want 127.0.0.1:53535", got)
+	}
+	rawCfg, _ := os.ReadFile(filepath.Join(dir, "client_config.json"))
+	var cfg map[string]any
+	_ = json.Unmarshal(rawCfg, &cfg)
+	if cfg["PACKET_DUPLICATION_COUNT"] != float64(1) {
+		t.Fatalf("PACKET_DUPLICATION_COUNT in smartPool mode = %v, want 1", cfg["PACKET_DUPLICATION_COUNT"])
+	}
+}
+

@@ -165,7 +165,12 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                 .collect { settings ->
                     _connectionMode.value = settings.mode
                     _proxySettings.value = settings.proxy
-                    _splitTunnelSettings.value = settings.splitTunnel
+                    val installed = _installedApps.value.mapTo(hashSetOf()) { it.packageName }
+                    val pruned = settings.splitTunnel.pruneUnavailable(installed)
+                    _splitTunnelSettings.value = pruned
+                    if (pruned != settings.splitTunnel) {
+                        updateSplitTunnelSettings(pruned)
+                    }
                     _dynamicThemeEnabled.value = settings.dynamicThemeEnabled
                     _lightThemeEnabled.value = settings.lightThemeEnabled
                 }
@@ -679,7 +684,16 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
 
     fun refreshInstalledApps() {
         scope.launch {
-            _installedApps.value = loadInstalledApps()
+            val apps = loadInstalledApps()
+            _installedApps.value = apps
+            if (apps.isNotEmpty()) {
+                val installed = apps.mapTo(hashSetOf()) { it.packageName }
+                val current = _splitTunnelSettings.value
+                val pruned = current.pruneUnavailable(installed)
+                if (pruned != current) {
+                    updateSplitTunnelSettings(pruned)
+                }
+            }
         }
     }
 
@@ -706,7 +720,8 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             }
         }
 
-        updateSplitTunnelSettings(next)
+        val installed = _installedApps.value.mapTo(hashSetOf()) { it.packageName }
+        updateSplitTunnelSettings(next.pruneUnavailable(installed))
     }
 
     fun setSplitTunnelApps(list: AndroidSplitTunnelList, packages: Set<String>) {
@@ -720,7 +735,8 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             AndroidSplitTunnelList.Bypass -> current.copy(bypassPackages = normalizedPackages)
         }
 
-        updateSplitTunnelSettings(next)
+        val installed = _installedApps.value.mapTo(hashSetOf()) { it.packageName }
+        updateSplitTunnelSettings(next.pruneUnavailable(installed))
     }
 
     override fun startVpn() {

@@ -526,6 +526,7 @@ internal fun AppSettingsSheet(
 
                 AppSettingsRoute.SplitTunneling -> SplitTunnelingSettingsContent(
                     settings = splitTunnelSettings,
+                    installedApps = installedApps,
                     enabled = enabled,
                     isConnectionActive = isConnectionActive,
                     selectedMode = selectedMode,
@@ -1464,6 +1465,7 @@ private fun SocksProxySettingsContent(
 @Composable
 private fun SplitTunnelingSettingsContent(
     settings: AndroidSplitTunnelSettings,
+    installedApps: List<AndroidInstalledApp>,
     enabled: Boolean,
     isConnectionActive: Boolean,
     selectedMode: AndroidConnectionMode,
@@ -1471,6 +1473,10 @@ private fun SplitTunnelingSettingsContent(
     onModeSelected: (AndroidSplitTunnelMode) -> Unit,
     onAppListClick: (AndroidSplitTunnelList) -> Unit
 ) {
+    val installedPackageSet = remember(installedApps) { installedApps.mapTo(hashSetOf()) { it.packageName } }
+    val displaySettings = remember(settings, installedPackageSet) {
+        settings.pruneUnavailable(installedPackageSet)
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1479,14 +1485,14 @@ private fun SplitTunnelingSettingsContent(
     ) {
         SettingsDetailHeader(
             title = LocalStrings.current.splitTunneling,
-            subtitle = settings.mode.statusTitle(settings),
+            subtitle = displaySettings.mode.statusTitle(displaySettings),
             onBack = onBack
         )
 
         Spacer(Modifier.height(18.dp))
 
         SplitTunnelStatusCard(
-            settings = settings,
+            settings = displaySettings,
             selectedMode = selectedMode,
             isConnectionActive = isConnectionActive
         )
@@ -1501,8 +1507,8 @@ private fun SplitTunnelingSettingsContent(
             AndroidSplitTunnelMode.entries.forEach { mode ->
                 SplitTunnelModeOption(
                     mode = mode,
-                    settings = settings,
-                    selected = settings.mode == mode,
+                    settings = displaySettings,
+                    selected = displaySettings.mode == mode,
                     enabled = enabled,
                     onClick = { onModeSelected(mode) }
                 )
@@ -1511,11 +1517,11 @@ private fun SplitTunnelingSettingsContent(
 
         Spacer(Modifier.height(16.dp))
 
-        when (settings.mode) {
+        when (displaySettings.mode) {
             AndroidSplitTunnelMode.AllApps -> SplitTunnelNoListCard()
             AndroidSplitTunnelMode.ProxySelected -> SplitTunnelAppListAction(
                 title = LocalStrings.current.appsUsingYptun,
-                value = settings.proxyPackages.activeListValue(requireSelection = true),
+                value = displaySettings.proxyPackages.activeListValue(requireSelection = true),
                 icon = Icons.Outlined.Shield,
                 enabled = enabled,
                 onClick = { onAppListClick(AndroidSplitTunnelList.Proxy) }
@@ -1523,7 +1529,7 @@ private fun SplitTunnelingSettingsContent(
 
             AndroidSplitTunnelMode.BypassSelected -> SplitTunnelAppListAction(
                 title = LocalStrings.current.bypassedApps,
-                value = settings.bypassPackages.activeListValue(requireSelection = false),
+                value = displaySettings.bypassPackages.activeListValue(requireSelection = false),
                 icon = Icons.Outlined.Apps,
                 enabled = enabled,
                 onClick = { onAppListClick(AndroidSplitTunnelList.Bypass) }
@@ -1629,6 +1635,22 @@ private fun SplitTunnelingAppListContent(
         ).map { it.app }
     }
 
+    val installedPackageSet = remember(installedApps) { installedApps.mapTo(hashSetOf()) { it.packageName } }
+    val visibleSelectedCount = remember(selectedPackages, installedPackageSet) {
+        if (installedPackageSet.isEmpty()) selectedPackages.size
+        else selectedPackages.count { it in installedPackageSet }
+    }
+
+    LaunchedEffect(list, installedPackageSet, selectedPackages) {
+        if (installedPackageSet.isNotEmpty()) {
+            val cleanedSelected = selectedPackages.intersect(installedPackageSet)
+            if (cleanedSelected != selectedPackages) {
+                onAppsSelected(list, cleanedSelected)
+                sortSelectedPackages = sortSelectedPackages.intersect(cleanedSelected)
+            }
+        }
+    }
+
     LaunchedEffect(list, russianBypassPackages, autoBypassPackages, russianBypassPresetEnabled) {
         if (list == AndroidSplitTunnelList.Bypass) {
             val cleanedAutoPackages = autoBypassPackages.intersect(russianBypassPackages)
@@ -1656,7 +1678,7 @@ private fun SplitTunnelingAppListContent(
             subtitle = if (list == AndroidSplitTunnelList.Bypass && russianBypassActive) {
                 LocalStrings.current.ruBypassAccuracy
             } else {
-                list.selectionSubtitle(selectedPackages.size)
+                list.selectionSubtitle(visibleSelectedCount)
             },
             onBack = onBack
         )

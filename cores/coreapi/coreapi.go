@@ -500,7 +500,7 @@ func MasterDnsStart(
 		return err
 	}
 	mdnsClient = client
-	PushLog("masterdns", "MasterDNS started on "+listenAddr)
+	PushLog("masterdns", "MasterDNS started on "+listenAddr+" (resolvers="+resolvers+")")
 	return nil
 }
 
@@ -527,7 +527,15 @@ func MasterDnsLastError() string {
 	if mdnsClient == nil {
 		return ""
 	}
-	return mdnsClient.LastError()
+	err := mdnsClient.LastError()
+	summary := mdnsClient.SmartPoolSummary()
+	if err != "" && summary != "" {
+		return err + " (" + summary + ")"
+	}
+	if err != "" {
+		return err
+	}
+	return summary
 }
 
 func MasterDnsVersion() string { return mdnsmobile.Version() }

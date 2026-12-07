@@ -173,7 +173,7 @@ class LocationViewModel(
         private set
 
     /** Editable MasterDNS (DNS tunnel) fields for the [EngineType.MasterDns] engine. */
-    var editingMasterDns by mutableStateOf(MasterDnsConfig())
+    var editingMasterDns by mutableStateOf(MasterDnsConfig.defaultForNewLocation())
         private set
 
     /** Editable OpenFlux fields for the [EngineType.OpenFlux] engine. */
@@ -682,7 +682,7 @@ class LocationViewModel(
         } else {
             VkTurnDraft()
         }
-        editingMasterDns = editingConfig.masterDns ?: MasterDnsConfig()
+        editingMasterDns = editingConfig.masterDns ?: MasterDnsConfig.defaultForNewLocation()
         editingOpenFlux = editingConfig.openFlux ?: OpenFluxConfig()
         editingSnolc = editingConfig.snolc ?: SnolcConfig()
         editingZapret = editingConfig.zapret ?: ZapretConfig()
