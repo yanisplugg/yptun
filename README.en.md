@@ -295,7 +295,7 @@ Signed are the Windows installer and portable built by [GitHub Actions](.github/
 - Committers and reviewers: [repository contributors](https://github.com/yanisplugg/yptun/graphs/contributors)
 - Approvers: [repository owner](https://github.com/yanisplugg)
 
-Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user (their servers, subscriptions and the connection services they choose), apart from checking GitHub for updates. Details are in [Permissions and why they are needed](#permissions-and-why-they-are-needed).
+Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user (their servers, subscriptions and the connection services they choose), apart from checking GitHub for updates. Details are in [PRIVACY.md](PRIVACY.md), [iOS architecture](docs/ios.md), and [Permissions and why they are needed](#permissions-and-why-they-are-needed).
 
 ## License
 
