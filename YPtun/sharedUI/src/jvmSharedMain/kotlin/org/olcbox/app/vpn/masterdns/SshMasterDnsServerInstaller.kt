@@ -75,6 +75,33 @@ internal class SshMasterDnsServerInstaller(private val binaries: ServerBinarySou
         }
     }
 
+    override suspend fun restart(options: MasterDnsInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshRestartSystemd(
+            target = target,
+            unitPatterns = listOf("masterdns-server"),
+            label = "MasterDNS",
+            onLog = onLog,
+        )
+    }
+
+    override suspend fun uninstall(options: MasterDnsInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshUninstallSystemd(
+            target = target,
+            units = listOf("masterdns-server"),
+            removePaths = listOf("/usr/local/bin/masterdns-server", "/etc/masterdns"),
+            label = "MasterDNS",
+            onLog = onLog,
+        )
+    }
+
     private companion object {
         const val REMOTE_GZ = "/tmp/masterdns-server.gz"
     }

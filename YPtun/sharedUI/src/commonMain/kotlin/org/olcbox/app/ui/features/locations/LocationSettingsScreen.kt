@@ -2943,14 +2943,36 @@ private fun SnolcInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Установка…" else "Установить")
+                    Text(if (running) "Выполняется…" else "Установить / Обновить")
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !running) {
-                Text(if (succeeded) "Закрыть" else "Отмена")
-            }
+            val canManage = ip.isNotBlank() && (if (useKey) sshKey.isNotBlank() else password.isNotBlank())
+            fun sshOpts() = SnolcInstallOptions(
+                host = ip.trim(),
+                sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
+                login = login.ifBlank { "root" },
+                sshPassword = if (useKey) "" else password,
+                sshKey = if (useKey) sshKey else "",
+                sshKeyPassphrase = if (useKey) keyPassphrase else "",
+            )
+            ServerDialogDismissActions(
+                running = running,
+                canManage = canManage,
+                succeeded = succeeded,
+                onRestart = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.restart(sshOpts()) { line -> log.add(line) }
+                    }
+                },
+                onUninstall = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.uninstall(sshOpts()) { line -> log.add(line) }
+                    }
+                },
+                onDismiss = onDismiss,
+            )
         }
     )
 }
@@ -2984,7 +3006,7 @@ private fun WdttInstallDialog(
     var wdttPass by remember { mutableStateOf(draft.wdttPassword) }
     var dns by remember { mutableStateOf(draft.wgDns.ifBlank { "1.1.1.1" }) }
     var running by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Result<org.olcbox.app.vpn.wdtt.WdttInstallResult>?>(null) }
+    var result by remember { mutableStateOf<Result<String>?>(null) }
     val log = remember { mutableStateListOf<String>() }
     val logScroll = rememberScrollState()
 
@@ -3093,7 +3115,7 @@ private fun WdttInstallDialog(
                 }
                 if (succeeded) {
                     Text(
-                        result?.getOrNull()?.message.orEmpty(),
+                        result?.getOrNull().orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -3151,7 +3173,7 @@ private fun WdttInstallDialog(
                                     ))
                                 }
                             }
-                            result = res
+                            result = res.map { it.message }
                             running = false
                         }
                     }
@@ -3160,14 +3182,37 @@ private fun WdttInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Установка…" else "Установить")
+                    Text(if (running) "Выполняется…" else "Установить / Обновить")
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !running) {
-                Text(if (succeeded) "Закрыть" else "Отмена")
-            }
+            val canManage = ip.isNotBlank() && (if (useKey) sshKey.isNotBlank() else password.isNotBlank())
+            fun sshOpts() = WdttInstallOptions(
+                host = ip.trim(),
+                sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
+                login = login.ifBlank { "root" },
+                sshPassword = if (useKey) "" else password,
+                sshKey = if (useKey) sshKey else "",
+                sshKeyPassphrase = if (useKey) keyPassphrase else "",
+                wdttPassword = "",
+            )
+            ServerDialogDismissActions(
+                running = running,
+                canManage = canManage,
+                succeeded = succeeded,
+                onRestart = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.restart(sshOpts()) { line -> log.add(line) }
+                    }
+                },
+                onUninstall = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.uninstall(sshOpts()) { line -> log.add(line) }
+                    }
+                },
+                onDismiss = onDismiss,
+            )
         }
     )
 }
@@ -3272,7 +3317,7 @@ private fun CsqttInstallDialog(
     var webPortText by remember { mutableStateOf("46002") }
     var csqttPass by remember { mutableStateOf(draft.csqttPassword) }
     var running by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Result<org.olcbox.app.vpn.csqtt.CsqttInstallResult>?>(null) }
+    var result by remember { mutableStateOf<Result<String>?>(null) }
     val log = remember { mutableStateListOf<String>() }
     val logScroll = rememberScrollState()
 
@@ -3381,7 +3426,7 @@ private fun CsqttInstallDialog(
                 }
                 if (succeeded) {
                     Text(
-                        result?.getOrNull()?.message.orEmpty(),
+                        result?.getOrNull().orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -3424,7 +3469,7 @@ private fun CsqttInstallDialog(
                                 peerPortText = actual.toString()
                                 onApplyDraft { d -> d.copy(csqttPort = actual.toString()) }
                             }
-                            result = res
+                            result = res.map { it.message }
                             running = false
                         }
                     }
@@ -3433,14 +3478,37 @@ private fun CsqttInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Установка…" else "Установить")
+                    Text(if (running) "Выполняется…" else "Установить / Обновить")
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !running) {
-                Text(if (succeeded) "Закрыть" else "Отмена")
-            }
+            val canManage = ip.isNotBlank() && (if (useKey) sshKey.isNotBlank() else password.isNotBlank())
+            fun sshOpts() = CsqttInstallOptions(
+                host = ip.trim(),
+                sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
+                login = login.ifBlank { "root" },
+                sshPassword = if (useKey) "" else password,
+                sshKey = if (useKey) sshKey else "",
+                sshKeyPassphrase = if (useKey) keyPassphrase else "",
+                password = "",
+            )
+            ServerDialogDismissActions(
+                running = running,
+                canManage = canManage,
+                succeeded = succeeded,
+                onRestart = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.restart(sshOpts()) { line -> log.add(line) }
+                    }
+                },
+                onUninstall = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.uninstall(sshOpts()) { line -> log.add(line) }
+                    }
+                },
+                onDismiss = onDismiss,
+            )
         }
     )
 }
@@ -3632,28 +3700,30 @@ internal fun TurnableInstallDialog(
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Установка…" else "Установить")
+                    Text(if (running) "Выполняется…" else "Установить / Обновить")
                 }
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    enabled = canRemove,
-                    onClick = {
-                        running = true; removed = true; result = null; log.clear()
-                        scope.launch {
-                            val removal = installer.uninstall(options(requireCall = false)) { log.add(it) }
-                            removal.exceptionOrNull()?.let { log.add("ОШИБКА: ${it.message}") }
-                            result = removal
-                            running = false
-                        }
-                    },
-                ) { Text("Удалить с VPS") }
-                TextButton(onClick = onDismiss, enabled = !running) {
-                    Text(if (succeeded) "Закрыть" else "Отмена")
-                }
-            }
+            val canManage = ip.isNotBlank() && (if (useKey) sshKey.isNotBlank() else password.isNotBlank())
+            ServerDialogDismissActions(
+                running = running,
+                canManage = canManage,
+                succeeded = succeeded,
+                onRestart = {
+                    removed = false
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.restart(options(requireCall = false)) { log.add(it) }
+                    }
+                },
+                onUninstall = {
+                    removed = true
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.uninstall(options(requireCall = false)) { log.add(it) }
+                    }
+                },
+                onDismiss = onDismiss,
+            )
         },
     )
 }
@@ -3885,43 +3955,38 @@ private fun FreeturnInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Установка…" else "Установить")
+                    Text(if (running) "Выполняется…" else "Установить / Обновить")
                 }
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Снос того же порта: служба, туннельный выход (любой из двух), конфиги и правило
-                // фаервола. Локацию не трогаем: ключи в ней ещё пригодятся, если сервер ставят заново.
-                TextButton(
-                    enabled = canRun,
-                    onClick = {
-                        running = true
-                        result = null
-                        removed = true
-                        log.clear()
-                        scope.launch {
-                            val res = installer.uninstall(
-                                FreeturnInstallOptions(
-                                    host = ip.trim(),
-                                    sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
-                                    login = login.ifBlank { "root" },
-                                    sshPassword = if (useKey) "" else password,
-                                    sshKey = if (useKey) sshKey else "",
-                                    sshKeyPassphrase = if (useKey) keyPassphrase else "",
-                                    freeturnPort = port,
-                                )
-                            ) { line -> log.add(line) }
-                            res.exceptionOrNull()?.let { log.add("ОШИБКА: ${it.message}") }
-                            result = res
-                            running = false
-                        }
+            fun ftOpts() = FreeturnInstallOptions(
+                host = ip.trim(),
+                sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
+                login = login.ifBlank { "root" },
+                sshPassword = if (useKey) "" else password,
+                sshKey = if (useKey) sshKey else "",
+                sshKeyPassphrase = if (useKey) keyPassphrase else "",
+                freeturnPort = port,
+            )
+            ServerDialogDismissActions(
+                running = running,
+                canManage = canRun,
+                succeeded = succeeded,
+                onRestart = {
+                    removed = false
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.restart(ftOpts()) { line -> log.add(line) }
                     }
-                ) { Text("Удалить с VPS") }
-                TextButton(onClick = onDismiss, enabled = !running) {
-                    Text(if (succeeded) "Закрыть" else "Отмена")
-                }
-            }
+                },
+                onUninstall = {
+                    removed = true
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.uninstall(ftOpts()) { line -> log.add(line) }
+                    }
+                },
+                onDismiss = onDismiss,
+            )
         }
     )
 }
@@ -3959,7 +4024,7 @@ private fun MasterDnsInstallDialog(
     var freePort by remember { mutableStateOf(false) }
     var debugLog by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Result<org.olcbox.app.vpn.masterdns.MasterDnsInstallResult>?>(null) }
+    var result by remember { mutableStateOf<Result<String>?>(null) }
     val log = remember { mutableStateListOf<String>() }
     val logScroll = rememberScrollState()
 
@@ -4071,7 +4136,7 @@ private fun MasterDnsInstallDialog(
                 }
                 if (succeeded) {
                     Text(
-                        result?.getOrNull()?.message.orEmpty() + "\nКлюч и резолвер подставлены в локацию.",
+                        result?.getOrNull().orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -4108,9 +4173,6 @@ private fun MasterDnsInstallDialog(
                                     logLevel = if (debugLog) "DEBUG" else "INFO",
                                 )
                             ) { line -> log.add(line) }
-                            // On success, write the key + domain + cipher + resolver into the location
-                            // so the client connects to the freshly installed server. Direct mode: the
-                            // resolver IS the VPS, so no NS delegation is needed.
                             res.getOrNull()?.let { ok ->
                                 onApplyConfig { c ->
                                     c.copy(
@@ -4121,9 +4183,8 @@ private fun MasterDnsInstallDialog(
                                     )
                                 }
                             }
-                            // Fold the final error into the log too, so the copied log includes it.
                             res.exceptionOrNull()?.let { log.add("ОШИБКА: ${it.message}") }
-                            result = res
+                            result = res.map { "${it.message}\nКлюч и резолвер подставлены в локацию." }
                             running = false
                         }
                     }
@@ -4132,14 +4193,38 @@ private fun MasterDnsInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Установка…" else "Установить")
+                    Text(if (running) "Выполняется…" else "Установить / Обновить")
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !running) {
-                Text(if (succeeded) "Закрыть" else "Отмена")
-            }
+            val canManage = ip.isNotBlank() && (if (useKey) sshKey.isNotBlank() else password.isNotBlank())
+            fun sshOpts() = MasterDnsInstallOptions(
+                host = ip.trim(),
+                sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
+                login = login.ifBlank { "root" },
+                sshPassword = if (useKey) "" else password,
+                sshKey = if (useKey) sshKey else "",
+                sshKeyPassphrase = if (useKey) keyPassphrase else "",
+                udpPort = udpPort,
+                domain = domain.trim().ifBlank { MasterDnsInstallOptions.DEFAULT_DOMAIN },
+            )
+            ServerDialogDismissActions(
+                running = running,
+                canManage = canManage,
+                succeeded = succeeded,
+                onRestart = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.restart(sshOpts()) { line -> log.add(line) }
+                    }
+                },
+                onUninstall = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.uninstall(sshOpts()) { line -> log.add(line) }
+                    }
+                },
+                onDismiss = onDismiss,
+            )
         }
     )
 }

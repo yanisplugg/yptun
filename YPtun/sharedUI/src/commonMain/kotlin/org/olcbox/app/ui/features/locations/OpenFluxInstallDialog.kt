@@ -456,14 +456,36 @@ internal fun OpenFluxInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Установка…" else "Установить")
+                    Text(if (running) "Выполняется…" else "Установить / Обновить")
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !running) {
-                Text(if (succeeded) "Закрыть" else "Отмена")
-            }
+            val sshReady = ip.isNotBlank() && (if (useKey) sshKey.isNotBlank() else password.isNotBlank())
+            fun sshOnlyOptions() = OpenFluxInstallOptions(
+                host = ip.trim(),
+                sshPort = sshPort.toIntOrNull()?.takeIf { it in 1..65535 } ?: 22,
+                login = login.ifBlank { "root" },
+                sshPassword = if (useKey) "" else password,
+                sshKey = if (useKey) sshKey else "",
+                sshKeyPassphrase = if (useKey) keyPassphrase else "",
+            )
+            ServerDialogDismissActions(
+                running = running,
+                canManage = sshReady,
+                succeeded = succeeded,
+                onRestart = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.restart(sshOnlyOptions()) { line -> log.add(line) }
+                    }
+                },
+                onUninstall = {
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.uninstall(sshOnlyOptions()) { line -> log.add(line) }
+                    }
+                },
+                onDismiss = onDismiss,
+            )
         }
     )
 }

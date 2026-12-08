@@ -96,6 +96,33 @@ internal class SshWdttServerInstaller(private val binaries: ServerBinarySource) 
         }
     }
 
+    override suspend fun restart(options: WdttInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshRestartSystemd(
+            target = target,
+            unitPatterns = listOf("wdtt", "wdtt-server"),
+            label = "qWDTT",
+            onLog = onLog,
+        )
+    }
+
+    override suspend fun uninstall(options: WdttInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshUninstallSystemd(
+            target = target,
+            units = listOf("wdtt", "wdtt-server"),
+            removePaths = listOf("/usr/local/bin/wdtt-server", "/etc/wdtt"),
+            label = "qWDTT",
+            onLog = onLog,
+        )
+    }
+
     private companion object {
         const val REMOTE_GZ = "/tmp/wdtt-server.gz"
         const val REMOTE_SCRIPT = "/tmp/deploy.sh"

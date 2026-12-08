@@ -100,6 +100,39 @@ internal class SshCsqttServerInstaller(private val binaries: ServerBinarySource)
         }
     }
 
+    override suspend fun restart(options: CsqttInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshRestartSystemd(
+            target = target,
+            unitPatterns = listOf("csqtt"),
+            label = "csqtt",
+            onLog = onLog,
+        )
+    }
+
+    override suspend fun uninstall(options: CsqttInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshUninstallSystemd(
+            target = target,
+            units = listOf("csqtt"),
+            removePaths = listOf(
+                "/usr/local/bin/csqtt",
+                "/usr/local/lib/csqtt",
+                "/etc/csqtt",
+                "/etc/sysctl.d/99-csqtt.conf",
+                "/etc/sysctl.d/99-csqtt-udp-buffers.conf",
+            ),
+            label = "csqtt",
+            onLog = onLog,
+        )
+    }
+
     private companion object {
         const val REMOTE_GZ = "/tmp/.csqtt-upload-server.gz"
         const val REMOTE_SCRIPT = "/tmp/deploy.sh"

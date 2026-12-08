@@ -93,6 +93,20 @@ internal class SshTurnableServerInstaller(
         )
     }
 
+    override suspend fun restart(options: TurnableInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val port = options.turnablePort.also { require(it in 1024..65535) { "Некорректный порт Turnable" } }
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshRestartSystemd(
+            target = target,
+            unitPatterns = listOf("turnable-$port"),
+            label = "Turnable (:$port)",
+            onLog = onLog,
+        )
+    }
+
     private companion object {
         const val REMOTE_GZ = "/tmp/turnable.gz"
     }

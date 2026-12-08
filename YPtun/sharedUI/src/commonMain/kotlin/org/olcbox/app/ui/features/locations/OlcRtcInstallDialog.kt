@@ -257,33 +257,29 @@ internal fun OlcRtcInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Установка…" else "Установить")
+                    Text(if (running) "Выполняется…" else "Установить / Обновить")
                 }
             }
         },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Сносит службы ВСЕХ комнат сразу: у olcRTC нет порта, по которому их можно было бы
-                // различать, а держать на VPS осиротевший процесс в чужой комнате — худшее из зол.
-                TextButton(
-                    enabled = !running && hasSshAccess,
-                    onClick = {
-                        running = true
-                        result = null
-                        removed = true
-                        log.clear()
-                        scope.launch {
-                            val res = installer.uninstall(options()) { line -> log.add(line) }
-                            res.exceptionOrNull()?.let { log.add("ОШИБКА: ${it.message}") }
-                            result = res
-                            running = false
-                        }
+            ServerDialogDismissActions(
+                running = running,
+                canManage = hasSshAccess,
+                succeeded = succeeded,
+                onRestart = {
+                    removed = false
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.restart(options()) { line -> log.add(line) }
                     }
-                ) { Text("Удалить с VPS") }
-                TextButton(onClick = onDismiss, enabled = !running) {
-                    Text(if (succeeded) "Закрыть" else "Отмена")
-                }
-            }
+                },
+                onUninstall = {
+                    removed = true
+                    scope.launchServerAction(log, { running = it }, { result = it }) {
+                        installer.uninstall(options()) { line -> log.add(line) }
+                    }
+                },
+                onDismiss = onDismiss,
+            )
         }
     )
 }
