@@ -1138,6 +1138,9 @@ if (currentBuildOs.isLinux) {
               f="${'$'}work/DEBIAN/${'$'}s"
               if [ -f "${'$'}f" ]; then sed -i '/^xdg-desktop-menu /{/|| true${'$'}/!s/${'$'}/ || true/}' "${'$'}f"; fi
             done
+            if [ -f "${'$'}work/DEBIAN/control" ] && grep -q 'libjpeg62-turbo' "${'$'}work/DEBIAN/control"; then
+              sed -i -E 's/\blibjpeg62-turbo([[:space:]]*\([^)]*\))?([[:space:]]*\|[^,]*)?/libjpeg62-turbo\1 | libjpeg62 | libjpeg-turbo8/g' "${'$'}work/DEBIAN/control"
+            fi
             for d in "${'$'}work"/opt/*/lib/*.desktop; do
               sed -i -e 's|^\(Exec=[^ ]*\).*${'$'}|\1 %u|' -e "s|^MimeType=.*${'$'}|MimeType=${'$'}2|" "${'$'}d"
             done
