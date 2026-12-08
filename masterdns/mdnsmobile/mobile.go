@@ -684,9 +684,15 @@ func (c *MasterDnsClient) writeConfigFilesForResolvers(effectiveResolvers []stri
 		"SOCKS5_USER":                     c.socksUser,
 		"SOCKS5_PASS":                     c.socksPass,
 		"LOCAL_DNS_ENABLED":               false,
-		"LOCAL_DNS_CACHE_PERSIST_TO_FILE": false,
-		"SAVE_MTU_SERVERS_TO_FILE":        false,
-		"LOG_LEVEL":                       c.logLevel,
+		"LOCAL_DNS_CACHE_PERSIST_TO_FILE":       false,
+		"SAVE_MTU_SERVERS_TO_FILE":              false,
+		"LOG_LEVEL":                             c.logLevel,
+		// Do not pack multiple ACKs into one DNS query: every upstream query is a downstream
+		// response slot on the server, so batching ACKs caps multi-stream and pipelined downloads.
+		"MAX_PACKETS_PER_BATCH":                 1,
+		"PING_AGGRESSIVE_INTERVAL_SECONDS":      0.05,
+		"DISPATCHER_IDLE_POLL_INTERVAL_SECONDS": 0.002,
+		"RX_TX_WORKERS":                         8,
 	}
 	if smartPoolActive {
 		// Behind Smart Pool the MasterDNS client sees one local 127.0.0.1 endpoint; packet fan-out
