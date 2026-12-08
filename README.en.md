@@ -2,9 +2,9 @@
 
 # YPtun
 
-### Fast censorship-resistant VPN · Android, Windows and Linux · iOS in beta
+### Fast censorship-resistant open-source VPN · Android, Windows, Linux & iOS
 
-*VLESS · Reality · XHTTP over **Xray** and **sing-box**, **Hysteria2** (QUIC), obfuscated **AmneziaWG**, a tunnel through **VK-TURN** calls, the **MasterDNS** DNS tunnel, a standalone Telegram proxy over **WARP** — and **olcRTC**, which disguises traffic as a video call.*
+*VLESS · Reality · XHTTP over **Xray** and **sing-box**, **Hysteria2** (QUIC), **NaiveProxy**, **OpenVPN**, obfuscated **AmneziaWG**, **MasterDNS** DNS tunnel, **WARP** cascade — plus optional WebRTC/TURN relay transports for allow-list networks.*
 
 <br>
 
@@ -45,17 +45,16 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 
 ---
 
-## What's new in 3.6.0
+## What's new in 4.0.2
 
 | | |
 |---|---|
-| ⚠️ **olcRTC is now a legacy core** | Still works as before, but is no longer developed and will be removed in a future version. Plan a replacement: VK-TURN, OpenFlux, MasterDNS or Xray/sing-box. |
-| **Free servers catalog** | Android and desktop: one-tap download, automatic reachability check that drops dead servers, check progress; on Windows and Linux right from the tray. Thanks @Zamotashka (#49, #50). |
-| **Two-column desktop UI** | Connect button, timer and status on the left, subscriptions and servers on the right; the window is wide by default. |
-| **OpenFlux 0.0.3** | New Mail.ru and cups.online transports, compression by default. ⚠️ Reinstall old nodes from the app. |
-| **Server auto-install** | MasterDNS checks for a busy port and that the server really runs, opens the firewall port, gains new options; OpenFlux works on ufw nodes and reports the Yandex captcha. |
-| **Fixes** | AmneziaWG with `RandomTrailers = on` (#51); free servers while VPN is on; "updated" with no internet; "My IP" on desktop without 2ip. |
-| **Linux AppImage** | Next to the `.deb` — AppImage for x64 and arm64, runs on any distro without installing. |
+| **Updated cores** | **sing-box 1.14.4**, **Xray-core**, **free-turn-proxy v5.1.0**, **qWDTT v1.5.1**, **Turnable v0.9.0** — improved stability, memory efficiency, and DPI resistance. |
+| **iOS NetworkExtension & TestFlight** | Native Swift/Rust `NEPacketTunnelProvider` runtime tuned for iOS 50 MiB Jetsam limits, OpenVPN & AmneziaWG 1.5/2.0 support, Wi-Fi ↔ LTE seamless refresh, and qWDTT Raw mode. |
+| **More protocols & manual setup** | Manual configuration creation for **Hysteria2**, **NaiveProxy**, **OpenVPN**, **SSTP**, and **Mieru**, plus full **Rust shared core** across desktop & Apple targets. |
+| **Zapret 2 DPI bypass (Android / Desktop)** | Non-root and root DPI desynchronization presets (ALT profiles, SNI-hole disorder, auto-probe) for Windows, Linux, and Android. |
+| **GeoIP / GeoSite & routing** | Sanitized `geosite:` / `geoip:` selectors with automatic `runetfreedom` defaults, Happ-compatible routing profiles, and cellular WARP cascade fixes. |
+| **Optional relay & free-node tooling** | Optional TURN relay session auth and fast batch-verified free server search (note: for high-risk threat models, always prefer self-hosted Xray/Reality, sing-box, or AmneziaWG nodes). |
 
 ---
 
