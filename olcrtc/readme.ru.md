@@ -19,10 +19,17 @@
   <a href="https://opencollective.com/ghostlane"><img src="https://img.shields.io/badge/funding-Open_Collective-b5f23d?labelColor=07080d&logo=opencollective&logoColor=white" alt="Funding: Open Collective"></a>
 </p>
 
+<p align="center">Спасибо VPN-сервисам, которые помогают тестировать olcRTC.</p>
+
+<p align="center">
+  <a href="https://proofkit.org"><img src="docs/asset/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Партнёр по тестированию: proofkit.org"></a>&nbsp;
+  <a href="https://xrayreality.org"><img src="docs/asset/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Партнёр по тестированию: xrayreality.org"></a>
+</p>
+
 <p align="center"><b>RU</b> / <a href="readme.md">EN</a></p>
 
 
-`olcRTC` (OpenLibreCommunity RTC) - зашифрованный TCP-over-WebRTC туннель. Трафик маскируется под обычный видеозвонок на разрешённых сервисах (Jitsi, Yandex Telemost, WbStream, Sber SaluteJazz, VK Calls, MTS Link). Внутри - шифрование XChaCha20-Poly1305 и мультиплексирование smux поверх WebRTC data/video каналов.
+`olcRTC` (OpenLibreCommunity RTC) - зашифрованный TCP-over-WebRTC туннель. Трафик маскируется под обычный видеозвонок на разрешённых сервисах (Jitsi, Yandex Telemost, WbStream, Sber SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk). Внутри - шифрование XChaCha20-Poly1305 и мультиплексирование smux поверх WebRTC data/video каналов.
 
 Статус: **Beta**
 
@@ -55,6 +62,7 @@ app -> SOCKS5 -> olcrtc cnc -> WebRTC/SFU сервис -> olcrtc srv -> инте
 | --- | --- |
 | Кольцо серверных ключей | `crypto.keys` / `crypto.keys_file`. Сервер держит несколько ключей и закрепляет за пиром тот, под которым аутентифицировалась его первая запись, - так у каждого клиента может быть свой ключ. Одиночный `crypto.key` - кольцо из одной записи и ведёт себя как раньше; клиенты не меняются. |
 | Учёт трафика по ключам | `stats.listen` отдаёт `GET /stats` на loopback с побайтовыми итогами по каждому ключу. Этого хватает, чтобы выставить счёт или отключить ключ, и не нужен никакой control plane. Поле `link` в ответе говорит, что происходит с сессией у провайдера конференции - `connecting`, `up` или `down`: слушатель поднимается раньше, чем сервер входит в комнату, поэтому сам по себе ответ подтверждает только то, что процесс жив. |
+| Строки доступа для агента выхода | `access_log: <path>` заставляет сервер писать в FIFO строку доступа в форме Xray на каждый открытый стрим и на каждый новый UDP-адресат сессии, с идентификатором ключа в роли email, так что агент, который следит за выходом на предмет злоупотреблений, читает olcRTC так же, как Xray. Ничто на этом не ждёт: нет читателя или канал полон - строка теряется, а адресат больше никуда не попадает. Выключено, пока не попросят. См. [configuration.ru.md](docs/configuration.ru.md). |
 | Дейтаграммная полоса с потерями | Дейтаграммы идут рядом с байтовым потоком на `vp8channel`, `datachannel` и livekit, так что UDP-потоку больше не нужно притворяться стримом: vp8channel помечает их `OLUD`/`OLUB` и отправляет после control-кадров и перед данными KCP, livekit публикует их ненадёжно в своём топике. |
 | SOCKS5 UDP ASSOCIATE | `udp.enabled` пускает через релей звонки, игры и всё остальное, что является дейтаграммами, по этой полосе, с `udp.max_flows` на сторону. Выключено, пока не попросят. |
 | DNS - мимо полосы с потерями | За tun2socks каждый пакет телефона приходит как UDP-ассоциация, запросы резолвера в том числе, а потерянный под нагрузкой запрос - это застывшая страница. Дейтаграмма на порт 53 теперь идёт smux-стримом как TCP DNS (RFC 7766): 64 в полёте, по пять секунд каждый, полоса - запасной путь. |
@@ -67,6 +75,8 @@ app -> SOCKS5 -> olcrtc cnc -> WebRTC/SFU сервис -> olcrtc srv -> инте
 | Движок и auth-провайдер salutejazz | JSON-коннектор Sber SaluteJazz (LiveKit-as-JSON поверх pion). |
 | Движок и auth-провайдер vkcalls | VK Calls: вход гостем по ссылке на звонок, транспорт `vp8channel`. |
 | Движок и auth-провайдер mtslink | MTS Link: вход гостем по ссылке на постоянную встречу. Его SFU пересылает VP9, но не VP8, поэтому `vp8channel` едет по нему одетым в VP9. |
+| Движок и auth-провайдер dion | DION (видеовстречи dion.vc): вход гостем по ссылке на встречу, транспорт `vp8channel`. DION обрывает звонок примерно раз в 90 минут, иногда раньше, движок входит заново сразу. |
+| Auth-провайдер ktalk | Kontur Talk (`https://acme.ktalk.ru/abcdefghijkl`): обычный Jitsi за API гостевых сессий пространства, вход гостем по ссылке на комнату, транспорт `datachannel` через движок Jitsi. |
 | Профиль DTLS ClientHello | `dtls.profile`, на мобильных `SetDTLSProfile`. `off` (по умолчанию) оставляет рукопожатие библиотеки WebRTC; `chrome-linux-138-compat-v1` открывает соединение так же, как Chrome 138. Экспериментально: в Ghostlane это переключатель, по умолчанию выключен. |
 | Окно ретранслятора для SaluteJazz | LiveKit 1.5.3, на котором работает SaluteJazz, подтверждает сразу и копит очередь к каждому подписчику без предела, поэтому на медленном плече Сбера управляющие кадры туннеля ждали за окном потока данных, и проверка живости закрывала живые сессии. Теперь у каждого адресата своё окно: отправитель берёт лучшую скорость, которую плечо показало за последние десять секунд, и умножает на три секунды, от 16 до 192 КиБ. Окно включается, только если обе стороны отметили его в рукопожатии, так что старого пира обслуживают как раньше. |
 | Прямые правила на клиенте | `route.direct` / `route.direct_file`, а на мобильных `SetDirectRules`: адресаты, которых клиент открывает сам, а не через туннель, через тот же защищённый сокет, что и соединение с провайдером. Правила называют имена (`domain:`, `full:`) или адреса и подсети, в синтаксисе списков Xray. Для адреса, которого в правилах нет, клиент читает первые байты в поисках TLS server name или HTTP `Host`, так что даже tun2socks, отдающий одни адреса, маршрутизируется по имени. При `udp.enabled` датаграммы к адресату из списка тоже идут напрямую, а DNS-запрос к имени из списка уходит к резолверам самой сети, а не к выходу. Так режимы обхода Ghostlane маршрутизируют комнату olcRTC. Подробнее в [configuration.ru.md](docs/configuration.ru.md). |
@@ -83,7 +93,7 @@ IPv6-only оператору, и NAT64 в App Review.
 
 ## Возможности
 
-- **Провайдеры:** `jitsi`, `telemost`, `wbstream`, `salutejazz`, `vkcalls`, `mtslink`
+- **Провайдеры:** `jitsi`, `telemost`, `wbstream`, `salutejazz`, `vkcalls`, `mtslink`, `dion`, `ktalk`
 - **Транспорты:** `datachannel`, `vp8channel`, `seichannel`, `videochannel`
 - **Платформы:** Linux, macOS, Windows, Android (gomobile), встраиваемая Go-библиотека
 - **Публичные Go-пакеты:** `pkg/olcrtc/client`, `pkg/olcrtc/tunnel`, `pkg/olcrtc/engineconn`
@@ -105,6 +115,8 @@ curl -fsSL https://raw.githubusercontent.com/ghostlane-project/olcrtc/proofkit/i
 Если репозиторий уже склонирован, просто запусти `./install.sh`.
 
 Полные инструкции в [docs/fast.md](docs/fast.ru.md) и [docs/manual.md](docs/manual.ru.md).
+
+Нет своего сервера? [ProofKit](https://proofkit.org/?utm_source=github&utm_medium=readme&utm_campaign=olcrtc) держит серверы с этим движком и продаёт доступ к ним с оплатой за гигабайт.
 
 ## Документация
 

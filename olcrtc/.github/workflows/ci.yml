@@ -245,12 +245,15 @@ jobs:
     #
     # Secrets reach go test through step env only, never argv or script text
     # (amendment A7). GATE_TELEMOST_ROOMS (a pool of room ids or URLs,
-    # comma-separated) and GATE_MTSLINK_ROOMS (a pool of event join links) are
-    # required; GATE_JITSI_HOSTS is optional, empty means the instance list.
-    # Jitsi and SaluteJazz rooms are made fresh per pair and need no secret.
+    # comma-separated) and GATE_MTSLINK_ROOMS (a pool of event join links) and GATE_DION_ROOMS (a
+    # pool of DION join links) and GATE_KTALK_ROOMS (a pool of Kontur Talk room
+    # links) are required; GATE_JITSI_HOSTS is optional, empty means the instance list.
+    # Jitsi rooms (and SaluteJazz ones, when named) are made fresh per pair and need no secret.
     # GATE_WBSTREAM_ROOMS and GATE_WBSTREAM_TOKEN are read only when wbstream
     # is named: the service closed its beta to its own staff on 2026-10-10
     # and is out of the default walk (internal/gate localProviders).
+    # GATE_VKCALLS_ROOMS is read only when vkcalls is named, which it is not
+    # in the default walk (VK refuses every guest since 2026-12-02).
     #
     # Fork rule: GitHub gives a pull request from a fork no secrets, so this
     # job does not run for one. It shows as skipped and gate-plan's summary
@@ -264,11 +267,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Telemost and MAX are out of the default walk (internal/gate localProviders):
-        # Telemost's relay cuts every published track to a trickle (#58), and the MAX
-        # account the pair signs in with is locked (2026-10-19). Put each back here
-        # and in localProviders together, the day it works again.
-        provider: [jitsi, salutejazz, vkcalls, mtslink]
+        # Telemost, MAX, SaluteJazz and VK Calls are out of the default walk
+        # (internal/gate localProviders): Telemost's relay cuts every published
+        # track to a trickle (#58), the MAX account the pair signs in with is
+        # locked (2026-10-19), SaluteJazz refuses to make an anonymous room
+        # (since 2026-11-29) and VK refuses every guest (error 960, since
+        # 2026-12-02). Put each back here and in localProviders together, the
+        # day it works again.
+        #
+        # Kontur Talk is in it: its guests join a stock Jitsi through the
+        # space's guest-session API, and its cli leg also runs S8, a client
+        # forced onto the TURN-over-443 relay path.
+        provider: [jitsi, mtslink, dion, ktalk]
     # ai-generated: the `needs` list beyond gate-plan. The gate holds live
     # rooms, so a branch whose unit tests or lint already failed must not
     # take that slot: it cannot merge anyway. Waiting costs the two or three
@@ -313,6 +323,8 @@ jobs:
           GATE_JITSI_HOSTS: ${{ secrets.GATE_JITSI_HOSTS }}
           GATE_VKCALLS_ROOMS: ${{ secrets.GATE_VKCALLS_ROOMS }}
           GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+          GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
+          GATE_KTALK_ROOMS: ${{ secrets.GATE_KTALK_ROOMS }}
           GATE_MAX_ROOMS: ${{ secrets.GATE_MAX_ROOMS }}
           GATE_MAX_KEYS: ${{ secrets.GATE_MAX_KEYS }}
         run: |
@@ -334,6 +346,27 @@ jobs:
             mask "${path##*/}"
             owner="${path%/*}"; mask "${owner##*/}"
           done < <(entries "$GATE_MTSLINK_ROOMS")
+          # A DION entry is a join link, a bare slug or dion://<slug>: the
+          # entry and its slug, the last path segment, each on its own too.
+          while IFS= read -r e; do
+            mask "$e"
+            mask "$(sed -E 's|^[A-Za-z]+://||; s|[?#].*||; s|/+$||; s|.*/||' <<<"$e")"
+          done < <(entries "$GATE_DION_ROOMS")
+          # A Kontur Talk entry is https://<space>.ktalk.ru/<room>: the entry as
+          # given, and its host, the host's first label (the space) and its
+          # room (the last path segment), each as given and lower-cased: a
+          # capital in a pasted link must not leave the lower-case form
+          # unmasked. A value under 3 characters is never masked alone, it
+          # would blot ordinary text.
+          while IFS= read -r e; do
+            mask "$e"
+            host="$(sed -E 's|^[A-Za-z]+://||; s|[/?#].*||' <<<"$e")"
+            room="$(sed -E 's|^[A-Za-z]+://||; s|[?#].*||; s|/+$||; s|.*/||' <<<"$e")"
+            label="${host%%.*}"
+            for v in "$host" "${host,,}" "$label" "${label,,}" "$room" "${room,,}"; do
+              if [ "${#v}" -ge 3 ]; then mask "$v"; fi
+            done
+          done < <(entries "$GATE_KTALK_ROOMS")
           # A Jitsi host as given, and bare, as room URLs and errors carry it.
           while IFS= read -r e; do
             mask "$e"
@@ -359,6 +392,8 @@ jobs:
           }
           require GATE_TELEMOST_ROOMS "a comma-separated pool of Telemost room ids or URLs"
           require GATE_MTSLINK_ROOMS "a comma-separated pool of MTS Link event join links (https://my.mts-link.ru/j/<owner>/<event>) of endless meetings"
+          require GATE_DION_ROOMS "a comma-separated pool of DION join links (https://dion.vc/event/<slug>)"
+          require GATE_KTALK_ROOMS "a comma-separated pool of Kontur Talk room links (https://<space>.ktalk.ru/<room>) whose rooms let guests in"
           require GATE_MAX_ROOMS "a comma-separated pool of max join links (https://max.ru/joincall/<hash>)"
           require GATE_MAX_KEYS "two comma-separated max calls session keys, the server's first (OLCRTC_GATE_MAX_KEYS)"
 
@@ -381,6 +416,8 @@ jobs:
           OLCRTC_GATE_JITSI_HOSTS: ${{ secrets.GATE_JITSI_HOSTS }}
           OLCRTC_GATE_VKCALLS_ROOMS: ${{ secrets.GATE_VKCALLS_ROOMS }}
           OLCRTC_GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+          OLCRTC_GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
+          OLCRTC_GATE_KTALK_ROOMS: ${{ secrets.GATE_KTALK_ROOMS }}
           OLCRTC_GATE_MAX_ROOMS: ${{ secrets.GATE_MAX_ROOMS }}
           OLCRTC_GATE_MAX_KEYS: ${{ secrets.GATE_MAX_KEYS }}
         run: |
@@ -391,7 +428,7 @@ jobs:
       - name: Run the gate, mobile flavour (olcrtc_lean build)
         # Its cells are owed to the report whatever the cli run did. The 60 m
         # budget covers this provider's mobile matrix — every load pair runs
-        # S1-S5 and S7 — with the slow SaluteJazz leg (a 300 s S0 measured):
+        # S1-S5 and S7 — with the slowest leg, SaluteJazz when named (a 300 s S0 measured):
         # 45 m minus the report margin cut a run at 2610 s mid-S4 (run
         # 36483073049).
         if: ${{ !cancelled() && steps.go.outcome == 'success' }}
@@ -402,6 +439,8 @@ jobs:
           OLCRTC_GATE_JITSI_HOSTS: ${{ secrets.GATE_JITSI_HOSTS }}
           OLCRTC_GATE_VKCALLS_ROOMS: ${{ secrets.GATE_VKCALLS_ROOMS }}
           OLCRTC_GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+          OLCRTC_GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
+          OLCRTC_GATE_KTALK_ROOMS: ${{ secrets.GATE_KTALK_ROOMS }}
           OLCRTC_GATE_MAX_ROOMS: ${{ secrets.GATE_MAX_ROOMS }}
           OLCRTC_GATE_MAX_KEYS: ${{ secrets.GATE_MAX_KEYS }}
         run: |
@@ -424,6 +463,8 @@ jobs:
           OLCRTC_GATE_JITSI_HOSTS: ${{ secrets.GATE_JITSI_HOSTS }}
           OLCRTC_GATE_VKCALLS_ROOMS: ${{ secrets.GATE_VKCALLS_ROOMS }}
           OLCRTC_GATE_MTSLINK_ROOMS: ${{ secrets.GATE_MTSLINK_ROOMS }}
+          OLCRTC_GATE_DION_ROOMS: ${{ secrets.GATE_DION_ROOMS }}
+          OLCRTC_GATE_KTALK_ROOMS: ${{ secrets.GATE_KTALK_ROOMS }}
           OLCRTC_GATE_MAX_ROOMS: ${{ secrets.GATE_MAX_ROOMS }}
           OLCRTC_GATE_MAX_KEYS: ${{ secrets.GATE_MAX_KEYS }}
         run: |

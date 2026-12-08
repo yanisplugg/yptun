@@ -492,6 +492,14 @@ class LocationsRepositoryImplTest {
             LocationConfig.supportedTransportsForProvider(LocationConfig.PROVIDER_MTS_LINK)
         )
         assertEquals(
+            listOf(LocationConfig.TRANSPORT_VP8CHANNEL),
+            LocationConfig.supportedTransportsForProvider(LocationConfig.PROVIDER_DION)
+        )
+        assertEquals(
+            listOf(LocationConfig.TRANSPORT_DATACHANNEL),
+            LocationConfig.supportedTransportsForProvider(LocationConfig.PROVIDER_KTALK)
+        )
+        assertEquals(
             listOf(
                 LocationConfig.TRANSPORT_VP8CHANNEL,
                 LocationConfig.TRANSPORT_SEICHANNEL,
@@ -502,6 +510,8 @@ class LocationsRepositoryImplTest {
         // Старые имена из сохранённых локаций приводятся к именам ядра.
         assertEquals(LocationConfig.PROVIDER_JAZZ, LocationConfig.normalizeProvider("jazz"))
         assertEquals(LocationConfig.PROVIDER_MTS_LINK, LocationConfig.normalizeProvider("mtslink"))
+        assertEquals(LocationConfig.PROVIDER_DION, LocationConfig.normalizeProvider("dion.vc"))
+        assertEquals(LocationConfig.PROVIDER_KTALK, LocationConfig.normalizeProvider("kontur-talk"))
         assertEquals(LocationConfig.PROVIDER_VK_CALLS, LocationConfig.normalizeProvider("vkcalls"))
         assertEquals(
             listOf(

@@ -262,7 +262,10 @@ func newEnv(o Options, pair Pair, client Client, ep Endpoint, dir string, sample
 		Target: o.Target, Pair: pair, Client: client, Endpoint: ep, Load: o.Target.Load(),
 		Sampler: sampler, Dir: dir, Logf: o.Logf, Thresholds: o.Thresholds.For(pair.Provider),
 	}
-	if _, local := o.Target.(*LocalTarget); local {
+	if lt, local := o.Target.(*LocalTarget); local {
+		env.RelayClient = func(ctx context.Context, ep Endpoint) (*Tunnel, string, error) {
+			return lt.startRelayClient(ctx, ep, dir)
+		}
 		env.Delayed = func(ctx context.Context, opt OpenOptions) (Endpoint, func(), error) {
 			sub := filepath.Join(dir, "delay-"+opt.BridgeDelay.String())
 			if err := os.MkdirAll(sub, artifactsPerm); err != nil {
@@ -342,15 +345,22 @@ func runCell(ctx context.Context, o Options, env *Env, s Scenario) error {
 	return o.finish(id, m, env.Thresholds, failures, logPath, took)
 }
 
+// deadlineFor is the time a scenario's cell has: the bulk transfers, S2 and
+// S3 and S8 (about 65 MiB over a relay leg), get twice the usual.
+func deadlineFor(id string) time.Duration {
+	switch id {
+	case "S2", "S3", "S8":
+		return 2 * cellDeadline
+	}
+	return cellDeadline
+}
+
 // RunCell runs one scenario under its deadline and judges what it measured
 // by env.Thresholds. A scenario that panics fails its cell rather than the
 // process that holds the report, and one that its deadline or the end of the
 // run cut short says so among its failures.
 func RunCell(ctx context.Context, env *Env, s Scenario) (Metrics, []string, time.Duration) {
-	deadline := cellDeadline
-	if s.ID == "S2" || s.ID == "S3" {
-		deadline *= 2
-	}
+	deadline := deadlineFor(s.ID)
 	cctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	start := time.Now()

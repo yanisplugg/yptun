@@ -42,7 +42,7 @@ it manages, and anything it ships in a release.
 
 Out of scope, though worth telling us about anyway: the meeting services the
 engine speaks to (Jitsi deployments, Yandex Telemost, WB Stream, SaluteJazz, VK
-Calls, MTS Link, MAX), the operators
+Calls, MTS Link, DION, Kontur Talk, MAX), the operators
 of relays you connect through, and the applications that embed this engine other
 than [Ghostlane](https://github.com/ghostlane-project/ghostlane).
 

@@ -6,6 +6,7 @@ import (
 
 	enginebuiltin "github.com/openlibrecommunity/olcrtc/internal/engine/builtin"
 	"github.com/openlibrecommunity/olcrtc/internal/protect"
+	"github.com/openlibrecommunity/olcrtc/internal/server"
 	"github.com/openlibrecommunity/olcrtc/internal/transport"
 	"github.com/openlibrecommunity/olcrtc/internal/transport/datachannel"
 	"github.com/openlibrecommunity/olcrtc/internal/transport/seichannel"
@@ -21,6 +22,9 @@ const (
 
 const (
 	providerNone     = "none"
+	providerDion     = "dion"
+	providerKtalk    = "ktalk"
+	transportData    = "datachannel"
 	transportVideo   = "videochannel"
 	transportVP8     = "vp8channel"
 	transportSEI     = "seichannel"
@@ -47,7 +51,11 @@ var (
 	ErrAmountRequired   = errors.New("amount required for gen mode (set gen.amount)")
 	ErrProviderRequired = errors.New(
 		"auth provider required (set auth.provider to jitsi, telemost, wbstream or none)")
-	ErrUnsupportedProvider  = errors.New("unsupported provider")
+	ErrUnsupportedProvider = errors.New("unsupported provider")
+	ErrDionTransport       = errors.New(
+		"provider dion carries only the vp8channel transport (set transport to vp8channel)")
+	ErrKtalkTransport = errors.New(
+		"provider ktalk carries only the datachannel transport (set transport to datachannel)")
 	ErrUnsupportedTransport = errors.New("unsupported transport")
 	ErrTransportRequired    = errors.New(
 		"transport required (set transport to datachannel, videochannel, seichannel or vp8channel)")
@@ -127,23 +135,27 @@ type SEIConfig struct {
 
 // Config holds runtime session settings.
 type Config struct {
-	Mode                  string
-	Transport             string
-	Provider              string
-	ProviderToken         string
-	Engine                string
-	URL                   string
-	Token                 string
-	RoomID                string
-	ChannelID             string
-	KeyHex                string
-	KeysHex               []string
-	SOCKSHost             string
-	SOCKSPort             int
-	SOCKSUser             string
-	SOCKSPass             string
-	DNSServer             string
-	DTLSProfile           string
+	Mode          string
+	Transport     string
+	Provider      string
+	ProviderToken string
+	Engine        string
+	URL           string
+	Token         string
+	RoomID        string
+	ChannelID     string
+	KeyHex        string
+	KeysHex       []string
+	SOCKSHost     string
+	SOCKSPort     int
+	SOCKSUser     string
+	SOCKSPass     string
+	DNSServer     string
+	DTLSProfile   string
+	// ICELocalIP is net.ice_local_ip as written: the one local address a
+	// server's ICE gathers on; empty gathers on every address. Validate
+	// judges it with the profile. ai-generated.
+	ICELocalIP            string
 	Resolver              protect.Lookup
 	SOCKSProxyAddr        string
 	SOCKSProxyPort        int
@@ -162,6 +174,9 @@ type Config struct {
 	Amount                int
 	// StatsListen is the server's loopback /stats address; empty disables it.
 	StatsListen string
+	// AccessLog is the FIFO a server writes its access lines to (server.Config);
+	// empty writes none. ai-generated: the field (access_log).
+	AccessLog string
 	// UDPDisabled turns the SOCKS5 UDP relay off; UDPMaxFlows caps its flows
 	// (0 means the default).
 	UDPDisabled bool
@@ -183,6 +198,12 @@ type Config struct {
 	//
 	// ai-generated: the field (egress hardening).
 	UnsafeAllowPrivateTargets bool
+	// KeyReload, on a server whose keys are in a file, reads that file again
+	// when asked to (server.KeyReload). Not read from YAML: the CLI sets it
+	// for a crypto.keys_file, and nothing else does.
+	//
+	// ai-generated: the field (reload of crypto.keys_file on SIGHUP).
+	KeyReload *server.KeyReload
 }
 
 // RegisterDefaults registers built-in providers and transports.

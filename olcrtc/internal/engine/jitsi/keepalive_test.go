@@ -157,8 +157,10 @@ func TestInstallPeerConnectionStateCancelsReplacedContext(t *testing.T) {
 		t.Fatalf("create second peer connection: %v", err)
 	}
 
-	firstCtx := js.installPeerConnectionState(first)
-	secondCtx := js.installPeerConnectionState(second)
+	firstAtt, secondAtt := js.newAttempt(), js.newAttempt()
+	js.installPeerConnectionState(first, firstAtt)
+	js.installPeerConnectionState(second, secondAtt)
+	firstCtx, secondCtx := firstAtt.ctx, secondAtt.ctx
 	select {
 	case <-firstCtx.Done():
 	case <-time.After(time.Second):
@@ -276,7 +278,9 @@ func TestPeerConnectionFailureRequestsReconnect(t *testing.T) {
 	var endedReason string
 	js.SetEndedCallback(func(reason string) { endedReason = reason })
 
-	js.handlePeerConnectionState(webrtc.PeerConnectionStateFailed)
+	att := js.newAttempt()
+	js.cur.Store(att)
+	js.handleAttemptState(att, webrtc.PeerConnectionStateFailed)
 
 	if endedReason != "" {
 		t.Fatalf("peer failure ended session: %q", endedReason)

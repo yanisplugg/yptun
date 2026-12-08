@@ -287,6 +287,32 @@ func mtsLinkOwner(provider, room string) string {
 	return lastSegment(strings.TrimSuffix(room, "/"+lastSegment(room)))
 }
 
+// appendMissing adds each name to out unless it is there already.
+func appendMissing(out []string, names ...string) []string {
+	for _, name := range names {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// ktalkSpaceNames is the host of a Kontur Talk room link and its first
+// label (acme.ktalk.ru and acme), or nothing for another provider or a room
+// that is no link.
+func ktalkSpaceNames(provider, room string) []string {
+	if provider != providerKtalk {
+		return nil
+	}
+	u, err := url.Parse(room)
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	host := u.Hostname()
+	label, _, _ := strings.Cut(host, ".")
+	return []string{host, label}
+}
+
 // Secrets lists what of the endpoint must never leave a run: the room as
 // given; its last path segment, as it is and cut at a query or a fragment,
 // where each differs (the part the engine logs on its own, e.g. "joining
@@ -316,6 +342,9 @@ func (e Endpoint) Secrets() []string {
 			}
 		}
 	}
+	// ai-generated: a Kontur Talk space's host and its label, which an error
+	// of a dial may name.
+	out = appendMissing(out, ktalkSpaceNames(e.Provider, e.Room)...)
 	if owner := mtsLinkOwner(e.Provider, e.Room); owner != "" && !slices.Contains(out, owner) {
 		out = append(out, owner)
 	}

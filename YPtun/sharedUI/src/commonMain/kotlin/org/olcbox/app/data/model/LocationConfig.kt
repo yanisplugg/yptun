@@ -1584,6 +1584,8 @@ data class LocationConfig(
         const val PROVIDER_JITSI = "jitsi"
         const val PROVIDER_VK_CALLS = "vkcalls"
         const val PROVIDER_MTS_LINK = "mtslink"
+        const val PROVIDER_DION = "dion"
+        const val PROVIDER_KTALK = "ktalk"
         const val DEFAULT_BYPASS_PROVIDER = PROVIDER_MTS_LINK
 
         const val TRANSPORT_DATACHANNEL = "datachannel"
@@ -1605,6 +1607,8 @@ data class LocationConfig(
 
         val supportedBypassProviders = listOf(
             PROVIDER_MTS_LINK,
+            PROVIDER_DION,
+            PROVIDER_KTALK,
             PROVIDER_VK_CALLS,
             PROVIDER_JAZZ,
             PROVIDER_TELEMOST,
@@ -1634,10 +1638,12 @@ data class LocationConfig(
                     listOf(TRANSPORT_VP8CHANNEL, TRANSPORT_SEICHANNEL, TRANSPORT_VIDEOCHANNEL, TRANSPORT_DATACHANNEL)
                 PROVIDER_JITSI ->
                     listOf(TRANSPORT_DATACHANNEL, TRANSPORT_VP8CHANNEL, TRANSPORT_SEICHANNEL, TRANSPORT_VIDEOCHANNEL)
-                // Эти три сервиса пропускают не всё (docs/about.md ядра): у SaluteJazz только data-каналы,
-                // у MTS Link и VK Calls SFU не мостит произвольный data-канал — тоннель едет видеотреками.
+                // Эти сервисы пропускают не всё (docs/about.md ядра): у SaluteJazz и Kontur Talk только
+                // data-каналы, у MTS Link, DION и VK Calls SFU не мостит произвольный data-канал — тоннель едет видеотреками.
                 PROVIDER_JAZZ -> listOf(TRANSPORT_DATACHANNEL)
+                PROVIDER_KTALK -> listOf(TRANSPORT_DATACHANNEL)
                 PROVIDER_MTS_LINK -> listOf(TRANSPORT_VP8CHANNEL)
+                PROVIDER_DION -> listOf(TRANSPORT_VP8CHANNEL)
                 PROVIDER_VK_CALLS ->
                     listOf(TRANSPORT_VP8CHANNEL, TRANSPORT_SEICHANNEL, TRANSPORT_VIDEOCHANNEL)
                 else -> supportedTransports
@@ -1649,6 +1655,8 @@ data class LocationConfig(
                 PROVIDER_JAZZ, "jazz", "sberjazz", "sber_jazz" -> PROVIDER_JAZZ
                 PROVIDER_VK_CALLS, "vk", "vk_calls", "vk-calls" -> PROVIDER_VK_CALLS
                 PROVIDER_MTS_LINK, "mts", "mts_link", "mts-link" -> PROVIDER_MTS_LINK
+                PROVIDER_DION, "dion.vc" -> PROVIDER_DION
+                PROVIDER_KTALK, "kontur", "kontur_talk", "kontur-talk", "konturtalk", "tolk" -> PROVIDER_KTALK
                 PROVIDER_TELEMOST, "yandex", "yandex_telemost" -> PROVIDER_TELEMOST
                 PROVIDER_WB_STREAM, "wbstream", "wb-stream", "wildberries" -> PROVIDER_WB_STREAM
                 PROVIDER_JITSI, "jitsi-meet", "jitsi_meet", "meet" -> PROVIDER_JITSI
@@ -1681,6 +1689,8 @@ data class LocationConfig(
                 PROVIDER_JITSI -> "Jitsi"
                 PROVIDER_VK_CALLS -> "VK Calls"
                 PROVIDER_MTS_LINK -> "MTS Link"
+                PROVIDER_DION -> "DION"
+                PROVIDER_KTALK -> "Kontur Talk"
                 else -> "MTS Link"
             }
         }

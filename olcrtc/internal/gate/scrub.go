@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -37,6 +38,7 @@ const minBase64Form = 8
 // leave the rest of its room URL behind and a placeholder is never scrubbed
 // again.
 func Scrub(text string, secrets ...string) string {
+	text = scrubTalk(text)
 	// ai-generated: each secret's base64 forms join the secret itself.
 	type form struct{ old, placeholder string }
 	forms := make([]form, 0, 7*len(secrets))
@@ -59,6 +61,29 @@ func Scrub(text string, secrets ...string) string {
 		pairs = append(pairs, f.old, f.placeholder)
 	}
 	return strings.NewReplacer(pairs...).Replace(text)
+}
+
+// talkPattern is a shape a Kontur Talk session leaves in a log whatever the
+// run knows: a guest's session token in a signalling URL or an Authorization
+// header, and a conference id. The Authorization pattern is anchored on the
+// header's name, since these read every provider's logs.
+type talkPattern struct {
+	re          *regexp.Regexp
+	replacement string
+}
+
+// talkPatterns are applied to every text before the literal secrets.
+var talkPatterns = []talkPattern{ //nolint:gochecknoglobals // compiled once
+	{regexp.MustCompile(`sessionToken=[^&\s"'<>]+`), "sessionToken=" + placeholderRoom},
+	{regexp.MustCompile(`(?i)(authorization:\s*session\s+)[A-Za-z0-9._~+/=-]{8,}`), "${1}" + placeholderRoom},
+	{regexp.MustCompile(`[A-Za-z0-9_-]{3,64}_[0-9a-f]{64}`), placeholderRoom},
+}
+
+func scrubTalk(text string) string {
+	for _, p := range talkPatterns {
+		text = p.re.ReplaceAllString(text, p.replacement)
+	}
+	return text
 }
 
 // base64Forms is how a secret reads inside any longer base64 run, a stanza

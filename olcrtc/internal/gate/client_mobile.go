@@ -42,20 +42,27 @@ func (mobileClient) Name() string { return mobileFlavour }
 // start that fails leaves nothing running.
 func (mobileClient) Start(ctx context.Context, ep Endpoint) (*Tunnel, error) {
 	rt := mobile.New()
-	if err := configureMobile(rt, ep); err != nil {
+	release, err := configureMobile(rt, ep)
+	if err != nil {
 		return nil, err
 	}
 	port, err := freePort(ctx)
 	if err != nil {
+		release()
 		return nil, err
 	}
 	if err := rt.SetSocksPort(port); err != nil {
+		release()
 		return nil, fmt.Errorf("mobile socks port: %w", err)
 	}
 	if err := rt.Start(); err != nil { //nolint:contextcheck // the runtime owns its context; ctx reaches it via AfterFunc
+		release()
 		return nil, fmt.Errorf("mobile start: %w", err)
 	}
-	stop := sync.OnceFunc(func() { _ = rt.Stop(stopBudgetMillis) })
+	stop := sync.OnceFunc(func() {
+		_ = rt.Stop(stopBudgetMillis)
+		release()
+	})
 	unwatch := context.AfterFunc(ctx, stop)
 	if err := rt.WaitReady(startBudgetMillis); err != nil {
 		unwatch()
@@ -79,8 +86,9 @@ func (mobileClient) Start(ctx context.Context, ep Endpoint) (*Tunnel, error) {
 // none), every other transport at the runtime's defaults, which the app
 // leaves alone too. The pair's channel and the client's provider token (the
 // max pair's second identity) are the settings the app does not make; the
-// SOCKS port is set just before the start.
-func configureMobile(rt *mobile.Runtime, ep Endpoint) error {
+// SOCKS port is set just before the start. A DION cell's runtime also logs at
+// debug until the returned release (see debugFor); no other provider's does.
+func configureMobile(rt *mobile.Runtime, ep Endpoint) (func(), error) {
 	steps := []struct {
 		name string
 		err  error
@@ -96,13 +104,13 @@ func configureMobile(rt *mobile.Runtime, ep Endpoint) error {
 	}
 	for _, s := range steps {
 		if s.err != nil {
-			return fmt.Errorf("mobile %s: %w", s.name, s.err)
+			return nil, fmt.Errorf("mobile %s: %w", s.name, s.err)
 		}
 	}
 	rt.SetChannel(ep.Channel)
 	rt.SetProviderToken(ep.ClientToken)
 	rt.SetDeviceID("gate-mobile")
-	return nil
+	return debugFor(ep), nil
 }
 
 // freePort asks the kernel for a free loopback port and releases it:
