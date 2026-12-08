@@ -32,6 +32,7 @@ import (
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/infra/conf/serial"
 	_ "github.com/xtls/xray-core/main/distro/all"
+	"kazcores/xraybridge"
 	"masterdnsvpn-go/mdnsmobile"
 	ofmobile "openflux-mobile"
 	"wg-turn-client/wdttmobile"
@@ -207,6 +208,7 @@ func XrayStart(configJSON string) error {
 	if xrayInstance != nil {
 		return errors.New("xray already running")
 	}
+	configJSON = xraybridge.SanitizeGeoSelectors(configJSON)
 	config, err := serial.LoadJSONConfig(bytes.NewReader([]byte(configJSON)))
 	if err != nil {
 		return err
@@ -247,6 +249,7 @@ func XrayMeasureDelay(configJSON, url, method string, timeoutMs int) (result int
 			result = -1
 		}
 	}()
+	configJSON = xraybridge.SanitizeGeoSelectors(configJSON)
 	config, err := serial.LoadJSONConfig(bytes.NewReader([]byte(configJSON)))
 	if err != nil {
 		return -1

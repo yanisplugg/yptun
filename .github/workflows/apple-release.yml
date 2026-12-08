@@ -8,7 +8,7 @@ on:
         description: TestFlight build number
         required: true
         type: string
-        default: "553"
+        default: "554"
       comment:
         description: Build comment
         required: false
@@ -299,7 +299,7 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/device \
-            MARKETING_VERSION=4.0.0 CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            MARKETING_VERSION=4.0.2 CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             ENABLE_USER_SCRIPT_SANDBOXING=NO \
             build > build/xcodebuild.log 2>&1 && STATUS=0 || STATUS=$?
@@ -330,7 +330,7 @@ jobs:
             cp -R ../sharedUI/src/commonMain/composeResources/font/* Payload/YPtun.app/compose-resources/font/ || true
           fi
 
-          zip -qry "YPtun-4.0.0-$BUILD_NUMBER-unsigned.ipa" Payload
+          zip -qry "YPtun-4.0.2-$BUILD_NUMBER-unsigned.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
@@ -415,7 +415,7 @@ jobs:
           codesign -d --entitlements :- Payload/YPtun.app/PlugIns/YPtunPacketTunnel.appex > build/signed-entitlements/tunnel.plist
           codesign -d --entitlements :- Payload/YPtun.app/PlugIns/YPtunWidget.appex > build/signed-entitlements/widget.plist
           plutil -lint build/signed-entitlements/*.plist
-          zip -qry "YPtun-4.0.0-$BUILD_NUMBER-signed.ipa" Payload
+          zip -qry "YPtun-4.0.2-$BUILD_NUMBER-signed.ipa" Payload
 
       - name: Upload signed IPA to TestFlight
         if: inputs.upload_to_testflight == true
@@ -426,7 +426,7 @@ jobs:
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          IPA="YPtun-4.0.0-$BUILD_NUMBER-signed.ipa"
+          IPA="YPtun-4.0.2-$BUILD_NUMBER-signed.ipa"
           test -s "$IPA"
           test -n "$APP_STORE_CONNECT_KEY_ID"
           test -n "$APP_STORE_CONNECT_ISSUER_ID"

@@ -8,8 +8,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "4.0.0"
-    CURRENT_PROJECT_VERSION: "553"
+    MARKETING_VERSION: "4.0.2"
+    CURRENT_PROJECT_VERSION: "554"
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     CODE_SIGN_STYLE: Automatic
