@@ -671,6 +671,9 @@ type fakeJitsi struct {
 	mu      sync.Mutex
 	configs int
 	opens   []string
+	// login, when set, runs the rest of a stream the server serves, after the
+	// open (Task 4's AcceptJoin).
+	login func(conn *websocket.Conn)
 }
 
 func (f *fakeJitsi) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -717,6 +720,13 @@ func (f *fakeJitsi) stream(w http.ResponseWriter, r *http.Request) {
 			"</stream:features>"
 	}
 	_ = conn.WriteMessage(websocket.TextMessage, []byte("<open xmlns='urn:ietf:params:xml:ns:xmpp-framing' version='1.0'/>"))
+	f.mu.Lock()
+	login := f.login
+	f.mu.Unlock()
+	if login != nil && to == f.serves {
+		login(conn)
+		return
+	}
 	_ = conn.WriteMessage(websocket.TextMessage, []byte(reply))
 	for {
 		if _, _, err := conn.ReadMessage(); err != nil {

@@ -237,3 +237,13 @@ func TestEndpointSecretsCutAQueryOffTheRoomID(t *testing.T) {
 		}
 	}
 }
+
+func TestKtalkSecretsNameTheHostTheLabelAndTheRoom(t *testing.T) {
+	link := "https://acme.ktalk.ru/abcdefghijkl"
+	got := Endpoint{Provider: "ktalk", Room: link}.Secrets()
+	for _, want := range []string{link, "abcdefghijkl", "acme.ktalk.ru", "acme"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("secrets %q lack %q", got, want)
+		}
+	}
+}

@@ -162,6 +162,12 @@ type Env struct {
 	// Delayed opens a fresh server for the pair with the given options and
 	// returns its endpoint; nil for targets that cannot (Link). S6 uses it.
 	Delayed func(ctx context.Context, opt OpenOptions) (Endpoint, func(), error)
+	// RelayClient starts a client of the endpoint forced onto the TURN-over-443
+	// relay path, as a child process of the local target (the S8 cell); nil
+	// for targets that cannot (Link). rawLog is its log's path, valid until
+	// the tunnel is stopped; Stop leaves the scrubbed log in the cell's
+	// directory.
+	RelayClient func(ctx context.Context, ep Endpoint) (tun *Tunnel, rawLog string, err error)
 	// handshake is how long the client's Start took to hand over a listening
 	// SOCKS port, the relay join and the handshake included. The runner times
 	// it; S0 records it, and records none while it is zero, so a run that

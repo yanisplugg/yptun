@@ -249,6 +249,7 @@ func New(ctx context.Context, cfg transport.Config) (transport.Transport, error)
 	// no data callbacks, otherwise it would gate readiness on a bridge this
 	// transport never uses and deliver provider bytes behind our back.
 	engineCfg := cfg
+	engineCfg.ServerSide = cfg.OnPeerData != nil
 	engineCfg.OnData = nil
 	engineCfg.OnPeerData = nil
 

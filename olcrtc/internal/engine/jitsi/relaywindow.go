@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/openlibrecommunity/olcrtc/internal/logger"
+	"github.com/openlibrecommunity/olcrtc/internal/relaywin"
+	"github.com/openlibrecommunity/olcrtc/internal/testhooks"
 )
 
 // ai-generated: the whole file (an end-to-end window over the JVB relay,
@@ -52,23 +54,27 @@ import (
 // every mark sent before, so a late echo of one is out of its range.
 
 const (
-	// relayWindow is 512 KiB of frames, ~700 KB of EndpointMessage JSON at
-	// the JVB (base64 and the wrapper), well under the ~2 MB it holds for
-	// one receiver. It still covers the ~5.5 Mbit/s a relay carries over a
-	// round trip of more than a second, so on a path that works it costs no
-	// throughput.
+	// relayWindow is the most that may be in flight to one destination,
+	// where the leg is fast enough to carry it (relayHorizon): 192 KiB of
+	// frames, ~260 KB of EndpointMessage JSON at the JVB (base64 and the
+	// wrapper), far under the ~2 MB it holds for one receiver.
 	//
-	// It was 1 MiB, chosen against the bridge's own buffer alone. What that
-	// left out is the path: with bridgeBacklogHighWater on top, up to ~1.5 MB
-	// of payload could be outstanding, which is a fraction of a second on a
-	// clean leg and seconds of queue on a lossy one - and seconds of queue is
-	// where SCTP's retransmission backoff takes over from anything we decide
-	// (#15: 115k T3-rtx and a control round trip of 1.3-2.5 s from a GitHub
-	// runner, where the same cell passes from a datacentre).
-	relayWindow = 512 << 10
+	// It was 512 KiB, and before that 1 MiB. Measured on Kontur Talk's relay,
+	// which drops a message sooner than the JVB's buffer would: with 512 KiB
+	// in flight the bridge dropped two or three 16 KiB messages in 6 of 8
+	// runs; with 128, 224 and 320 KiB, none in 14. A smaller window costs
+	// nothing on a path that works (192 KiB a round trip is ~3.9 Mbit/s at
+	// 0.4 s), and on a slow leg the size follows the leg, see relayHorizon.
+	relayWindow = 192 << 10
 	// relayMarkEvery keeps the sender's view within an eighth of the window
 	// of the truth, for one ~100-byte message a mark.
 	relayMarkEvery = relayWindow / 8
+	// relayHorizon sizes each destination's window for its leg
+	// (internal/relaywin): 3 s of the best rate the leg has shown lately may
+	// be in flight, no less than relayMinWindow and no more than relayWindow.
+	// A new window starts at 64 KiB until its leg is measured.
+	relayHorizon   = 3 * time.Second
+	relayMinWindow = relaywin.DefaultMinWindow
 	// relayProbeAfter: a sender held this long since its last mark marks
 	// again, which is what repairs a lost mark or echo. Until a destination
 	// has echoed, its frames are marked at least this often too, so a peer
@@ -121,43 +127,29 @@ func parseWindowFrame(payload []byte) (windowFrame, bool) {
 	}, true
 }
 
-// relayState is the window toward one destination.
-type relayState struct {
-	sent      uint64    // bytes handed to the bridge for the destination
-	marked    uint64    // sent, as of the last mark
-	echoed    uint64    // the highest mark the destination has echoed
-	active    bool      // an echo came: the destination speaks the window
-	markedAt  time.Time // when the last mark went out
-	heldSince time.Time // when the window filled, reset by every echo
-}
-
-// relayTiming shortens the window's timers in tests; its zero fields take
-// the constants.
-type relayTiming struct {
-	probe time.Duration
-	dead  time.Duration
-	retry time.Duration
-}
-
-func (t relayTiming) probeAfter() time.Duration {
-	if t.probe > 0 {
-		return t.probe
+// defaultRelayTiming is the window's pace in the engine; a test shortens it
+// through Session.relayTiming and Session.relayWins.
+func defaultRelayTiming() relaywin.Timing {
+	return relaywin.Timing{
+		Window:     relayWindow,
+		MarkEvery:  relayMarkEvery,
+		ProbeAfter: relayProbeAfter,
+		DeadAfter:  relayDeadAfter,
+		Retry:      relayRetry,
+		Horizon:    relayHorizon,
+		MinWindow:  relayMinWindow,
 	}
-	return relayProbeAfter
 }
 
-func (t relayTiming) deadAfter() time.Duration {
-	if t.dead > 0 {
-		return t.dead
+// sessionRelayTiming is the timing a new session's windows take: the
+// engine's, unless the test hook names a fixed window, which brings the old
+// unsized window back (Horizon 0) for the live A/B.
+func sessionRelayTiming() relaywin.Timing {
+	t := defaultRelayTiming()
+	if fixed := testhooks.RelayWindowFixed(); fixed > 0 {
+		t.Window, t.MarkEvery, t.Horizon = fixed, fixed/8, 0
 	}
-	return relayDeadAfter
-}
-
-func (t relayTiming) retryAfter() time.Duration {
-	if t.retry > 0 {
-		return t.retry
-	}
-	return relayRetry
+	return t
 }
 
 // relayKey names the window a frame to peerID counts against: that peer's
@@ -172,29 +164,8 @@ func (s *Session) relayKey(peerID string) string {
 // relayRoom reports whether a frame to peerID may go now. A held window that
 // is due a probe hands back the count to mark, with probe true.
 func (s *Session) relayRoom(peerID string, now time.Time) (bool, uint64, bool) {
-	s.relayMu.Lock()
-	defer s.relayMu.Unlock()
-	st := s.relayWin[s.relayKey(peerID)]
-	if st == nil || !st.active || st.sent-st.echoed < relayWindow {
-		if st != nil {
-			st.heldSince = time.Time{}
-		}
-		return true, 0, false
-	}
-	if st.heldSince.IsZero() {
-		st.heldSince = now
-	}
-	if now.Sub(st.heldSince) >= s.relayTiming.deadAfter() {
-		st.active = false
-		logger.Infof("jitsi bridge: no echo from %q for %s with %d bytes in flight - window off",
-			peerID, now.Sub(st.heldSince).Round(time.Second), st.sent-st.echoed)
-		return true, 0, false
-	}
-	if now.Sub(st.markedAt) >= s.relayTiming.probeAfter() {
-		st.marked, st.markedAt = st.sent, now
-		return false, st.sent, true
-	}
-	return false, 0, false
+	ok, probe, counter := s.relayWins.Room(s.relayKey(peerID), now)
+	return ok, counter, probe
 }
 
 // relayReady is relayRoom that sends the probe it asks for.
@@ -210,45 +181,36 @@ func (s *Session) relayReady(peerID string) bool {
 // looks again when an echo or a reset wakes it, and once a retry interval
 // otherwise, for the probe and the dead check. Returns false when the session
 // closes or a reconnect makes the frame stale meanwhile.
+//
+// The wake is taken before the window is asked, so an echo between the two
+// closes the channel the sender then waits on.
 func (s *Session) waitRelayRoom(peerID string, frame []byte) bool {
-	for !s.relayReady(peerID) {
+	key := s.relayKey(peerID)
+	for {
+		wake := s.relayWins.Wake(key)
+		if s.relayReady(peerID) {
+			return true
+		}
+		timer := time.NewTimer(s.relayWins.Timing().Retry)
 		select {
 		case <-s.done:
+			timer.Stop()
 			return false
-		case <-s.relayWake:
-		case <-time.After(s.relayTiming.retryAfter()):
+		case <-wake:
+		case <-timer.C:
 		}
+		timer.Stop()
 		if !s.outboundFrameCurrent(frame) {
 			return false
 		}
 	}
-	return true
 }
 
 // relaySent counts a frame that went on the bridge toward peerID and marks
-// the window when a mark is due: every relayMarkEvery bytes, and once a probe
-// interval while the destination has not echoed yet.
+// the window when a mark is due: every mark interval of the window's size,
+// and once a probe interval while the destination has not echoed yet.
 func (s *Session) relaySent(peerID string, n int) {
-	now := time.Now()
-	s.relayMu.Lock()
-	key := s.relayKey(peerID)
-	st := s.relayWin[key]
-	if st == nil {
-		// A new window starts at the session's count, which no mark sent
-		// before it is past: no echo of one can move this window.
-		st = &relayState{sent: s.relayCount, marked: s.relayCount, echoed: s.relayCount}
-		s.relayWin[key] = st
-	}
-	add := uint64(n) //nolint:gosec // n is a frame length
-	st.sent += add
-	s.relayCount += add
-	due := st.sent-st.marked >= relayMarkEvery || (!st.active && now.Sub(st.markedAt) >= s.relayTiming.probeAfter())
-	if due {
-		st.marked, st.markedAt = st.sent, now
-	}
-	counter := st.sent
-	s.relayMu.Unlock()
-	if due {
+	if due, counter := s.relayWins.Sent(s.relayKey(peerID), n, time.Now()); due {
 		s.sendWindowFrame(peerID, windowMark, s.peerEpochFor(peerID), counter)
 	}
 }
@@ -269,7 +231,7 @@ func (s *Session) sendWindowFrame(to string, kind byte, receiverEpoch uint32, co
 		err = trySendEndpointRaw(jSess, to, frame.encode())
 	}
 	if err != nil && !s.closed.Load() {
-		logger.Debugf("jitsi bridge window frame: %v", err)
+		logger.Debugf("jitsi bridge window frame: %v", s.withhold(err))
 	}
 }
 
@@ -305,23 +267,14 @@ func (s *Session) applyEcho(from string, f windowFrame) {
 	if f.senderEpoch != s.echoerEpoch(from) {
 		return
 	}
-	s.relayMu.Lock()
-	st := s.relayWin[s.relayKey(from)]
-	moved := st != nil && f.counter > st.echoed && f.counter <= st.sent
-	turnedOn := false
-	if moved {
-		turnedOn, st.active = !st.active, true
-		st.echoed = f.counter
-		st.heldSince = time.Time{}
-	}
-	s.relayMu.Unlock()
+	moved, turnedOn := s.relayWins.ApplyEchoAt(s.relayKey(from), f.counter, time.Now())
 	if !moved {
 		return
 	}
 	if turnedOn {
 		logger.Debugf("jitsi bridge: %q echoes marks - relay window on", from)
 	}
-	s.wakeRelaySenders()
+	s.wakePeerSender()
 }
 
 // echoerEpoch is the epoch an echo from endpoint from must carry: the one
@@ -340,23 +293,11 @@ func (s *Session) echoerEpoch(from string) uint32 {
 	return s.peerEpochs[from]
 }
 
-// wakeRelaySenders wakes whatever a window may be holding: sendLoop for the
-// peer queues, and a sender waiting in waitRelayRoom.
-func (s *Session) wakeRelaySenders() {
-	s.wakePeerSender()
-	select {
-	case s.relayWake <- struct{}{}:
-	default:
-	}
-}
-
 // resetRelayWindows forgets every window: this session or its peer starts
 // over, and a count from before means nothing to the frames after. The
-// session's count goes on, see relaySent. A sender held by a window that is
-// gone now is woken.
+// session's count goes on, see relaywin. A sender held by a window that is
+// gone now is woken, and so is sendLoop for the peer queues.
 func (s *Session) resetRelayWindows() {
-	s.relayMu.Lock()
-	clear(s.relayWin)
-	s.relayMu.Unlock()
-	s.wakeRelaySenders()
+	s.relayWins.ResetAll()
+	s.wakePeerSender()
 }

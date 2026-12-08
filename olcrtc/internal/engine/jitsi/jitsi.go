@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,12 +24,20 @@ import (
 	"github.com/openlibrecommunity/olcrtc/internal/engine"
 	"github.com/openlibrecommunity/olcrtc/internal/logger"
 	"github.com/openlibrecommunity/olcrtc/internal/protect"
+	"github.com/openlibrecommunity/olcrtc/internal/relaywin"
 )
 
 const (
 	defaultNick       = "olcrtc"
 	credentialKeyRoom = "room"
-	maxReconnects     = 5
+	// credentialKeySignal carries a signalling URL (see Session.signalURL).
+	credentialKeySignal = "signal"
+	// credentialKeyFrame names the bridge frame format of the credentials:
+	// absent is plain jitsi's OLR1, frameSequenced is Talk's OLR2.
+	credentialKeyFrame = "frame"
+	// frameSequenced is the frame mode of a Kontur Talk session.
+	frameSequenced = "seq1"
+	maxReconnects  = 5
 	// defaultSendQueueSize bounds what waits for the bridge, per destination.
 	// At the ~5 Mbit/s a JVB relay carries, 32 frames of 16 KB is under a
 	// second of queue. Control pings and pongs share this path with bulk
@@ -53,6 +62,12 @@ var (
 	ErrHostRequired = errors.New("jitsi host required")
 	// ErrRoomRequired is returned when no Jitsi room was supplied.
 	ErrRoomRequired = errors.New("jitsi room required")
+	// ErrSignalURL is returned when the signalling URL of the credentials is
+	// not a plain wss:// URL the synthesised config.js can carry in quotes.
+	ErrSignalURL = errors.New("jitsi signalling URL refused")
+	// ErrUnknownFrameMode is returned when the credentials name a frame mode
+	// this engine does not speak.
+	ErrUnknownFrameMode = errors.New("jitsi frame mode refused")
 	// errNoPeer reports that a full reconnect joined the room without a peer.
 	errNoPeer = errors.New("no peer in room")
 )
@@ -62,17 +77,53 @@ type Session struct {
 	engine.Reconnector
 	engine.VideoTrackState
 
-	host        string
-	room        string
-	name        string
-	resolver    protect.Lookup
-	dtlsProfile engine.DTLSProfile
-	httpClient  *http.Client
+	// credMu guards host, room and signalURL, which a refresh replaces; read
+	// them through target.
+	credMu     sync.RWMutex
+	host       string
+	room       string
+	name       string
+	resolver   protect.Lookup
+	pion       engine.PionSession // ai-generated: replaces dtlsProfile (net.ice_local_ip)
+	httpClient *http.Client
 	// configJSLimits times config.js discovery; its zero fields take the
 	// constants. Tests shorten them.
 	//
 	// ai-generated: added with the config.js guard (ghostlane#22).
 	configJSLimits configJSLimits
+	// signalURL is the signalling WebSocket URL of credentials that carry
+	// one (Kontur Talk); non-empty marks a signal session, and the config.js
+	// guard answers with it.
+	signalURL string
+	// turns is the signal session's TURN rotation (turnhosts.go); it lives
+	// here, not on a peer connection, so a rejoin keeps what it learned.
+	turns turnRotation
+	// relayDeadline is how long a relay pair may take to bring SCTP up; zero
+	// takes relaySCTPDeadline. Tests shorten it.
+	relayDeadline time.Duration
+	// cur is the session's current attempt (turnhosts.go); a bridge wait that
+	// ends for another one asks for nothing.
+	cur atomic.Pointer[attempt]
+	// waitSCTP stands in for the library's bridge wait in tests; nil means
+	// the real one.
+	waitSCTP func(ctx context.Context, jSess *j.Session) error
+	// sctpPending is set while a bridge SCTP is being opened on the current
+	// peer connection.
+	sctpPending atomic.Bool
+	// sequenced is the session's frame mode, fixed by New from the first
+	// credentials: a refresh replaces host, room and signalling URL, never
+	// this. seqOut holds the numbering lane toward each destination, seqIn
+	// the stream of each sending endpoint (seqframe.go), both under seqMu.
+	sequenced bool
+	seqMu     sync.Mutex
+	seqOut    map[string]*seqLane
+	seqIn     map[string]*seqStream
+	seqTick   uint64
+	// seqNow stands in for the clock of the reset repeat in tests.
+	seqNow func() time.Time
+	// refresh issues fresh credentials before every rejoin; nil keeps the
+	// session's own.
+	refresh func(context.Context) (engine.Credentials, error)
 
 	onData              func([]byte)
 	onPeerData          func(peerID string, data []byte)
@@ -97,18 +148,14 @@ type Session struct {
 	// ai-generated: the seam the relay window's tests drive sessions
 	// through (olcrtc#15).
 	sendHook func(to string, frame []byte) error
-	// relayWin holds the end-to-end window toward each destination, see
-	// relaywindow.go. relayCount is every byte counted against a window
-	// since the session began, where a new window's count starts. relayWake
-	// (buffered 1) wakes a sender waitRelayRoom holds. relayTiming shortens
-	// the window's timers in tests.
+	// relayWins holds the end-to-end window toward each destination, sized
+	// per leg (internal/relaywin), see relaywindow.go. relayTiming is the
+	// timing it was made with; a test shortens the window's timers by
+	// replacing both.
 	//
 	// ai-generated: the relay window's state (olcrtc#15).
-	relayMu     sync.Mutex
-	relayWin    map[string]*relayState
-	relayCount  uint64
-	relayWake   chan struct{}
-	relayTiming relayTiming
+	relayWins   *relaywin.Windows
+	relayTiming relaywin.Timing
 	// askVideo stands in for the session's RequestVideo in tests; nil means
 	// the real one. See requestPeerVideo.
 	//
@@ -134,6 +181,13 @@ type Session struct {
 	localEpoch      atomic.Uint32
 	peerEpoch       atomic.Uint32
 	peerEndpoint    atomic.Pointer[string]
+	// peerEndpointListed is the latch (the pointer held in peerEndpoint) that
+	// the occupant list has named; see serverMissing.
+	peerEndpointListed atomic.Pointer[string]
+	// occupants stands in for the live session's endpoint list in tests;
+	// presenceEvery is the presence poll's period (zero: presencePoll).
+	occupants     func() []string
+	presenceEvery time.Duration
 	// peerEndpointSeen is when a frame last arrived from the latched
 	// endpoint, in unix nanoseconds; see broadcastTarget.
 	peerEndpointSeen atomic.Int64
@@ -177,26 +231,46 @@ func New(_ context.Context, cfg engine.Config) (engine.Session, error) {
 	if room == "" {
 		return nil, ErrRoomRequired
 	}
+	var signalURL string
+	if cfg.Extra != nil {
+		signalURL = strings.TrimSpace(cfg.Extra[credentialKeySignal])
+	}
+	if err := checkSignalURL(signalURL); err != nil {
+		return nil, err
+	}
+	var frameMode string
+	if cfg.Extra != nil {
+		frameMode = strings.TrimSpace(cfg.Extra[credentialKeyFrame])
+	}
+	if frameMode != "" && frameMode != frameSequenced {
+		return nil, ErrUnknownFrameMode
+	}
 	name := sanitiseNick(cfg.Name)
 	if name == "" {
 		name = defaultNick
 	}
 
+	timing := sessionRelayTiming()
 	runCtx, cancel := context.WithCancel(context.Background())
 	s := &Session{
 		host:                host,
 		room:                room,
+		signalURL:           signalURL,
+		sequenced:           frameMode == frameSequenced,
+		seqOut:              make(map[string]*seqLane),
+		seqIn:               make(map[string]*seqStream),
+		refresh:             cfg.Refresh,
 		name:                name,
 		resolver:            cfg.Resolver,
-		dtlsProfile:         cfg.DTLSProfile,
+		pion:                cfg.Pion(), // ai-generated (net.ice_local_ip)
 		httpClient:          protect.NewHTTPClient(cfg.Resolver),
 		onData:              cfg.OnData,
 		onPeerData:          cfg.OnPeerData,
 		requireTargetedPeer: cfg.RequireTargetedPeer,
 		sendQueue:           make(chan []byte, defaultSendQueueSize),
 		peerQueues:          make(map[string]*peerQueue),
-		relayWin:            make(map[string]*relayState),
-		relayWake:           make(chan struct{}, 1),
+		relayTiming:         timing,
+		relayWins:           relaywin.New(timing),
 		peerWake:            make(chan struct{}, 1),
 		peerEpochs:          make(map[string]uint32),
 		jSessReady:          make(chan struct{}),
@@ -256,7 +330,7 @@ func (s *Session) Connect(ctx context.Context) error {
 		return ErrSessionClosed
 	}
 
-	logger.Infof("jitsi: joining MUC %s/%s as %s …", s.host, s.room, s.name)
+	logger.Infof("jitsi: joining MUC %s as %s …", s.where(), s.name)
 	// ai-generated: joinMUC puts config.js discovery under the library and
 	// falls back to the docker-jitsi-meet domain (ghostlane#22).
 	jSess, err := s.joinMUC(ctx)
@@ -264,13 +338,14 @@ func (s *Session) Connect(ctx context.Context) error {
 		return err
 	}
 	s.setJSession(jSess)
-	logger.Infof("jitsi: MUC joined %s/%s; waiting for peer …", s.host, s.room)
+	logger.Infof("jitsi: MUC joined %s; waiting for peer …", s.where())
 
 	s.goLaunch(s.sendLoop)
 	s.goLaunch(s.recvLoop)
 	s.goLaunch(s.waitForJingle)
 	s.goLaunch(s.bridgeKeepalive)
 	s.goLaunch(s.xmppKeepalive)
+	s.goLaunch(s.watchPeerPresence)
 	return nil
 }
 
@@ -296,7 +371,7 @@ func (s *Session) Close() error {
 		_ = pc.Close()
 	}
 	if jSess != nil {
-		_ = jSess.Close()
+		s.closeJSession(jSess)
 	}
 	s.setJSession(nil)
 	s.bridgeReady.Store(false)
@@ -398,4 +473,27 @@ func (s *Session) AddVideoTrack(track webrtc.TrackLocal) error {
 func (s *Session) signalEnded(reason string) {
 	s.bridgeReady.Store(false)
 	s.SignalEnded(reason)
+}
+
+// checkSignalURL accepts "" (a plain session) or a wss:// URL with a host
+// that holds nothing the library's config.js reading could mistake for the
+// end of the string: the library cuts a line's value at the first ';' or ',',
+// reads quoted literals and drops a // comment outside them, and reads line
+// by line. Quotes, backslash, angle brackets, blanks and control bytes are
+// refused as well, so the URL can never leave the quotes it is written in.
+// The error never carries the value.
+func checkSignalURL(signal string) error {
+	if signal == "" {
+		return nil
+	}
+	if strings.ContainsFunc(signal, func(r rune) bool {
+		return r < 0x20 || r == 0x7f || strings.ContainsRune("'\"\\<>;, ", r)
+	}) {
+		return fmt.Errorf("%w: it holds a character a config.js cannot carry", ErrSignalURL)
+	}
+	u, err := url.Parse(signal)
+	if err != nil || u.Scheme != "wss" || u.Host == "" {
+		return fmt.Errorf("%w: it is not a wss URL with a host", ErrSignalURL)
+	}
+	return nil
 }

@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,9 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/openlibrecommunity/olcrtc/internal/engine/jitsi"
+	"github.com/openlibrecommunity/olcrtc/internal/testhooks"
 )
 
 // ai-generated: the whole file (the scenarios S0-S7 of the spec's section 4
@@ -22,6 +26,9 @@ var (
 	// ErrNoSample is S7 finding no sample where it reads one: a scenario it
 	// reads (S1, S2, S4) left no mark, or the sampler was not running.
 	ErrNoSample = errors.New("no sample")
+	// ErrNoRelayClient is S8 in a cell whose target cannot start a client
+	// forced onto the relay path.
+	ErrNoRelayClient = errors.New("target cannot start a relay-path client")
 )
 
 // quietAfterLoad is S4's idle window; tests shorten it.
@@ -68,6 +75,7 @@ func init() { //nolint:gochecknoinits // the registry is filled at load
 	Register(Scenario{ID: "S5", Name: "resolver burst", Applies: loadPair, Run: runS5})
 	Register(Scenario{ID: "S6", Name: "late server bridge", Applies: lateBridge, Run: runS6})
 	Register(Scenario{ID: "S7", Name: "phone memory", Applies: loadPair, Run: runS7})
+	Register(Scenario{ID: "S8", Name: "relay path", Applies: relayPath, Run: runS8})
 }
 
 // always runs a scenario on every pair with every flavour.
@@ -86,6 +94,7 @@ func loadPair(t Target, p Pair, client string) bool {
 	return slices.Contains([]Pair{
 		{providerJitsi, transportData}, {providerTelemost, transportVP8}, {providerWBStream, transportVP8},
 		{providerSaluteJazz, transportData}, {providerVKCalls, transportVP8}, {providerMTSLink, transportVP8},
+		{providerDion, transportVP8}, {providerKtalk, transportData},
 		{providerMAX, transportData},
 	}, p)
 }
@@ -95,6 +104,14 @@ func loadPair(t Target, p Pair, client string) bool {
 func lateBridge(t Target, p Pair, _ string) bool {
 	_, local := t.(*LocalTarget)
 	return local && p == Pair{providerJitsi, transportData}
+}
+
+// relayPath runs S8: on the local target, the one that can start a child
+// client with the relay hook, for Kontur Talk's datachannel, in the cli
+// flavour (S8 starts a client of its own, so one flavour plans it).
+func relayPath(t Target, p Pair, client string) bool {
+	_, local := t.(*LocalTarget)
+	return local && p == Pair{providerKtalk, transportData} && client == cliFlavour
 }
 
 // runS0 is the connect cell: the tunnel came up, the runner timed how long
@@ -330,4 +347,93 @@ func runS7(_ context.Context, env *Env) (Metrics, error) {
 		// ai-generated: the jump profiles whose garbage the peak may carry.
 		MetricHeapProfilesInWindow: float64(env.Sampler.ProfilesBetween(markLoadStart, markQuietEnd)),
 	}, nil
+}
+
+// runS8 is the relay path: a client forced onto the TURN-over-443 relay
+// (the test hook, handed to a child process alone) pulls pullsInFlight big
+// resources and pushes one while they run. It passes when the client's log
+// shows a relay pair under the hook, every transfer completed and no frame
+// went missing on the relay, in its log or in the server's since the cell began.
+func runS8(ctx context.Context, env *Env) (Metrics, error) {
+	if env.RelayClient == nil {
+		return nil, ErrNoRelayClient
+	}
+	at := markLog(env.Endpoint)
+	tun, rawLog, err := env.RelayClient(ctx, env.Endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("S8 relay client: %w", err)
+	}
+	defer tun.Stop()
+	dial, err := SocksDialer(tun.SocksAddr)
+	if err != nil {
+		return nil, fmt.Errorf("S8 relay client: %w", err)
+	}
+	hc := HTTPClient(dial, 2*cellDeadline)
+	pushed := make(chan error, 1)
+	go func() { pushed <- Push(ctx, hc, env.Load.Sink, pushBytes) }()
+	out := Parallel(ctx, pullsInFlight, func(ctx context.Context, i int) (int64, error) {
+		b, err := Pull(ctx, hc, env.Load.Big, env.Load.BigBytes)
+		if err != nil {
+			env.Logf("S8 pull %d: %v", i+1, err)
+		}
+		return b, err
+	})
+	m := Metrics{
+		MetricRelayPair:      relayPairFlag(rawLog),
+		MetricRelayPullOK:    float64(out.OK),
+		MetricRelayPullTotal: float64(out.Total),
+		MetricPushOK:         step(env, "S8 push", <-pushed),
+	}
+	// A log that cannot be read is not "no gaps": the metric is then left
+	// out and the verdict fails it as not measured.
+	if gaps, err := frameGaps(rawLog, env.Endpoint.ServerLog, at); err != nil {
+		env.Logf("S8 frame gaps: %v", err)
+	} else {
+		m[MetricFrameGaps] = float64(gaps)
+	}
+	return m, nil
+}
+
+// relayPairFlag is 1 when the relay client's log holds the line a session
+// writes once ICE connected over a relay pair and the line a tagged binary
+// writes when the relay hook is on. The second is the proof the hook was on:
+// a child that ran without it connects over any pair, and the cell exists to
+// cross the TCP relay leg.
+func relayPairFlag(logPath string) float64 {
+	pair, _ := countLines(logPath, 0, jitsi.RelayPairLog) // an unread log holds no line: 0
+	hook, _ := countLines(logPath, 0, testhooks.ICERelayLine)
+	if pair > 0 && hook > 0 {
+		return 1
+	}
+	return 0
+}
+
+// frameGaps counts the lines that report a frame lost on the relay: all of
+// the relay client's log, and the server's from the mark the cell noted. A
+// log that cannot be read is an error naming it, not a count of zero.
+func frameGaps(clientLog, serverLog string, at LogMark) (int, error) {
+	n, err := countLines(serverLog, at.Offset, jitsi.FrameGapLog)
+	if err != nil {
+		return 0, fmt.Errorf("the server log cannot be read: %w", err)
+	}
+	if clientLog == "" {
+		return n, nil
+	}
+	c, err := countLines(clientLog, 0, jitsi.FrameGapLog)
+	if err != nil {
+		return 0, fmt.Errorf("the relay client log cannot be read: %w", err)
+	}
+	return n + c, nil
+}
+
+// countLines is how many lines of the log at path from offset on hold substr.
+func countLines(path string, offset int64, substr string) (int, error) {
+	n, needle := 0, []byte(substr)
+	err := eachLogLine(path, offset, func(line []byte) bool {
+		if bytes.Contains(line, needle) {
+			n++
+		}
+		return true
+	})
+	return n, err
 }

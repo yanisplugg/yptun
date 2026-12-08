@@ -839,6 +839,8 @@ private fun MultiRoomSection(
 ) {
     val providers = listOf(
         LocationConfig.PROVIDER_MTS_LINK,
+        LocationConfig.PROVIDER_DION,
+        LocationConfig.PROVIDER_KTALK,
         LocationConfig.PROVIDER_VK_CALLS,
         LocationConfig.PROVIDER_JAZZ,
         LocationConfig.PROVIDER_TELEMOST,
@@ -4409,6 +4411,8 @@ private fun roomIdPlaceholder(provider: String): String {
         LocationConfig.PROVIDER_JAZZ -> "code:password"
         LocationConfig.PROVIDER_VK_CALLS -> "https://vk.ru/call/join/…"
         LocationConfig.PROVIDER_MTS_LINK -> "https://my.mts-link.ru/j/…/…"
+        LocationConfig.PROVIDER_DION -> "https://dion.vc/event/…"
+        LocationConfig.PROVIDER_KTALK -> "https://space.ktalk.ru/room"
         LocationConfig.PROVIDER_WB_STREAM -> "123e4567-e89b-12d3-a456-426614174000"
         LocationConfig.PROVIDER_JITSI -> "https://meet.example.com/room"
         else -> "room id"
@@ -4423,9 +4427,13 @@ private fun roomKeyboardType(provider: String): KeyboardType {
     return if (isLinkRoomProvider(provider)) KeyboardType.Uri else KeyboardType.Text
 }
 
-/** Комната задаётся ссылкой, а не id: Jitsi, VK Calls, MTS Link. */
+/** Комната задаётся ссылкой, а не id: Jitsi, VK Calls, MTS Link, DION, Kontur Talk. */
 private fun isLinkRoomProvider(provider: String): Boolean = when (LocationConfig.normalizeProvider(provider)) {
-    LocationConfig.PROVIDER_JITSI, LocationConfig.PROVIDER_VK_CALLS, LocationConfig.PROVIDER_MTS_LINK -> true
+    LocationConfig.PROVIDER_JITSI,
+    LocationConfig.PROVIDER_VK_CALLS,
+    LocationConfig.PROVIDER_MTS_LINK,
+    LocationConfig.PROVIDER_DION,
+    LocationConfig.PROVIDER_KTALK -> true
     else -> false
 }
 

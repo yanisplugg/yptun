@@ -9,11 +9,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"sync"
 
 	"github.com/openlibrecommunity/olcrtc/internal/auth"
+	authDion "github.com/openlibrecommunity/olcrtc/internal/auth/dion"
 	authJitsi "github.com/openlibrecommunity/olcrtc/internal/auth/jitsi"
+	authKtalk "github.com/openlibrecommunity/olcrtc/internal/auth/ktalk"
 	authMaxCalls "github.com/openlibrecommunity/olcrtc/internal/auth/maxcalls"
 	authMtsLink "github.com/openlibrecommunity/olcrtc/internal/auth/mtslink"
 	authSaluteJazz "github.com/openlibrecommunity/olcrtc/internal/auth/salutejazz"
@@ -21,6 +24,7 @@ import (
 	authVKCalls "github.com/openlibrecommunity/olcrtc/internal/auth/vkcalls"
 	authWBStream "github.com/openlibrecommunity/olcrtc/internal/auth/wbstream"
 	"github.com/openlibrecommunity/olcrtc/internal/engine"
+	engineDion "github.com/openlibrecommunity/olcrtc/internal/engine/dion"
 	"github.com/openlibrecommunity/olcrtc/internal/engine/goolom"
 	engineJitsi "github.com/openlibrecommunity/olcrtc/internal/engine/jitsi"
 	engineMaxCalls "github.com/openlibrecommunity/olcrtc/internal/engine/maxcalls"
@@ -53,9 +57,12 @@ type Config struct {
 	DNSServer           string
 	Resolver            protect.Lookup
 	DTLSProfile         engine.DTLSProfile
+	ICELocalIP          netip.Addr // ai-generated: the field (net.ice_local_ip)
 	ProxyAddr           string
 	ProxyPort           int
 	RequireTargetedPeer bool
+	// ServerSide is true when the transport serves many peers.
+	ServerSide bool
 	// Engine, URL, Token are honoured only for the "none" provider (direct
 	// engine access); other providers derive them from their auth flow.
 	Engine string
@@ -116,7 +123,7 @@ func Available() []string {
 }
 
 // RegisterDefaults wires the built-in providers: jitsi, telemost, wbstream,
-// salutejazz, vkcalls, mtslink, max and "none" (direct engine access).
+// salutejazz, vkcalls, mtslink, dion, ktalk, max and "none" (direct engine access).
 func RegisterDefaults() {
 	registerLivekitEngine()
 	engine.Register("goolom", goolom.New)
@@ -124,6 +131,7 @@ func RegisterDefaults() {
 	engine.Register("salutejazz", engineSaluteJazz.New)
 	engine.Register("vkcalls", engineVKCalls.New)
 	engine.Register("mtslink", engineMtsLink.New)
+	engine.Register("dion", engineDion.New)
 	engine.Register("max", engineMaxCalls.New)
 	register("wbstream", authWBStream.Provider{})
 	register("telemost", authTelemost.Provider{})
@@ -131,6 +139,8 @@ func RegisterDefaults() {
 	register("salutejazz", authSaluteJazz.New())
 	register("vkcalls", authVKCalls.New())
 	register("mtslink", authMtsLink.New())
+	register("dion", authDion.New())
+	register("ktalk", authKtalk.New())
 	register("max", authMaxCalls.Provider{})
 	register("none", nil)
 }
@@ -147,29 +157,41 @@ func register(name string, provider auth.Provider) {
 			return nil, err
 		}
 
-		sess, err := engine.New(ctx, engineName, engine.Config{
-			URL:                 creds.URL,
-			Token:               creds.Token,
-			Extra:               creds.Extra,
-			Name:                cfg.Name,
-			OnData:              cfg.OnData,
-			OnPeerData:          cfg.OnPeerData,
-			OnDatagram:          cfg.OnDatagram,
-			OnPeerDatagram:      cfg.OnPeerDatagram,
-			DNSServer:           cfg.DNSServer,
-			Resolver:            cfg.Resolver,
-			DTLSProfile:         cfg.DTLSProfile,
-			ProxyAddr:           cfg.ProxyAddr,
-			ProxyPort:           cfg.ProxyPort,
-			RequireTargetedPeer: cfg.RequireTargetedPeer,
-			Refresh:             refresh,
-		})
+		sess, err := engine.New(ctx, engineName, engineConfig(cfg, creds, refresh))
 		if err != nil {
 			return nil, fmt.Errorf("engine new: %w", err)
 		}
 
 		return sess, nil
 	})
+}
+
+// engineConfig is the engine's config for a session of cfg with creds.
+//
+// ai-generated: split out of register so a test can see what an engine gets
+// (net.ice_local_ip).
+func engineConfig(
+	cfg Config, creds engine.Credentials, refresh func(context.Context) (engine.Credentials, error),
+) engine.Config {
+	return engine.Config{
+		URL:                 creds.URL,
+		Token:               creds.Token,
+		Extra:               creds.Extra,
+		Name:                cfg.Name,
+		OnData:              cfg.OnData,
+		OnPeerData:          cfg.OnPeerData,
+		OnDatagram:          cfg.OnDatagram,
+		OnPeerDatagram:      cfg.OnPeerDatagram,
+		DNSServer:           cfg.DNSServer,
+		Resolver:            cfg.Resolver,
+		DTLSProfile:         cfg.DTLSProfile,
+		ICELocalIP:          cfg.ICELocalIP,
+		ProxyAddr:           cfg.ProxyAddr,
+		ProxyPort:           cfg.ProxyPort,
+		RequireTargetedPeer: cfg.RequireTargetedPeer,
+		ServerSide:          cfg.ServerSide,
+		Refresh:             refresh,
+	}
 }
 
 // resolveCredentials returns the engine to build, the credentials to build it

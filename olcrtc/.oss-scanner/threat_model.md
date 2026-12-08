@@ -10,8 +10,10 @@ service. A client (`olcrtc` in `cnc` mode, or the library under `mobile/` and
 `pkg/` that Ghostlane embeds on Android, iOS, macOS, Windows and Linux) serves
 SOCKS5 to local apps and carries their TCP streams and UDP datagrams through a
 room on a meeting service (a carrier: Jitsi, Yandex Telemost, WB Stream,
-SaluteJazz, VK Calls, MTS Link, MAX) to a server (`olcrtc` in `srv` mode) in the
-same room, which dials the destinations.
+SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk, MAX) to a server (`olcrtc` in `srv` mode)
+in the same room, which dials the destinations. DION is joined as an anonymous
+guest at both ends, so neither holds a DION account or secret. Kontur Talk is
+joined as a guest too, through the space's guest-session API.
 
 ```text
 app -> SOCKS5 -> olcrtc cnc -> carrier's SFU (room) -> olcrtc srv -> internet
@@ -46,6 +48,10 @@ The layers, from the wire up:
   reserved target; a name is resolved once and the checked address is the one
   dialled), counts bytes per key (`meter.go`) and serves the counts to the
   host's own agent on a loopback HTTP listener (`GET /stats`, `stats.listen`).
+  With `access_log` it also writes an Xray-form line per stream and per new UDP
+  destination of a session to a FIFO the host's own agent reads (`access.go`):
+  the line names the key by its id and never by the key, nothing waits on the
+  reader, and the access log writes a destination to that FIFO and nowhere else.
 - **Client** (`internal/client`): the SOCKS5 server (CONNECT, UDP ASSOCIATE,
   optional username and password), direct rules (`internal/route`) and
   server-name sniffing for tun2socks setups (`internal/sniff`).
@@ -74,7 +80,9 @@ The layers, from the wire up:
    must not reach the server host's own networks (loopback, private,
    link-local, cloud metadata) through the egress policy, see or disturb other
    key holders' sessions, exhaust what they share (the UDP flow table, memory,
-   goroutines, file descriptors), or move its bytes onto another key's count.
+   goroutines, file descriptors), move its bytes onto another key's count, or
+   write a line of its own into the access log through a destination it picks
+   (a host that is not a plain name or address is not written).
 4. **A server, against its clients.** A malicious server operator sees the
    traffic it lets out, as any VPN exit does. It must not be able to run code
    on a client, exhaust it, or reach the client's local network through it.
@@ -117,7 +125,7 @@ when olcRTC's own code makes it reachable, and say how.
   `-tags olcrtc_lean` and with `-tags olcrtc_testhooks`; the build cache holds
   all four.
 - The tests that connect two pion peers in one process (`internal/e2e`,
-  `internal/engine` and its `jitsi`, `maxcalls`, `mtslink` and `salutejazz`
+  `internal/engine` and its `dion`, `jitsi`, `maxcalls`, `mtslink` and `salutejazz`
   packages) need an up, non-loopback IPv4 interface, which a sandbox with only
   `lo` lacks: there they fail after their connect timeouts, and the SaluteJazz
   ones skip. As root, before `go test`, one dummy interface is enough for the

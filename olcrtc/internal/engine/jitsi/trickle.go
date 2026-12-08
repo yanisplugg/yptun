@@ -35,7 +35,7 @@ func (s *Session) trickleDrainLoop(
 			switch {
 			case strings.Contains(raw, "transport-info"):
 				if err := s.applyTrickleICE(pc, raw); err != nil {
-					logger.Debugf("jitsi trickle ICE: %v", err)
+					logger.Debugf("jitsi trickle ICE: %v", s.withhold(err))
 				}
 			case strings.Contains(raw, "source-add"):
 				// ai-generated: noteSources. A source-add is how a peer
@@ -43,7 +43,7 @@ func (s *Session) trickleDrainLoop(
 				// latch needs to know whose it is.
 				s.noteSources(raw, false)
 				if err := neg.HandleSourceAdd(raw); err != nil {
-					logger.Debugf("jitsi source-add: %v", err)
+					logger.Debugf("jitsi source-add: %v", s.withhold(err))
 				}
 			}
 		}
@@ -90,7 +90,7 @@ func (s *Session) applyTrickleICE(pc *webrtc.PeerConnection, raw string) error {
 			}
 			init := webrtc.ICECandidateInit{Candidate: sdpLine, SDPMid: &mid}
 			if err := pc.AddICECandidate(init); err != nil {
-				logger.Debugf("jitsi add ICE candidate (%s): %v", mid, err)
+				logger.Debugf("jitsi add ICE candidate (%s): %v", mid, s.withhold(err))
 			}
 		}
 	}

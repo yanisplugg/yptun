@@ -168,11 +168,11 @@ func (s *Session) videoSourceGone(held, next uint32) bool {
 
 // endpointPresent reports whether name is still an occupant of the room.
 func (s *Session) endpointPresent(name string) bool {
-	jSess := s.jSess.Load()
-	if jSess == nil || jSess.Conn == nil {
+	occupants, ok := s.occupantList()
+	if !ok {
 		return true // nothing to say it left
 	}
-	for _, endpoint := range jSess.Endpoints() {
+	for _, endpoint := range occupants {
 		if endpointName(endpoint) == name {
 			return true
 		}

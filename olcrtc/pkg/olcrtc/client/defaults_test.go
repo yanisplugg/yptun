@@ -51,8 +51,8 @@ func runDefaultsHelper(t *testing.T, constructor string) {
 	}
 	wg.Wait()
 
-	requireRegistryNames(t, "auth providers", auth.Available(), []string{"jitsi", "max", "mtslink", "salutejazz", "telemost", "vkcalls", "wbstream"})
-	requireRegistryNames(t, "provider factories", enginebuiltin.Available(), []string{"jitsi", "max", "mtslink", "none", "salutejazz", "telemost", "vkcalls", "wbstream"})
+	requireRegistryNames(t, "auth providers", auth.Available(), []string{"dion", "jitsi", "ktalk", "max", "mtslink", "salutejazz", "telemost", "vkcalls", "wbstream"})
+	requireRegistryNames(t, "provider factories", enginebuiltin.Available(), []string{"dion", "jitsi", "ktalk", "max", "mtslink", "none", "salutejazz", "telemost", "vkcalls", "wbstream"})
 	requireRegistryNames(t, "engines", engine.Available(), expectedEngines())
 	if constructor == "engineconn" {
 		requireRegistryNames(t, "transports", transport.Available(), nil)

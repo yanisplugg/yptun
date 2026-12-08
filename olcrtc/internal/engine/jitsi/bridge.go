@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"time"
 
@@ -52,7 +53,36 @@ func (s *Session) openBridgeWS(ctx context.Context, jSess *j.Session) error {
 }
 
 func (s *Session) openBridgeSCTP(ctx context.Context, jSess *j.Session) error {
-	return s.openBridge(ctx, jSess, " sctp", "sctp", jSess.WaitBridgeSCTP)
+	wait := s.waitSCTP
+	if wait == nil {
+		wait = func(ctx context.Context, sess *j.Session) error { return sess.WaitBridgeSCTP(ctx) }
+	}
+	return s.openBridge(ctx, jSess, " sctp", "sctp", func(ctx context.Context) error { return wait(ctx, jSess) })
+}
+
+// whyEnded is the context's cause when err is that context ending (j returns
+// ctx.Err(), which says "canceled" and not why), else err.
+func whyEnded(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+		return fmt.Errorf("%w", context.Cause(ctx))
+	}
+	return err
+}
+
+// openAttemptBridge opens the SCTP bridge of att's peer connection on a
+// context that also ends with the attempt, so a relay pair that carried no
+// SCTP ends the wait at once. A wait that ends for an attempt the session has
+// left reports errAttemptSuperseded. It is the one place completeJingleSetup
+// and reinitiateBridge hand their context to the bridge wait.
+func (s *Session) openAttemptBridge(ctx context.Context, jSess *j.Session, att *attempt) error {
+	bctx, stop := att.join(ctx)
+	err := s.openBridgeSCTP(bctx, jSess)
+	stop()
+	if err != nil {
+		return s.bridgeEnded(att, err)
+	}
+	s.sctpPending.Store(false)
+	return nil
 }
 
 func (s *Session) openBridge(
@@ -66,7 +96,7 @@ func (s *Session) openBridge(
 	err := open(bctx)
 	bcancel()
 	if err != nil {
-		return fmt.Errorf("open bridge%s: %w", errorSuffix, err)
+		return fmt.Errorf("open bridge%s: %w", errorSuffix, whyEnded(bctx, err))
 	}
 	s.peerEndpoint.Store(nil)
 	s.peerVideoSSRC.Store(0)
@@ -111,7 +141,7 @@ func (s *Session) requestPeerVideo(ctx context.Context, jSess *j.Session) {
 		}
 	}
 	if err := ask(ctx, jSess); err != nil {
-		logger.Debugf("jitsi: request video: %v", err)
+		logger.Debugf("jitsi: request video: %v", s.withhold(err))
 	}
 }
 
@@ -268,7 +298,7 @@ func (s *Session) drainPeerQueuesRetry() <-chan time.Time {
 	if !s.drainPeerQueues() {
 		return nil
 	}
-	return time.After(s.relayTiming.retryAfter())
+	return time.After(s.relayWins.Timing().Retry)
 }
 
 // drainPeerQueues sends one frame per peer per pass, round-robin, until
@@ -327,9 +357,8 @@ func (s *Session) reapPeerQueues() {
 		if pq.refs == 0 && len(pq.ch) == 0 && pq.lastUsed.Before(cutoff) {
 			delete(s.peerQueues, id)
 			// ai-generated: the peer's relay window goes with its queue.
-			s.relayMu.Lock()
-			delete(s.relayWin, id)
-			s.relayMu.Unlock()
+			s.relayWins.Reset(id)
+			s.dropSeqLane(id)
 		}
 	}
 }
@@ -351,11 +380,12 @@ func (s *Session) sendBridgeFrame(to string, data []byte) {
 	if !s.waitBridgeRoom() || (s.onPeerData == nil && !s.waitRelayRoom(to, data)) || !s.outboundFrameCurrent(data) {
 		return
 	}
+	s.stampSeq(to, data)
 	if err := send(to, data); err != nil {
 		if s.closed.Load() {
 			return
 		}
-		logger.Debugf("jitsi bridge send: %v", err)
+		logger.Debugf("jitsi bridge send: %v", s.withhold(err))
 		return
 	}
 	s.relaySent(to, len(data))
@@ -595,15 +625,22 @@ func (s *Session) deliverBridgeMessageGen(gen uint64, msg j.BridgeMessage, ok bo
 	if s.handleWindowFrame(msg.From, raw) {
 		return true
 	}
-	payload, valid := bridgePayload(raw)
+	payload, valid := bridgePayload(raw, s.dataMagic())
 	if !valid {
 		return true
 	}
+	sf, deliverable := s.readSeqFrame(msg.From, payload)
+	if !deliverable {
+		return true
+	}
 	if s.onPeerData != nil && msg.From != "" {
-		return s.deliverPeerBridgePayload(msg.From, payload)
+		return s.deliverPeerBridgePayload(msg.From, payload, sf)
 	}
 	data, accepted := s.acceptEpochFrame(payload)
 	if !accepted {
+		return true
+	}
+	if s.sequenced && !s.admitSeq(msg.From, sf) {
 		return true
 	}
 	if !s.requireTargetedPeer || s.peerEpoch.Load() != 0 {
@@ -616,23 +653,24 @@ func (s *Session) deliverBridgeMessageGen(gen uint64, msg j.BridgeMessage, ok bo
 	return true
 }
 
-// bridgePayload returns a decoded payload that carries the data magic.
+// bridgePayload returns a decoded payload that carries the session's data
+// magic (OLR1, or OLR2 for a sequenced session).
 //
 // ai-generated: it takes the payload deliverBridgeMessageGen decoded once
 // for the relay window's frames, not the message (olcrtc#15).
-func bridgePayload(payload []byte) ([]byte, bool) {
+func bridgePayload(payload []byte, magic [4]byte) ([]byte, bool) {
 	if payload == nil {
 		return nil, false
 	}
-	if len(payload) < len(bridgeMagic) || !bytes.Equal(payload[:len(bridgeMagic)], bridgeMagic[:]) {
+	if len(payload) < len(magic) || !bytes.Equal(payload[:len(magic)], magic[:]) {
 		return nil, false
 	}
 	return payload, true
 }
 
-func (s *Session) deliverPeerBridgePayload(from string, payload []byte) bool {
+func (s *Session) deliverPeerBridgePayload(from string, payload []byte, sf seqFrame) bool {
 	data, ok := s.acceptPeerEpochFrame(from, payload)
-	if !ok || len(data) == 0 {
+	if !ok || (s.sequenced && !s.admitSeq(from, sf)) || len(data) == 0 {
 		return true
 	}
 	s.onPeerData(from, data)
