@@ -92,6 +92,10 @@ interface FreeturnServerInstaller {
      */
     suspend fun uninstall(options: FreeturnInstallOptions, onLog: (String) -> Unit): Result<String> =
         Result.failure(UnsupportedOperationException("Удаление freeturn-сервера доступно только в Android-приложении"))
+
+    /** Перезапускает службу freeturn-сервера на порту [FreeturnInstallOptions.freeturnPort] без изменения ключей и конфигов. */
+    suspend fun restart(options: FreeturnInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка freeturn-сервера доступна только на Android/Desktop"))
 }
 
 /**

@@ -38,6 +38,12 @@ interface WdttServerInstaller {
      * (with the service journal when it would not stay up).
      */
     suspend fun install(options: WdttInstallOptions, onLog: (String) -> Unit): Result<WdttInstallResult>
+
+    suspend fun restart(options: WdttInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка qWDTT доступна только на Android/Desktop"))
+
+    suspend fun uninstall(options: WdttInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Удаление qWDTT доступно только на Android/Desktop"))
 }
 
 /**

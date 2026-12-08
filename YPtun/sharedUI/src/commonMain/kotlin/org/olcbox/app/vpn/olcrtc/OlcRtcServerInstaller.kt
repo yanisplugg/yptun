@@ -52,6 +52,10 @@ interface OlcRtcServerInstaller {
      */
     suspend fun uninstall(options: OlcRtcInstallOptions, onLog: (String) -> Unit): Result<String> =
         Result.failure(UnsupportedOperationException("Удаление olcRTC-сервера доступно только в Android-приложении"))
+
+    /** Перезапускает службы olcRTC (все комнаты) без изменения ключей и конфигов. */
+    suspend fun restart(options: OlcRtcInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка olcRTC-сервера доступна только на Android/Desktop"))
 }
 
 /** Платформенная фабрика: настоящий SSH-установщик есть только на Android. */

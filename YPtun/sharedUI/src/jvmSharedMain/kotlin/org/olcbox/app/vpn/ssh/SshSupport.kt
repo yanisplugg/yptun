@@ -11,6 +11,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Properties
 import java.util.zip.GZIPOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal const val SSH_CONNECT_TIMEOUT_MS = 25_000
 
@@ -426,5 +428,97 @@ private class SshPasswordUserInfo(private val password: String) : UserInfo, UIKe
 
     private companion object {
         const val MAX_KBD_ROUNDS = 4
+    }
+}
+
+/**
+ * Restarts one or more systemd units (supports unit names or shell globs under /etc/systemd/system/)
+ * over SSH without touching binaries, configs or keys.
+ */
+internal suspend fun sshRestartSystemd(
+    target: SshTarget,
+    unitPatterns: List<String>,
+    label: String,
+    onLog: (String) -> Unit
+): Result<String> = withContext(Dispatchers.IO) {
+    runCatching {
+        require(target.host.isNotBlank()) { "Не указан IP/хост VPS" }
+        require(target.privateKey.isNotBlank() || target.password.isNotBlank()) {
+            "Укажи пароль SSH или SSH-ключ"
+        }
+        onLog("Перезагружаю $label на ${target.host}…")
+        val patternsJoined = unitPatterns.joinToString(" ") { it.shellSingleQuote() }
+        val script = """
+            set -e
+            FOUND=0
+            for pat in $patternsJoined; do
+              for f in /etc/systemd/system/${'$'}pat /etc/systemd/system/${'$'}pat.service; do
+                [ -e "${'$'}f" ] || continue
+                u=${'$'}(basename "${'$'}f" .service)
+                systemctl restart "${'$'}u"
+                systemctl is-active --quiet "${'$'}u" || {
+                  echo "ОШИБКА: служба ${'$'}u не запустилась"
+                  journalctl -u "${'$'}u" -n 10 --no-pager 2>/dev/null || true
+                  exit 1
+                }
+                echo "Служба ${'$'}u перезагружена и активна"
+                FOUND=1
+              done
+            done
+            if [ "${'$'}FOUND" = "0" ]; then
+              echo "ОШИБКА: служба $label на сервере не найдена"
+              exit 1
+            fi
+            echo "RESTARTED::OK"
+        """.trimIndent()
+        val output = sshOneShot(target, script, onLog)
+        output.lineSequence().map { it.trim() }
+            .filter { it.isNotEmpty() && it != "RESTARTED::OK" }
+            .forEach(onLog)
+        require(output.contains("RESTARTED::OK")) {
+            "Сервер не подтвердил перезапуск $label — см. лог выше"
+        }
+        "$label перезагружен"
+    }
+}
+
+/**
+ * Removes systemd units, binaries and config directories for single-instance backends over SSH.
+ */
+internal suspend fun sshUninstallSystemd(
+    target: SshTarget,
+    units: List<String>,
+    removePaths: List<String>,
+    label: String,
+    extraCleanup: String = "",
+    onLog: (String) -> Unit
+): Result<String> = withContext(Dispatchers.IO) {
+    runCatching {
+        require(target.host.isNotBlank()) { "Не указан IP/хост VPS" }
+        require(target.privateKey.isNotBlank() || target.password.isNotBlank()) {
+            "Укажи пароль SSH или SSH-ключ"
+        }
+        onLog("Удаляю $label с ${target.host}…")
+        val unitsJoined = units.joinToString(" ") { it.shellSingleQuote() }
+        val pathsJoined = removePaths.joinToString(" ") { it.shellSingleQuote() }
+        val script = """
+            set -e
+            for u in $unitsJoined; do
+              systemctl disable --now "${'$'}u" >/dev/null 2>&1 || true
+              rm -f "/etc/systemd/system/${'$'}u.service"
+            done
+            systemctl daemon-reload >/dev/null 2>&1 || true
+            rm -rf $pathsJoined
+            $extraCleanup
+            echo "REMOVED::OK"
+        """.trimIndent()
+        val output = sshOneShot(target, script, onLog)
+        output.lineSequence().map { it.trim() }
+            .filter { it.isNotEmpty() && it != "REMOVED::OK" }
+            .forEach(onLog)
+        require(output.contains("REMOVED::OK")) {
+            "Сервер не подтвердил удаление $label — см. лог выше"
+        }
+        "$label удалён с VPS"
     }
 }

@@ -48,6 +48,12 @@ data class CsqttInstallResult(
  */
 interface CsqttServerInstaller {
     suspend fun install(options: CsqttInstallOptions, onLog: (String) -> Unit): Result<CsqttInstallResult>
+
+    suspend fun restart(options: CsqttInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка csqtt доступна только на Android/Desktop"))
+
+    suspend fun uninstall(options: CsqttInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Удаление csqtt доступно только на Android/Desktop"))
 }
 
 @Composable
