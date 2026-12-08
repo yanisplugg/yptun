@@ -10,6 +10,7 @@ import (
 type Manager struct {
 	gateway string
 	mu      sync.Mutex
+	closed  bool
 	added   map[string]struct{}
 	log     logx.Logger
 }
@@ -47,6 +48,10 @@ func (m *Manager) EnsureRouteToTURN(ip net.IP) {
 	key := v4.String()
 
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return
+	}
 	if _, ok := m.added[key]; ok {
 		m.mu.Unlock()
 		return
@@ -60,6 +65,16 @@ func (m *Manager) EnsureRouteToTURN(ip net.IP) {
 		m.mu.Lock()
 		delete(m.added, key)
 		m.mu.Unlock()
+		return
+	}
+	m.mu.Lock()
+	closedAfter := m.closed
+	if closedAfter {
+		delete(m.added, key)
+	}
+	m.mu.Unlock()
+	if closedAfter {
+		_ = delRoute(key)
 	}
 }
 
@@ -68,9 +83,16 @@ func (m *Manager) Close() error {
 		return nil
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	var firstErr error
+	m.closed = true
+	ips := make([]string, 0, len(m.added))
 	for ip := range m.added {
+		ips = append(ips, ip)
+	}
+	clear(m.added)
+	m.mu.Unlock()
+
+	var firstErr error
+	for _, ip := range ips {
 		m.log.Infof("Removing route to %s/32", ip)
 		if err := delRoute(ip); err != nil {
 			m.log.Warnf("failed to remove route to %s: %v", ip, err)
@@ -79,7 +101,6 @@ func (m *Manager) Close() error {
 			}
 		}
 	}
-	m.added = nil
 	return firstErr
 }
 

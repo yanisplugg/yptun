@@ -5,7 +5,7 @@ import (
 	"net"
 
 	dtlsnet "github.com/pion/dtls/v3/pkg/net"
-	pionudp "github.com/pion/transport/v4/udp"
+	pionudp "github.com/pion/transport/v5/udp"
 )
 
 type NewServerCodec func() (Codec, error)
@@ -30,6 +30,7 @@ func (l *packetListener) Accept() (net.PacketConn, net.Addr, error) {
 	}
 	codec, err := l.newCodec()
 	if err != nil {
+		_ = pc.Close()
 		return nil, addr, err
 	}
 	return &RelayPacketConn{Relay: pc, Codec: codec}, addr, nil

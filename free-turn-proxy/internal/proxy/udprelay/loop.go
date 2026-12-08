@@ -40,9 +40,9 @@ type streamPair struct {
 }
 
 // DTLSLoop поддерживает и перезапускает DTLS-соединение для указанного streamID.
-func DTLSLoop(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr, listenConn net.PacketConn, d *dispatcher, connchan chan<- streamPair, okchan chan<- struct{}, streamID int) {
+func DTLSLoop(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr, listenConn net.PacketConn, inboundChan <-chan *Packet, connchan chan<- streamPair, okchan chan<- struct{}, streamID int) {
 	for ctx.Err() == nil {
-		err := oneDTLS(ctx, deps, params, peer, listenConn, d, connchan, okchan, streamID)
+		err := oneDTLS(ctx, deps, params, peer, listenConn, inboundChan, connchan, okchan, streamID)
 		var wait time.Duration
 		switch {
 		case err == nil, errors.Is(err, errPairRecycled):
@@ -69,17 +69,12 @@ func TURNLoop(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr
 			return
 		case pair = <-connchan:
 		}
-		c := make(chan error, 1)
-		go deps.guard(func() { oneTURN(ctx, deps, params, peer, pair.pipe, streamID, c) })()
-
-		var err error
-		select {
-		case err = <-c:
-		case <-ctx.Done():
-			return
-		}
+		err := oneTURN(ctx, deps, params, peer, pair.pipe, streamID)
 		// Аллокация кончилась - DTLS поверх неё сервер больше не адресует (см. streamPair).
 		pair.cancel()
+		if ctx.Err() != nil {
+			return
+		}
 		if err == nil {
 			continue
 		}
@@ -130,11 +125,11 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func oneDTLS(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr, listenConn net.PacketConn, d *dispatcher, connchan chan<- streamPair, okchan chan<- struct{}, streamID int) error {
+func oneDTLS(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr, listenConn net.PacketConn, inboundChan <-chan *Packet, connchan chan<- streamPair, okchan chan<- struct{}, streamID int) error {
 	dtlsctx, dtlscancel := context.WithCancel(ctx)
 	defer dtlscancel()
 
-	err := dtlsSession(dtlsctx, dtlscancel, deps, params, peer, listenConn, d, connchan, okchan, streamID)
+	err := dtlsSession(dtlsctx, dtlscancel, deps, params, peer, listenConn, inboundChan, connchan, okchan, streamID)
 	// Отменена именно пара, а не вся сессия - значит её свернул TURN-цикл.
 	if err != nil && ctx.Err() == nil && dtlsctx.Err() != nil {
 		return errPairRecycled
@@ -142,7 +137,7 @@ func oneDTLS(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr,
 	return err
 }
 
-func dtlsSession(dtlsctx context.Context, dtlscancel context.CancelFunc, deps *Deps, params *Params, peer *net.UDPAddr, listenConn net.PacketConn, d *dispatcher, connchan chan<- streamPair, okchan chan<- struct{}, streamID int) error {
+func dtlsSession(dtlsctx context.Context, dtlscancel context.CancelFunc, deps *Deps, params *Params, peer *net.UDPAddr, listenConn net.PacketConn, inboundChan <-chan *Packet, connchan chan<- streamPair, okchan chan<- struct{}, streamID int) error {
 	if !sleepCtx(dtlsctx, time.Duration(randx.Intn(400)+100)*time.Millisecond) {
 		return dtlsctx.Err()
 	}
@@ -180,17 +175,15 @@ func dtlsSession(dtlsctx context.Context, dtlscancel context.CancelFunc, deps *D
 		}
 	}
 
-	// ЛОКАЛЬНЫЙ ПАТЧ (chunk-affinity, см. dispatcher.go): стрим получает СВОЮ очередь
-	// и регистрируется в диспетчере только после поднятого DTLS - до этого писать в
-	// него некуда. Отписка на выходе; недослитые пакеты подберёт GC.
-	slot := &streamSlot{id: streamID, sendCh: make(chan *Packet, streamSendBuf)}
-	d.register(slot)
-	defer d.unregister(slot)
-
 	forwardDone := make(chan struct{})
 	go func() {
 		defer close(forwardDone)
 		forwardToLocal(dtlsConn, listenConn, deps.ActiveLocalPeer)
+	}()
+	// Закрываем dtlsConn перед ожиданием горутины, чтобы не писать в listenConn после выхода.
+	defer func() {
+		_ = dtlsConn.Close()
+		<-forwardDone
 	}()
 
 	for {
@@ -199,7 +192,7 @@ func dtlsSession(dtlsctx context.Context, dtlscancel context.CancelFunc, deps *D
 			return dtlsctx.Err()
 		case <-forwardDone:
 			return errors.New("DTLS connection closed by remote peer")
-		case pkt := <-slot.sendCh:
+		case pkt := <-inboundChan:
 			_, err := dtlsConn.Write(pkt.Data[:pkt.N])
 			packetPool.Put(pkt)
 			if err != nil {
@@ -226,24 +219,17 @@ func forwardToLocal(dtlsConn net.Conn, listenConn net.PacketConn, activeLocalPee
 	}
 }
 
-func oneTURN(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr, conn2 net.PacketConn, streamID int, c chan<- error) {
-	var err error
-	defer func() {
-		c <- err
-	}()
-
+func oneTURN(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr, conn2 net.PacketConn, streamID int) error {
 	codec, err := wire.NewClientCodec(params.Profile, params.ObfKey)
 	if err != nil {
-		err = fmt.Errorf("OBF init: %w", err)
-		return
+		return fmt.Errorf("OBF init: %w", err)
 	}
 	stream, derr := params.Dial(ctx, streamID)
 	if derr != nil {
 		if deps.Auth.IsAuthError(derr) {
 			deps.Auth.HandleAuthError(streamID)
 		}
-		err = fmt.Errorf("connect to TURN server: %w", derr)
-		return
+		return fmt.Errorf("connect to TURN server: %w", derr)
 	}
 	relayConn := stream.Relay
 	if deps.OnTURNServer != nil {
@@ -263,11 +249,11 @@ func oneTURN(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr,
 
 	turnctx, turncancel := context.WithCancel(ctx)
 	defer turncancel()
-	// без дедлайна relayConn.ReadFrom не проснётся на отмене turnctx - wg.Wait встанет намертво
-	context.AfterFunc(turnctx, func() {
-		if err := relayConn.SetDeadline(time.Now()); err != nil {
-			deps.log().Errorf("[STREAM %d] Failed to set relay deadline: %s", streamID, err)
-		}
+	// Без дедлайна relayConn.ReadFrom не проснётся на отмене turnctx.
+	hookDone := make(chan struct{})
+	stopHook := context.AfterFunc(turnctx, func() {
+		defer close(hookDone)
+		_ = relayConn.SetDeadline(time.Now())
 	})
 
 	var pipeAddr atomic.Value
@@ -282,13 +268,10 @@ func oneTURN(ctx context.Context, deps *Deps, params *Params, peer *net.UDPAddr,
 		relayDownlink(deps, params, codec, conn2, relayConn, &pipeAddr, streamID)
 	})
 	wg.Wait()
-
-	if err := relayConn.SetDeadline(time.Time{}); err != nil {
-		deps.log().Errorf("Failed to clear relay deadline: %s", err)
+	if !stopHook() {
+		<-hookDone
 	}
-	if err := conn2.SetDeadline(time.Time{}); err != nil {
-		deps.log().Errorf("Failed to clear pipe deadline: %s", err)
-	}
+	return nil
 }
 
 func releaseStream(deps *Deps, stream *turndial.Stream, relayedAddr string, streamID int) {

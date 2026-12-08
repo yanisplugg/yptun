@@ -33,6 +33,7 @@ import (
 	"github.com/samosvalishe/free-turn-proxy/internal/logx"
 	"github.com/samosvalishe/free-turn-proxy/internal/provider"
 	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk"
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/workspace"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/allocpace"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/tcprelay"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/udprelay"
@@ -63,15 +64,22 @@ var (
 	// servers for per-connection load-balancing. Each relay has its own cancel + done; Stop cancels
 	// all and waits. run() is instance-local (provider/dialers/listener), so concurrent relays don't
 	// clash — the only shared state is [streams] (an aggregate readiness counter, fine for the gate).
-	cancels []context.CancelFunc
-	dones   []chan struct{}
-	debug   atomic.Bool
+	cancels     []context.CancelFunc
+	dones       []chan struct{}
+	debug       atomic.Bool
+	autoCaptcha atomic.Bool
+
+	vkSessionMu sync.Mutex
+	vkCookies   string
+	vkUserAgent string
 	// relayStreams holds ONE live-stream counter per active relay (per freeturn server). A relay's
 	// counter >0 means its VK TURN path (DTLS + TURN allocation) is up. ConnectedStreams sums them
 	// (readiness gate); ActiveRelays counts how many servers are actually connected (for the
 	// "N/total servers" notification). Guarded by [mu].
 	relayStreams []*atomic.Int32
 )
+
+func init() { autoCaptcha.Store(true) }
 
 // relaySpec is one freeturn server to relay through: its freeturn:// uri, the local listen address the
 // WireGuard/Xray outbound dials, the VK call link(s), and the parallel TURN stream count. StartMulti
@@ -95,13 +103,25 @@ func SetLogWriter(w LogWriter) {
 
 // freeturnVersion is the vendored upstream free-turn-proxy release this client is built from.
 // Bump it whenever the vendored core is updated; surfaced in the app's settings.
-const freeturnVersion = "4.0.1"
+const freeturnVersion = "4.2.1"
 
 // Version returns the free-turn-proxy (VK-TURN) core version for display in the app.
 func Version() string { return freeturnVersion }
 
+// SetVkSession sets logged-in VK web-session cookies and optional User-Agent for subsequent Start calls.
+func SetVkSession(cookies, userAgent string) {
+	vkSessionMu.Lock()
+	vkCookies = strings.TrimSpace(cookies)
+	vkUserAgent = strings.TrimSpace(userAgent)
+	vkSessionMu.Unlock()
+}
+
 // SetDebug toggles verbose logging for subsequent Start calls.
 func SetDebug(enabled bool) { debug.Store(enabled) }
+
+// SetAutoCaptcha controls the VK proof-of-work captcha solver for subsequent Start calls.
+// Disabling it falls back to the registered manual captcha presenter.
+func SetAutoCaptcha(enabled bool) { autoCaptcha.Store(enabled) }
 
 // IsRunning reports whether a freeturn client is currently active.
 func IsRunning() bool { return running.Load() }
@@ -140,11 +160,6 @@ func TotalRelays() int {
 	mu.Lock()
 	defer mu.Unlock()
 	return len(relayStreams)
-}
-
-// SetVKAuthToken configures an optional user-supplied VK session token or Cookie header.
-func SetVKAuthToken(raw string) {
-	vk.SetUserAuthInput(raw)
 }
 
 // Start launches the freeturn client described by uri (a freeturn://... share
@@ -249,6 +264,12 @@ func buildClientConfig(uri, listenAddr, vkLink string, nStreams int) (*config.Cl
 	cfg, err := config.ParseClient(args, io.Discard)
 	if err != nil {
 		return nil, nil, fmt.Errorf("freeturn config: %w", err)
+	}
+	// App-owned values must win over values embedded in a share URI. This is especially important
+	// for multi-server mode, where every relay gets a distinct loopback listener.
+	cfg.Proxy.Listen = listenAddr
+	if nStreams > 0 {
+		cfg.TURN.N = nStreams
 	}
 	return cfg, links, nil
 }
@@ -395,16 +416,19 @@ func buildProvider(cfg *config.Client, links []string, dialer net.Dialer, connec
 		if len(links) == 0 {
 			links = cfg.VK.Links
 		}
-		// Prefer the app-registered captcha presenter (in-app WebView) over DefaultManualSolver,
-		// whose localhost-browser flow is unreachable on Android. ProxyManualSolver serializes
-		// concurrent solves internally, so sharing one solver across links/relays is safe.
-		solver := vk.DefaultManualSolver
-		if p := currentCaptchaPresenter(); p != nil {
-			solver = vk.ProxyManualSolver(
-				func(url string) { captchaActive.Store(true); p.Show(url) },
-				func() { captchaActive.Store(false); p.Hide() },
-			)
-		}
+		vkSessionMu.Lock()
+		cookies, ua := vkCookies, vkUserAgent
+		vkSessionMu.Unlock()
+		acc := vk.NewAccount(vk.AccountConfig{
+			Dialer:          dialer,
+			Platform:        string(cfg.VK.Platform),
+			FingerprintSeed: cfg.ClientID,
+			Initial: vk.SessionData{
+				Cookies:   cookies,
+				UserAgent: ua,
+			},
+			Log: logger,
+		})
 		provs := make([]provider.Provider, 0, len(links))
 		for _, link := range links {
 			p, err := vk.New(vk.Config{
@@ -412,15 +436,26 @@ func buildProvider(cfg *config.Client, links []string, dialer net.Dialer, connec
 				// normalize the same way config.ParseClient does (else the URL gets doubled →
 				// VK error 9008 "Join link is not valid").
 				Link:            normalizeVKLink(link),
-				Platform:        string(cfg.VK.Platform),
-				FingerprintSeed: cfg.ClientID,
-				Dialer:          dialer,
-				ManualOnly:      cfg.VK.ManualCaptcha,
+				Account:         acc,
 				StreamsPerCache: cfg.VK.StreamsPerCred,
-				StreamsAlive:    connected.Load,
 				Log:             logger,
-				Debug:           cfg.Log.Debug,
-			}, solver)
+			})
+			if err != nil {
+				return nil, err
+			}
+			provs = append(provs, p)
+		}
+		if len(provs) == 1 {
+			return provs[0], nil
+		}
+		return &multiProvider{providers: provs}, nil
+	case config.ProviderWorkspace:
+		if len(links) == 0 {
+			links = cfg.VK.Links
+		}
+		provs := make([]provider.Provider, 0, len(links))
+		for _, link := range links {
+			p, err := workspace.New(link, dialer, false)
 			if err != nil {
 				return nil, err
 			}

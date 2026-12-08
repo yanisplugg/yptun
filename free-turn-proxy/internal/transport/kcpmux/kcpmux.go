@@ -4,9 +4,9 @@
 package kcpmux
 
 import (
+	"context"
 	"fmt"
 	"net"
-	"runtime"
 	"time"
 
 	"github.com/xtaci/kcp-go/v5"
@@ -94,7 +94,7 @@ func (s *ServerSession) Close() error {
 }
 
 // Accept ждёт первую KCP-датаграмму на conn и возвращает серверную сессию.
-func Accept(conn net.Conn, profile Profile) (*ServerSession, error) {
+func Accept(ctx context.Context, conn net.Conn, profile Profile) (*ServerSession, error) {
 	block, err := noneCrypt()
 	if err != nil {
 		return nil, err
@@ -103,6 +103,8 @@ func Accept(conn net.Conn, profile Profile) (*ServerSession, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kcpmux serve: %w", err)
 	}
+	stopCancel := context.AfterFunc(ctx, func() { _ = listener.Close() })
+	defer stopCancel()
 	if err = listener.SetDeadline(time.Now().Add(acceptTimeout)); err != nil {
 		_ = listener.Close()
 		return nil, fmt.Errorf("kcpmux accept deadline: %w", err)
@@ -110,6 +112,9 @@ func Accept(conn net.Conn, profile Profile) (*ServerSession, error) {
 	sess, err := listener.AcceptKCP()
 	if err != nil {
 		_ = listener.Close()
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("kcpmux accept: %w", ctx.Err())
+		}
 		return nil, fmt.Errorf("kcpmux accept: %w", err)
 	}
 	apply(sess, profile)
@@ -119,13 +124,8 @@ func Accept(conn net.Conn, profile Profile) (*ServerSession, error) {
 // SmuxConfig - параметры smux, общие для клиента и сервера (буферы должны совпадать).
 func SmuxConfig() *smux.Config {
 	cfg := smux.DefaultConfig()
-	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" || runtime.GOOS == "android" {
-		cfg.MaxReceiveBuffer = 512 * 1024
-		cfg.MaxStreamBuffer = 128 * 1024
-	} else {
-		cfg.MaxReceiveBuffer = 4 * 1024 * 1024
-		cfg.MaxStreamBuffer = 1 * 1024 * 1024
-	}
+	cfg.MaxReceiveBuffer = 4 * 1024 * 1024
+	cfg.MaxStreamBuffer = 1 * 1024 * 1024
 	cfg.KeepAliveInterval = 10 * time.Second
 	cfg.KeepAliveTimeout = 30 * time.Second
 	return cfg

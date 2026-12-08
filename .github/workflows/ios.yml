@@ -11,7 +11,7 @@ on:
         description: TestFlight build number
         required: true
         type: string
-        default: "554"
+        default: "555"
       comment:
         description: Build comment
         required: false

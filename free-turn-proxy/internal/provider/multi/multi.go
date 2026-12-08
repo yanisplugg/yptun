@@ -4,6 +4,7 @@ package multi
 import (
 	"context"
 	"fmt"
+	"github.com/samosvalishe/free-turn-proxy/internal/captchasolver"
 
 	"github.com/samosvalishe/free-turn-proxy/internal/provider"
 )
@@ -63,4 +64,20 @@ func (m *Provider) BackoffUntilUnix() int64 {
 
 func (m *Provider) Name() string {
 	return fmt.Sprintf("multi(%d)", m.n)
+}
+
+func (m *Provider) Close() {
+	for _, p := range m.providers {
+		if closer, ok := p.(interface{ Close() }); ok {
+			closer.Close()
+		}
+	}
+}
+
+func (m *Provider) SetCaptchaSolver(solver captchasolver.Solver) {
+	for _, p := range m.providers {
+		if target, ok := p.(interface{ SetCaptchaSolver(captchasolver.Solver) }); ok {
+			target.SetCaptchaSolver(solver)
+		}
+	}
 }

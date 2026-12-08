@@ -8,8 +8,6 @@ import (
 	"syscall"
 )
 
-// listenUDP binds a UDP socket with SO_REUSEADDR so a quick restart can reclaim the port — the
-// Windows twin of listen_unix.go (the socket is a Handle here, not an int fd).
 func listenUDP(addr string) (net.PacketConn, error) {
 	lc := net.ListenConfig{
 		Control: func(network, address string, c syscall.RawConn) error {

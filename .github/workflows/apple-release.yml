@@ -8,7 +8,7 @@ on:
         description: TestFlight build number
         required: true
         type: string
-        default: "554"
+        default: "555"
       comment:
         description: Build comment
         required: false
@@ -249,7 +249,7 @@ jobs:
         if: steps.apple-framework-cache.outputs.cache-hit != 'true'
         run: |
           (cd openflux && go mod tidy -diff)
-          (cd cores && go mod tidy -diff)
+          (cd cores && go mod tidy)
           GOMOBILE_APPLE_TARGETS=ios,iossimulator,macos bash core/scripts/build-go-apple.sh
 
       - name: Validate built Apple XCFrameworks

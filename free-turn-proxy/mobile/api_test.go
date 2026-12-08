@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/vk"
 	"github.com/samosvalishe/free-turn-proxy/internal/session"
 )
 
@@ -13,10 +14,11 @@ const testConfig = `{"peer":"1.2.3.4:5000","clientId":"deadbeef","vk":{"links":[
 
 // recorder - EventSink для тестов.
 type recorder struct {
-	mu      sync.Mutex
-	states  []string
-	logs    []string
-	captcha []string
+	mu             sync.Mutex
+	states         []string
+	logs           []string
+	authRequired   int
+	cookiesUpdated []string
 }
 
 func (r *recorder) OnState(state string, _, _ int, _ string) {
@@ -31,19 +33,25 @@ func (r *recorder) OnLog(level, msg string, _ int64) {
 	r.logs = append(r.logs, level+" "+msg)
 }
 
-func (r *recorder) OnCaptcha(url string) {
+func (r *recorder) OnVKAuthRequired() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.captcha = append(r.captcha, url)
+	r.authRequired++
+}
+
+func (r *recorder) OnVKCookiesUpdated(cookies string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cookiesUpdated = append(r.cookiesUpdated, cookies)
 }
 
 func TestStateConstantsMatchSessionPhases(t *testing.T) {
 	pairs := map[string]session.Phase{
-		StateIdle:       session.PhaseIdle,
-		StateConnecting: session.PhaseConnecting,
-		StateConnected:  session.PhaseConnected,
-		StateCaptcha:    session.PhaseCaptcha,
-		StateError:      session.PhaseError,
+		StateIdle:         session.PhaseIdle,
+		StateConnecting:   session.PhaseConnecting,
+		StateConnected:    session.PhaseConnected,
+		StateAuthRequired: session.PhaseAuthRequired,
+		StateError:        session.PhaseError,
 	}
 	if len(pairs) != 5 {
 		t.Fatalf("State constants collide: %v", pairs)
@@ -108,14 +116,64 @@ func TestStartRequiresClientID(t *testing.T) {
 	}
 }
 
-func TestStartManualCaptchaRequiresSink(t *testing.T) {
-	SetEventSink(nil)
-	t.Cleanup(Stop)
+func TestVKSessionLifecycle(t *testing.T) {
+	SetStateDir(t.TempDir())
+	t.Cleanup(func() {
+		_ = ClearVKSession()
+		SetStateDir("")
+	})
 
-	in := `{"peer":"1.2.3.4:5000","clientId":"deadbeef","vk":{"links":["CODE"],"manualCaptcha":true}}`
-	err := Start(in)
-	if err == nil || !strings.Contains(err.Error(), "event sink") {
-		t.Fatalf("Start() error = %v, want event sink requirement", err)
+	if HasVKSession() {
+		t.Fatal("HasVKSession() = true before SetVKSession")
+	}
+	if err := SetVKSession("not-a-cookie", ""); err == nil {
+		t.Fatal("SetVKSession(invalid) = nil, want error")
+	}
+	if err := SetVKSession("remixsid=abc123; remixnsid=xyz", "TestWebView/1.0"); err != nil {
+		t.Fatalf("SetVKSession() err = %v", err)
+	}
+	if !HasVKSession() {
+		t.Fatal("HasVKSession() = false after SetVKSession")
+	}
+	if got := GetVKCookies(); got != "remixsid=abc123; remixnsid=xyz" {
+		t.Fatalf("GetVKCookies() = %q", got)
+	}
+	if err := ClearVKSession(); err != nil {
+		t.Fatalf("ClearVKSession() err = %v", err)
+	}
+	if HasVKSession() {
+		t.Fatal("HasVKSession() = true after ClearVKSession")
+	}
+}
+
+func TestVKSessionSyncWithActiveAccount(t *testing.T) {
+	SetStateDir(t.TempDir())
+	t.Cleanup(func() {
+		clearActiveVKAccount(activeAccount)
+		_ = ClearVKSession()
+		SetStateDir("")
+	})
+
+	// Имитация гонки: SetVKSession между созданием аккаунта и его регистрацией.
+	_, initGen := loadMobileVKSession()
+	acc := vk.NewAccount(vk.AccountConfig{
+		StatePaths: vk.DefaultSessionPaths(),
+	})
+	if err := SetVKSession("remixsid=during_start", "MobileUA"); err != nil {
+		t.Fatalf("SetVKSession() err = %v", err)
+	}
+	registerActiveVKAccount(acc, initGen)
+
+	if got := acc.Cookies(); got != "remixsid=during_start" {
+		t.Fatalf("active account missed concurrent SetVKSession: %q", got)
+	}
+
+	// После очистки активного аккаунта GetVKCookies не должен возвращать устаревший кэш.
+	if err := acc.ClearSession(); err != nil {
+		t.Fatalf("acc.ClearSession() err = %v", err)
+	}
+	if got := GetVKCookies(); got != "" {
+		t.Fatalf("GetVKCookies() = %q after active account cleared, want empty", got)
 	}
 }
 
@@ -206,3 +264,5 @@ func TestTCPModeConfig(t *testing.T) {
 		t.Error("ValidateConfig(tcp+wg) = \"\", want error")
 	}
 }
+
+func (*recorder) OnCaptcha(string, bool) {}

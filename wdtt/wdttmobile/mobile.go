@@ -39,17 +39,27 @@ type Options struct {
 	GoDNS string `json:"go_dns"`
 	// VKAnonPath is the anonymous TURN credential path: "vkcalls" (default) or "legacy".
 	VKAnonPath string `json:"vk_anon_path"`
-	// VKAuthToken is an optional user-provided VK access_token, OAuth redirect URL, or Cookie header (remixsid).
-	VKAuthToken string `json:"vk_auth_token"`
 	// Raw is qWDTT's Raw mode (no WireGuard): Peer is the server's raw port and Listen becomes a local
 	// SOCKS5; the sink then gets "RAWCONF:…" instead of a WireGuard config.
 	Raw bool `json:"raw"`
 	// RawTun (with Raw): no SOCKS — the host builds its TUN from the "RAWCONF:…" the sink gets and hands
 	// the fd over with AttachTunFd. Android only.
 	RawTun bool `json:"raw_tun"`
+	// VKAuthMode: "account" when VKCookies are provided, "anonymous" if explicitly set, else "teams" (VK Teams, no VK login required).
+	VKAuthMode     string `json:"vk_auth_mode"`
+	VKAuthToken    string `json:"vk_auth_token"`
+	VKCookies      string `json:"vk_cookies"`
+	VKUserAgent    string `json:"vk_user_agent"`
+	TeamsCacheFile string `json:"teams_cache_file"`
 }
 
 func (o Options) config() core.Config {
+	authMode := "teams"
+	if strings.TrimSpace(o.VKCookies) != "" || strings.EqualFold(strings.TrimSpace(o.VKAuthMode), "account") {
+		authMode = "account"
+	} else if strings.EqualFold(strings.TrimSpace(o.VKAuthMode), "anonymous") {
+		authMode = "anonymous"
+	}
 	return core.Config{
 		Peer:           o.Peer,
 		VKHashes:       o.VKHashes,
@@ -65,10 +75,10 @@ func (o Options) config() core.Config {
 		GoDNS:          o.GoDNS,
 		VKAnonPath:     o.VKAnonPath,
 		VKAuthToken:    o.VKAuthToken,
+		TeamsCacheFile: o.TeamsCacheFile,
 		RawMode:        o.Raw,
 		RawTunFromHost: o.Raw && o.RawTun,
-		// Anonymous VK only: an account login needs upstream's WebView flow, which no host of ours has.
-		VKAuthMode: "anonymous",
+		VKAuthMode:     authMode,
 	}
 }
 
@@ -79,7 +89,7 @@ var (
 )
 
 // wdttVersion identifies the vendored core: qWDTT release + upstream commit.
-const wdttVersion = "qWDTT 1.4.3 (fae121e)"
+const wdttVersion = "qWDTT 1.5.1 (de48ed1)"
 
 // Version returns the VK-TURN (qWDTT) core version for display in the app's settings.
 func Version() string { return wdttVersion }
@@ -93,6 +103,7 @@ func Start(optionsJSON string, sink ConfigSink) error {
 	if err := json.Unmarshal([]byte(optionsJSON), &opts); err != nil {
 		return err
 	}
+	core.SetVkSession(opts.VKCookies, opts.VKUserAgent)
 	cfg := opts.config()
 	if sink != nil {
 		cfg.OnConfig = func(conf string) { sink.OnConfig(conf) }
@@ -170,16 +181,13 @@ func SetCaptchaSink(sink CaptchaSink) {
 func SetPaused(paused bool) { core.SetPaused(paused) }
 
 // SetDeviceSleep notifies qWDTT when the device sleeps or wakes up.
-// When waking (asleep == false), it resets active sessions so workers immediately
-// acquire fresh TURN allocations without waiting for timeouts.
 func SetDeviceSleep(asleep bool) {
 	if !asleep {
 		core.ResetActiveSessions("device wake")
 	}
 }
 
-// ResetSessions aborts current worker connections to force immediate reconnection
-// (e.g. after iOS sleep/wake or network change).
+// ResetSessions aborts current worker connections to force immediate reconnection.
 func ResetSessions(reason string) {
 	core.ResetActiveSessions(reason)
 }

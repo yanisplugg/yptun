@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/pion/transport/v4"
+	"github.com/pion/transport/v5"
 	"github.com/samosvalishe/free-turn-proxy/internal/netctl"
 )
 
@@ -57,7 +57,7 @@ func (DirectNet) ListenTCP(network string, laddr *net.TCPAddr) (transport.TCPLis
 	if laddr != nil {
 		addr = laddr.String()
 	}
-	l, err := (&net.ListenConfig{Control: netctl.Apply}).Listen(context.Background(), network, addr)
+	l, err := netctl.NoMPTCP(&net.ListenConfig{Control: netctl.Apply}).Listen(context.Background(), network, addr)
 	if err != nil {
 		return nil, err
 	}
@@ -74,6 +74,9 @@ func (DirectNet) Dial(network, address string) (net.Conn, error) {
 }
 
 func (DirectNet) DialUDP(network string, laddr, raddr *net.UDPAddr) (transport.UDPConn, error) {
+	if raddr == nil {
+		return nil, fmt.Errorf("netconn: missing remote UDP address")
+	}
 	d := &net.Dialer{Control: netctl.Apply}
 	if laddr != nil {
 		d.LocalAddr = laddr
@@ -91,6 +94,9 @@ func (DirectNet) DialUDP(network string, laddr, raddr *net.UDPAddr) (transport.U
 }
 
 func (DirectNet) DialTCP(network string, laddr, raddr *net.TCPAddr) (transport.TCPConn, error) {
+	if raddr == nil {
+		return nil, fmt.Errorf("netconn: missing remote TCP address")
+	}
 	d := &net.Dialer{Control: netctl.Apply}
 	if laddr != nil {
 		d.LocalAddr = laddr
@@ -150,7 +156,7 @@ func (d directDialer) Dial(network, address string) (net.Conn, error) {
 }
 
 func (d directListenConfig) Listen(ctx context.Context, network, address string) (net.Listener, error) {
-	return d.ListenConfig.Listen(ctx, network, address)
+	return netctl.NoMPTCP(d.ListenConfig).Listen(ctx, network, address)
 }
 
 func (d directListenConfig) ListenPacket(ctx context.Context, network, address string) (net.PacketConn, error) {

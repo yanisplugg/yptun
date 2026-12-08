@@ -2,9 +2,11 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/workspace"
 	"github.com/samosvalishe/free-turn-proxy/internal/transport/kcpmux"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel"
 	"github.com/samosvalishe/free-turn-proxy/internal/uri"
@@ -33,7 +35,7 @@ type raw struct {
 	ObfTiming  time.Duration
 	GenObfKey  bool
 
-	ManualCaptcha bool
+	VKCookiesFile string
 	Platform      string
 
 	DNSMode    string
@@ -90,7 +92,6 @@ func (r *raw) applyURI(u *uri.Config) {
 	override(&r.Listen, u.Listen)
 	override(&r.DNSMode, u.DNSMode)
 	override(&r.DNSServers, u.DNSServers)
-	r.ManualCaptcha = r.ManualCaptcha || u.ManualCaptcha
 	if u.WGConf != "" {
 		r.TunnelMode = "awg"
 		r.TunnelConfig = u.WGConf
@@ -131,6 +132,12 @@ func assemble(r raw) (*Client, error) {
 		tunnelMTU = tunnel.DefaultMTU
 	}
 
+	links := normalizeVKLinks(r.Links, r.Link)
+	providerName := r.Provider
+	if providerName == ProviderVK && slices.ContainsFunc(links, workspace.IsInvite) {
+		providerName = ProviderWorkspace
+	}
+
 	c := &Client{
 		TURN: TURNOpts{
 			Host:         r.Turn,
@@ -149,11 +156,11 @@ func assemble(r raw) (*Client, error) {
 			Listen: r.Listen,
 			Peer:   r.Peer,
 		},
-		Provider: ProviderOpts{Name: r.Provider},
+		Provider: ProviderOpts{Name: providerName},
 		VK: VKOpts{
-			Links:          normalizeVKLinks(r.Links, r.Link),
+			Links:          links,
 			StreamsPerCred: r.StreamsPerCred,
-			ManualCaptcha:  r.ManualCaptcha,
+			CookiesFile:    strings.TrimSpace(r.VKCookiesFile),
 			Platform:       platform,
 		},
 		DNS: DNSOpts{Mode: r.DNSMode},
@@ -198,6 +205,10 @@ func normalizeVKLinks(links, link string) []string {
 	for _, item := range items {
 		item = strings.TrimSpace(item)
 		if item == "" {
+			continue
+		}
+		if workspace.IsInvite(item) {
+			out = append(out, item)
 			continue
 		}
 		parts := strings.Split(item, "join/")

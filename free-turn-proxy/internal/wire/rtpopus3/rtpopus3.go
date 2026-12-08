@@ -7,7 +7,6 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	mrand "math/rand/v2"
@@ -202,21 +201,7 @@ func (c *Conn) absSendTime() uint32 {
 	return uint32(sec)<<18 | uint32(frac) //nolint:gosec // sec<64, frac<2^18: укладывается в 24 бита
 }
 
-func (c *Conn) WrapInto(dst, payload []byte) (int, error) {
-	if len(dst) < overhead+len(payload) {
-		return 0, errors.New("rtpopus3:dst buffer too small")
-	}
-	copy(dst[headerLen:], payload)
-	return c.WrapInPlace(dst, len(payload))
-}
-
-// WrapInPlace кодирует plaintext из buf[HeaderLen:HeaderLen+plainLen] на месте.
-func (c *Conn) WrapInPlace(buf []byte, plainLen int) (int, error) {
-	wireLen := overhead + plainLen
-	if len(buf) < wireLen {
-		return 0, errors.New("rtpopus3:dst buffer too small")
-	}
-
+func (c *Conn) writeHeader(buf []byte) (nonce, aad []byte) {
 	c.mu.Lock()
 	marker := c.updateAudioState()
 	level := c.audioLevel()
@@ -254,25 +239,45 @@ func (c *Conn) WrapInPlace(buf []byte, plainLen int) (int, error) {
 	copy(buf[28:32], c.sessionID[:])
 	binary.BigEndian.PutUint64(buf[32:headerLen], ctr)
 
-	nonce := buf[28:headerLen]
-	aad := buf[:headerLen]
-	c.state.aead.Seal(buf[headerLen:headerLen], nonce, buf[headerLen:headerLen+plainLen], aad)
+	return buf[28:headerLen], buf[:headerLen]
+}
+
+func (c *Conn) WrapInto(dst, payload []byte) (int, error) {
+	wireLen := overhead + len(payload)
+	if len(dst) < wireLen {
+		return 0, errors.New("rtpopus3:dst buffer too small")
+	}
+	nonce, aad := c.writeHeader(dst)
+	c.state.aead.Seal(dst[headerLen:headerLen], nonce, payload, aad)
 	return wireLen, nil
 }
 
-func (c *Conn) Unwrap(wire, dst []byte) (int, error) {
-	plain, err := c.UnwrapInPlace(wire)
-	if err != nil {
-		return 0, err
-	}
-	if len(plain) > len(dst) {
+func (c *Conn) WrapInPlace(buf []byte, plainLen int) (int, error) {
+	if plainLen < 0 || len(buf) < overhead+plainLen {
 		return 0, errors.New("rtpopus3:dst buffer too small")
 	}
-	copy(dst[:len(plain)], plain)
+	nonce, aad := c.writeHeader(buf)
+	c.state.aead.Seal(buf[headerLen:headerLen], nonce, buf[headerLen:headerLen+plainLen], aad)
+	return overhead + plainLen, nil
+}
+
+func (c *Conn) Unwrap(wire, dst []byte) (int, error) {
+	if len(wire) < overhead {
+		return 0, errors.New("rtpopus3:packet too short")
+	}
+	if len(dst) < len(wire)-overhead {
+		return 0, errors.New("rtpopus3:dst buffer too small")
+	}
+	nonce := wire[28:headerLen]
+	aad := wire[:headerLen]
+	ct := wire[headerLen:]
+	plain, err := c.state.aead.Open(dst[:0], nonce, ct, aad)
+	if err != nil {
+		return 0, fmt.Errorf("rtpopus3:AEAD open: %w", err)
+	}
 	return len(plain), nil
 }
 
-// UnwrapInPlace декодирует wire на месте, возвращая subslice plaintext внутри него.
 func (c *Conn) UnwrapInPlace(wire []byte) ([]byte, error) {
 	if len(wire) < overhead {
 		return nil, errors.New("rtpopus3:packet too short")
@@ -286,29 +291,4 @@ func (c *Conn) UnwrapInPlace(wire []byte) ([]byte, error) {
 		return nil, fmt.Errorf("rtpopus3:AEAD open: %w", err)
 	}
 	return plain, nil
-}
-
-func GenKeyHex() (string, error) {
-	key := make([]byte, KeyLen)
-	if _, err := rand.Read(key); err != nil {
-		return "", fmt.Errorf("rtpopus3:key gen: %w", err)
-	}
-	return hex.EncodeToString(key), nil
-}
-
-func DecodeKey(enabled bool, raw string) ([]byte, error) {
-	if !enabled {
-		return nil, nil
-	}
-	if raw == "" {
-		return nil, errors.New("-obf-profile != none requires -obf-key")
-	}
-	key, err := hex.DecodeString(raw)
-	if err != nil {
-		return nil, fmt.Errorf("-obf-key invalid hex: %w", err)
-	}
-	if len(key) != KeyLen {
-		return nil, fmt.Errorf("-obf-key must decode to %d bytes (got %d)", KeyLen, len(key))
-	}
-	return key, nil
 }

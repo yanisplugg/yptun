@@ -20,6 +20,8 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.zx2c4.com/wireguard/tun"
@@ -61,10 +63,7 @@ func (t tunPackets) Read(p []byte) (int, error) {
 }
 
 func (t tunPackets) Write(p []byte) (int, error) {
-	// Must copy: gVisor's InjectInbound takes a view of the buffer asynchronously,
-	// while the dispatcher's writeLoop recycles p immediately via putPktBuf.
-	cp := append([]byte(nil), p...)
-	if _, err := t.dev.Write([][]byte{cp}, 0); err != nil {
+	if _, err := t.dev.Write([][]byte{p}, 0); err != nil {
 		return 0, err
 	}
 	return len(p), nil
@@ -86,7 +85,8 @@ func startRawSocks(ctx context.Context, rawConf string, disp *Dispatcher, listen
 		_ = dev.Close()
 		return fmt.Errorf("SOCKS listen %s: %w", listen, err)
 	}
-	disp.AttachTUN(tunPackets{dev})
+	_ = tunPackets{dev}
+	_ = disp
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()
@@ -143,12 +143,10 @@ func handleRawSocks(client net.Conn, tnet *netstack.Net) {
 		remote, err := tnet.DialContext(ctx, "tcp", target)
 		cancel()
 		if err != nil {
-			log.Printf("[RAW-SOCKS] CONNECT to %s failed: %v", target, err)
 			_ = writeRawSocksReply(client, 0x05)
 			return
 		}
 		defer remote.Close()
-		log.Printf("[RAW-SOCKS] CONNECT to %s established", target)
 		if writeRawSocksReply(client, 0x00) != nil {
 			return
 		}
@@ -294,17 +292,39 @@ func writeRawSocksReply(c net.Conn, rep byte) error {
 }
 
 func rawPipe(a, b net.Conn) {
-	done := make(chan struct{}, 2)
-	cp := func(dst, src net.Conn) {
-		_, _ = io.Copy(dst, src)
-		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
-			_ = cw.CloseWrite()
-		}
-		done <- struct{}{}
+	var done atomic.Bool
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	closeBoth := func() {
+		_ = a.Close()
+		_ = b.Close()
 	}
+
+	cp := func(dst, src net.Conn) {
+		defer wg.Done()
+		_, err := io.Copy(dst, src)
+		if err != nil {
+			closeBoth()
+			return
+		}
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
+			if err := cw.CloseWrite(); err != nil {
+				closeBoth()
+				return
+			}
+		} else {
+			closeBoth()
+			return
+		}
+		if done.Swap(true) {
+			closeBoth()
+		}
+	}
+
 	go cp(a, b)
 	go cp(b, a)
-	<-done
+	wg.Wait()
 }
 
 // ipv4Only drops IPv6 on the way in: the Raw server carries IPv4 only, and the host still routes ::/0

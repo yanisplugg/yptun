@@ -115,6 +115,9 @@ func listen(cfg *config.Server, addr *net.UDPAddr, logger logx.Logger) (net.List
 			return nil, fmt.Errorf("obf listen: %w", oerr)
 		}
 		listener, err = dtls.NewListenerWithOptions(obfListener, dtlsOpts...)
+		if err != nil {
+			_ = obfListener.Close()
+		}
 	} else {
 		listener, err = dtls.ListenWithOptions("udp", addr, dtlsOpts...)
 	}
@@ -182,13 +185,16 @@ func wireMode(m config.ProxyMode) byte {
 }
 
 func modeName(b byte) string {
-	if b == clientsdb.ModeTCPBond {
+	switch b {
+	case clientsdb.ModeTCPBond:
 		return "tcp-bond"
-	}
-	if b == clientsdb.ModeTCP {
+	case clientsdb.ModeTCP:
 		return string(config.ProxyModeTCP)
+	case clientsdb.ModeUDP:
+		return string(config.ProxyModeUDP)
+	default:
+		return fmt.Sprintf("unknown(%d)", b)
 	}
-	return string(config.ProxyModeUDP)
 }
 
 func handleAccepted(ctx context.Context, logger logx.Logger, db *clientsdb.DB, conn net.Conn, cfg *config.Server, bonds *bond.Server) {
@@ -240,10 +246,11 @@ func handleAccepted(ctx context.Context, logger logx.Logger, db *clientsdb.DB, c
 
 // admitClient: режим клиента обязан совпасть с сервером, ID - быть в allowlist (если он есть).
 func admitClient(cfg *config.Server, db *clientsdb.DB, id string, mode byte) error {
-	if mode == clientsdb.ModeTCPBond {
-		mode = clientsdb.ModeTCP
+	norm := mode
+	if norm == clientsdb.ModeTCPBond {
+		norm = clientsdb.ModeTCP
 	}
-	if want := wireMode(cfg.Proxy.Mode); mode != clientsdb.ModeUnset && mode != want {
+	if want := wireMode(cfg.Proxy.Mode); norm != clientsdb.ModeUnset && norm != want {
 		return fmt.Errorf("mode mismatch: клиент %s, сервер %s - приведите -mode к одному значению",
 			modeName(mode), cfg.Proxy.Mode)
 	}

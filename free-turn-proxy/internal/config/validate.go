@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/samosvalishe/free-turn-proxy/internal/provider/workspace"
 	"github.com/samosvalishe/free-turn-proxy/internal/proxy/bond"
 	"github.com/samosvalishe/free-turn-proxy/internal/transport/kcpmux"
 	"github.com/samosvalishe/free-turn-proxy/internal/tunnel"
@@ -50,7 +51,7 @@ func validateBond(c *Client) error {
 		return nil
 	}
 	groups := 1
-	if c.Provider.Name == ProviderVK {
+	if c.Provider.Name != ProviderDirect {
 		groups = max(len(c.VK.Links), 1)
 	}
 	if c.Proxy.Mode != ProxyModeTCP || c.TURN.N > bond.MaxLanes/groups {
@@ -63,9 +64,19 @@ func validateProvider(c *Client) error {
 	switch c.Provider.Name {
 	case ProviderDirect:
 		return nil
+	case ProviderWorkspace:
+		if len(c.VK.Links) == 0 {
+			return errors.New("workspace: need at least one guest link (-links / -link)")
+		}
+		for _, link := range c.VK.Links {
+			if _, err := workspace.InviteCode(link); err != nil {
+				return err
+			}
+		}
+		return nil
 	case ProviderVK:
 	default:
-		return fmt.Errorf("invalid -provider value %q: must be %s | %s", c.Provider.Name, ProviderVK, ProviderDirect)
+		return fmt.Errorf("invalid -provider value %q: must be %s | %s | %s", c.Provider.Name, ProviderVK, ProviderWorkspace, ProviderDirect)
 	}
 	if len(c.VK.Links) == 0 {
 		return errors.New("vk: need at least one link (-links / -link)")
