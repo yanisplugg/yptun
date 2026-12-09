@@ -149,7 +149,7 @@ func dialTURNConn(ctx context.Context, t turnTarget) (net.PacketConn, io.Closer,
 	if err != nil {
 		return nil, nil, fmt.Errorf("подключение TURN UDP: %w", err)
 	}
-	_ = c.SetReadBuffer(socketBufSize)
-	_ = c.SetWriteBuffer(socketBufSize)
+	_ = c.SetReadBuffer(getSocketBufSize())
+	_ = c.SetWriteBuffer(getSocketBufSize())
 	return &connectedUDPConn{c}, c, nil
 }

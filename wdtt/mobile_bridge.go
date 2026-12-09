@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -90,14 +91,6 @@ func SetVkSession(cookies, ua string) {
 	if strings.TrimSpace(cookies) != "" {
 		setVkUserAuthInput(cookies)
 	}
-}
-
-// ResetActiveSessions triggers a quick pause/resume cycle so workers refresh TURN allocations after wake/network change.
-func ResetActiveSessions(reason string) {
-	log.Printf("[WDTT] Resetting active sessions (%s)...", reason)
-	SetPaused(true)
-	time.Sleep(150 * time.Millisecond)
-	SetPaused(false)
 }
 
 func PushCaptchaResult(token string) {
@@ -337,10 +330,18 @@ func Run(parent context.Context, cfg Config) error {
 			numW = accountMaxWorkers
 		}
 	} else {
-		if numW < workersPerGroup {
-			numW = workersPerGroup
+		if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+			// Cap to 1 group (9 workers) on iOS/Darwin to stay within PacketTunnelProvider's 50 MiB Jetsam limit.
+			if numW > workersPerGroup {
+				log.Printf("[КЛИЕНТ] iOS Jetsam: ограничение воркеров %d -> %d", numW, workersPerGroup)
+				numW = workersPerGroup
+			}
+		} else {
+			if numW < workersPerGroup {
+				numW = workersPerGroup
+			}
+			numW = (numW / workersPerGroup) * workersPerGroup
 		}
-		numW = (numW / workersPerGroup) * workersPerGroup
 	}
 
 	var turnHosts []string
@@ -375,8 +376,8 @@ func Run(parent context.Context, cfg Config) error {
 			return fmt.Errorf("wdtt: listen %s: %w", listen, err)
 		}
 		if uc, ok := localConn.(*net.UDPConn); ok {
-			_ = uc.SetReadBuffer(socketBufSize)
-			_ = uc.SetWriteBuffer(socketBufSize)
+			_ = uc.SetReadBuffer(getSocketBufSize())
+			_ = uc.SetWriteBuffer(getSocketBufSize())
 		}
 		stopLocalConn := context.AfterFunc(ctx, func() { _ = localConn.Close() })
 		defer stopLocalConn()

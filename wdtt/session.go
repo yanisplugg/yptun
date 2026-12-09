@@ -7,6 +7,7 @@ import (
 	"log"
 	"math/rand"
 	"net"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,6 +35,55 @@ const (
 	keepaliveMinSize = 25
 	keepaliveMaxSize = 20 // диапазон добавки к keepaliveMinSize (rand.Intn(20))
 )
+
+var (
+	activeSessionsMu sync.Mutex
+	activeSessions   = make(map[int]context.CancelFunc)
+)
+
+func registerActiveSession(id int, cancel context.CancelFunc) {
+	activeSessionsMu.Lock()
+	defer activeSessionsMu.Unlock()
+	activeSessions[id] = cancel
+}
+
+func unregisterActiveSession(id int) {
+	activeSessionsMu.Lock()
+	defer activeSessionsMu.Unlock()
+	delete(activeSessions, id)
+}
+
+// ResetActiveSessions cancels all active worker sessions so they immediately
+// re-acquire TURN allocations and reconnect (e.g. on iOS device wake or Wi-Fi/LTE switch).
+func ResetActiveSessions(reason string) {
+	activeSessionsMu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(activeSessions))
+	for _, c := range activeSessions {
+		cancels = append(cancels, c)
+	}
+	activeSessionsMu.Unlock()
+
+	log.Printf("[WDTT] Resetting %d active sessions (%s)...", len(cancels), reason)
+	for _, c := range cancels {
+		c()
+	}
+}
+
+// getSocketBufSize caps TURN/UDP socket buffers to 64 KB on iOS/Darwin so PacketTunnelProvider
+// stays safely within Apple's 50 MiB Jetsam memory ceiling.
+func getSocketBufSize() int {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+		return 64 * 1024
+	}
+	return socketBufSize
+}
+
+func getWorkerSendBuf() int {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+		return 32
+	}
+	return workerSendBuf
+}
 
 // obfsDirectConn — net.Conn поверх TURN relay БЕЗ DTLS.
 //
@@ -232,6 +282,8 @@ func RunSession(
 
 	sessCtx, sessCancel := context.WithCancel(ctx)
 	defer sessCancel()
+	registerActiveSession(sessionID, sessCancel)
+	defer unregisterActiveSession(sessionID)
 
 	// Keepalive goroutine (TURN binding request)
 	var sessionWg sync.WaitGroup
@@ -486,7 +538,7 @@ func RunSession(
 	// Регистрация в диспетчере
 	slot := &WorkerSlot{
 		ID:     sessionID,
-		SendCh: make(chan []byte, workerSendBuf),
+		SendCh: make(chan []byte, getWorkerSendBuf()),
 		PrioCh: make(chan []byte, prioBuf),
 	}
 	d.Register(slot)
