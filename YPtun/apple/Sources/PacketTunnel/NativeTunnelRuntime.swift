@@ -28,12 +28,14 @@ final class NativeTunnelRuntime: @unchecked Sendable {
     private let xrayPingSemaphore = DispatchSemaphore(value: 2)
     private var lastSleepAt: Date?
     private var lastRefreshAt: Date?
+    private var lastWatchdogTickAt: Date?
     private var isRefreshing = false
     private var lastPathInitialized = false
     private var lastPathSatisfied = true
     private var lastPrimaryInterface = ""
     private var lastInterfaceKind = ""
     private weak var provider: NEPacketTunnelProvider?
+    private var defaultPathObservation: NSKeyValueObservation?
     private var watchdog: DispatchSourceTimer?
     private var memoryPressureSource: DispatchSourceMemoryPressure?
     private var pathMonitor: NWPathMonitor?
@@ -152,6 +154,8 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         memoryPressureSource = nil
         watchdog?.cancel()
         watchdog = nil
+        defaultPathObservation?.invalidate()
+        defaultPathObservation = nil
         pathMonitor?.cancel()
         pathMonitor = nil
         setActivePlan(nil)
@@ -645,6 +649,29 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         }
         monitor.start(queue: pathQueue)
         pathMonitor = monitor
+
+        // Observe NEProvider.defaultPath directly: inside NEPacketTunnelProvider, NWPathMonitor
+        // often sees only the active utun path, whereas defaultPath tracks the real physical
+        // underlying interface (Wi-Fi <-> LTE/5G) for VLESS, Hysteria2, AWG, and VK-TURN.
+        defaultPathObservation?.invalidate()
+        if let prov = provider {
+            defaultPathObservation = prov.observe(\.defaultPath, options: [.old, .new]) { [weak self] _, change in
+                guard let self,
+                      let newPath = change.newValue ?? nil,
+                      newPath.status == .satisfied else { return }
+                let oldPath = change.oldValue ?? nil
+                guard let oldPath else { return }
+                let switched = (newPath.isExpensive != oldPath.isExpensive) ||
+                    (newPath.status != oldPath.status) ||
+                    !newPath.isEqual(to: oldPath)
+                guard switched else { return }
+                let label = newPath.isExpensive ? "cellular" : "wifi"
+                self.log("NEProvider.defaultPath changed -> \(label)")
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                    self?.refreshProxyAfterNetworkChange(reason: "defaultPath -> \(label)")
+                }
+            }
+        }
     }
 
     /// Soft-restarts active network engines (AmneziaWG / FreeTurn / Turnable / sing-box / xray / mieru / wdtt)
@@ -730,25 +757,36 @@ final class NativeTunnelRuntime: @unchecked Sendable {
             }
             if let proxyToRefresh {
                 self.log("Soft-refreshing proxy core (\(reason))...")
-                do {
-                    switch proxyToRefresh.kind {
-                    case .singBox:
-                        CoreapiSbStop()
-                        try self.callCore { CoreapiSbStart(proxyToRefresh.config, $0) }
-                    case .xray:
-                        CoreapiXrayStop()
-                        try self.startXrayWithIOSLimits(config: proxyToRefresh.config)
-                    case .mieru:
-                        CoreapiMieruStop()
-                        try self.callCore {
-                            CoreapiMieruStart(proxyToRefresh.config, "127.0.0.1:\(proxyToRefresh.listenPort)", $0)
+                var lastErr: Error?
+                for attempt in 1...2 {
+                    do {
+                        switch proxyToRefresh.kind {
+                        case .singBox:
+                            CoreapiSbStop()
+                            Thread.sleep(forTimeInterval: attempt == 1 ? 0.12 : 0.30)
+                            try self.callCore { CoreapiSbStart(proxyToRefresh.config, $0) }
+                        case .xray:
+                            CoreapiXrayStop()
+                            Thread.sleep(forTimeInterval: attempt == 1 ? 0.12 : 0.30)
+                            try self.startXrayWithIOSLimits(config: proxyToRefresh.config)
+                        case .mieru:
+                            CoreapiMieruStop()
+                            Thread.sleep(forTimeInterval: attempt == 1 ? 0.12 : 0.30)
+                            try self.callCore {
+                                CoreapiMieruStart(proxyToRefresh.config, "127.0.0.1:\(proxyToRefresh.listenPort)", $0)
+                            }
                         }
+                        lastErr = nil
+                        break
+                    } catch {
+                        lastErr = error
+                        self.log("Proxy core refresh attempt \(attempt) failed (\(reason)): \(error.localizedDescription)")
                     }
+                }
+                if lastErr == nil {
                     self.resetWatchdogFailures()
                     CoreapiFreeOSMemory()
                     self.log("Proxy core refreshed cleanly (\(reason))")
-                } catch {
-                    self.log("Proxy core refresh failed (\(reason)): \(error.localizedDescription)")
                 }
             }
         }
@@ -1379,9 +1417,24 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         watchdog?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
         resetWatchdogFailures()
+        lock.lock()
+        lastWatchdogTickAt = Date()
+        lock.unlock()
         timer.schedule(deadline: .now() + 5, repeating: 5)
         timer.setEventHandler { [weak self] in
             guard let self else { return }
+            let now = Date()
+            self.lock.lock()
+            let prevTick = self.lastWatchdogTickAt
+            self.lastWatchdogTickAt = now
+            self.lock.unlock()
+            // On iPhone, iOS often suspends PacketTunnelProvider during screen-lock without
+            // calling wake(). A wall-clock jump >= 25s on a 5s timer reliably detects wake.
+            if let prevTick, now.timeIntervalSince(prevTick) >= 25.0 {
+                let gap = Int(now.timeIntervalSince(prevTick))
+                self.log("Detected iOS suspension wake (gap=\(gap)s); refreshing active tunnel")
+                self.refreshProxyAfterNetworkChange(reason: "iOS suspension wake (\(gap)s)")
+            }
             if os_proc_available_memory() < 10 * 1024 * 1024 {
                 CoreapiFreeOSMemory()
             }
