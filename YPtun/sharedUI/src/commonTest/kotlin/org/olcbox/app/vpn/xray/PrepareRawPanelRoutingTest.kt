@@ -108,4 +108,28 @@ class PrepareRawPanelRoutingTest {
         assertEquals(4, out["dns"]!!.jsonObject["hosts"]!!.jsonObject.size)
         assertFalse(out.containsKey("routing") && "full:plain.example" in out["routing"].toString())
     }
+
+    @Test
+    fun extractRawOutboundHostsCollectsEveryBalancerNode() {
+        val balanced = """
+            {
+              "outbounds": [
+                { "tag": "es-ru", "protocol": "vless", "settings": { "vnext": [{ "address": "edge-a.example", "port": 8446 }] } },
+                { "tag": "es-ru-2", "protocol": "trojan", "settings": { "servers": [{ "address": "edge-b.example", "port": 8446 }] } },
+                { "tag": "wg-hop", "protocol": "wireguard", "settings": { "endpoints": [{ "address": "wg.example:51820" }] } },
+                { "tag": "local-socks", "protocol": "socks", "settings": { "servers": [{ "address": "127.0.0.1", "port": 1080 }] } },
+                { "tag": "direct", "protocol": "freedom" },
+                { "tag": "block", "protocol": "blackhole" }
+              ],
+              "routing": {
+                "rules": [{ "type": "field", "network": "tcp,udp", "balancerTag": "QFP_ES_AUTO" }],
+                "balancers": [{ "tag": "QFP_ES_AUTO", "selector": ["es-ru"], "strategy": { "type": "leastLoad" } }]
+              }
+            }
+        """.trimIndent()
+        assertEquals(
+            listOf("edge-a.example", "edge-b.example", "wg.example"),
+            XrayConfig.extractRawOutboundHosts(balanced)
+        )
+    }
 }
