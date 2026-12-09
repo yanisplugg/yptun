@@ -721,8 +721,15 @@ class DesktopVpnManager private constructor(
                     // so they come from the decoded [endpoint] table. The client dials them from its
                     // own subprocess, which has no VpnService.protect() equivalent here.
                     addAll(org.olcbox.app.vpn.desktop.DesktopTrustTunnel.endpointHosts(profile.ttConfig))
-                } else if (profile.server.isNotBlank() && profile.server != "127.0.0.1") {
-                    add(profile.server)
+                } else {
+                    if (!profile.rawXrayConfig.isNullOrBlank()) {
+                        // A raw JSON subscription with balancers (e.g. leastLoad across multiple nodes)
+                        // dials every outbound's upstream server, while profile.server holds only the first.
+                        addAll(org.olcbox.app.vpn.xray.XrayConfig.extractRawOutboundHosts(profile.rawXrayConfig!!))
+                    }
+                    if (profile.server.isNotBlank() && profile.server != "127.0.0.1") {
+                        add(profile.server)
+                    }
                 }
                 awgEndpointHost(profile)?.let { add(it) }
             }
