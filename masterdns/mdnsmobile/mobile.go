@@ -50,7 +50,7 @@ const (
 const (
 	defaultPoolWant        = 10
 	defaultPoolConcurrency = 150
-	defaultPoolDuplicate   = 3
+	defaultPoolDuplicate   = 1
 	defaultPreTestDomain   = "www.google.com"
 	defaultPreTestRecord   = "a"
 	smartPoolConfigFile    = "smart_pool.json"
@@ -60,14 +60,15 @@ const (
 // SmartPoolConfig optionally lives in <workDir>/smart_pool.json so Android/Desktop/iOS hosts can
 // tune Smart Pool without breaking existing gomobile/C signatures.
 type SmartPoolConfig struct {
-	Enabled       *bool  `json:"enabled,omitempty"`
-	LoadBalance   string `json:"load_balance,omitempty"`
-	Want          int    `json:"want,omitempty"`
-	Country       string `json:"country,omitempty"`
-	PreTestDomain string `json:"pretest_domain,omitempty"`
-	PreTestRecord string `json:"pretest_record,omitempty"`
-	Duplicate     int    `json:"duplicate,omitempty"`
-	FailFast      *bool  `json:"fail_fast,omitempty"`
+	Enabled            *bool  `json:"enabled,omitempty"`
+	LoadBalance        string `json:"load_balance,omitempty"`
+	Want               int    `json:"want,omitempty"`
+	Country            string `json:"country,omitempty"`
+	PreTestDomain      string `json:"pretest_domain,omitempty"`
+	PreTestRecord      string `json:"pretest_record,omitempty"`
+	Duplicate          int    `json:"duplicate,omitempty"`
+	FailFast           *bool  `json:"fail_fast,omitempty"`
+	DownloadPollWindow int    `json:"download_poll_window,omitempty"`
 }
 
 // SocketProtector lets the host (Android VpnService) exclude the tunnel's DNS sockets from the VPN
@@ -216,6 +217,7 @@ func (c *MasterDnsClient) SetResolverBalancingStrategy(strategy int) {
 }
 
 // SetPacketDuplication sets PACKET_DUPLICATION_COUNT (and SETUP_PACKET_DUPLICATION_COUNT); 0 keeps default.
+// In SmartPool mode, the count applies to separate submissions of download ACKs.
 func (c *MasterDnsClient) SetPacketDuplication(count int) {
 	if c == nil || count < 0 || count > 10 {
 		return
@@ -354,6 +356,7 @@ func (c *MasterDnsClient) Start() error {
 	smartPoolActive := (spCfg.Enabled != nil && *spCfg.Enabled) || dnspool.NeedsSmartPool(c.resolvers)
 
 	var (
+		poolCopies int
 		pool       *dnspool.Pool
 		candidates []dnspool.Candidate
 		effective  = c.resolvers
@@ -384,6 +387,7 @@ func (c *MasterDnsClient) Start() error {
 		if dup <= 0 {
 			dup = defaultPoolDuplicate
 		}
+		poolCopies = dup
 		failFast := true
 		if spCfg.FailFast != nil {
 			failFast = *spCfg.FailFast
@@ -393,8 +397,9 @@ func (c *MasterDnsClient) Start() error {
 		var err error
 		pool, err = dnspool.StartPool(poolLog, dnspool.PoolOptions{
 			LoadBalance: spCfg.LoadBalance,
-			Duplicate:   dup,
-			FailFast:    failFast,
+			// Pool fan-out only returns one answer. The client submits ACK copies separately.
+			Duplicate: 1,
+			FailFast:  failFast,
 		}, dnspool.ProtectedDialFunc())
 		if err != nil {
 			netutil.SetProtectFD(nil)
@@ -403,7 +408,7 @@ func (c *MasterDnsClient) Start() error {
 		effective = []string{pool.Addr()}
 	}
 
-	if err := c.writeConfigFilesForResolvers(effective, smartPoolActive); err != nil {
+	if err := c.writeConfigFilesForResolvers(effective, smartPoolActive, spCfg.DownloadPollWindow); err != nil {
 		if pool != nil {
 			_ = pool.Close()
 		}
@@ -419,6 +424,7 @@ func (c *MasterDnsClient) Start() error {
 		netutil.SetProtectFD(nil)
 		return fmt.Errorf("masterdns: %w", err)
 	}
+	app.SetSmartPoolCopies(poolCopies)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -656,12 +662,12 @@ func (c *MasterDnsClient) LastError() string {
 // writeConfigFiles materialises the resolver list and JSON config for direct (non-SmartPool) mode.
 // Kept as a zero-arg helper for existing unit tests; Start calls writeConfigFilesForResolvers.
 func (c *MasterDnsClient) writeConfigFiles() error {
-	return c.writeConfigFilesForResolvers(c.resolvers, false)
+	return c.writeConfigFilesForResolvers(c.resolvers, false, 0)
 }
 
 // writeConfigFilesForResolvers materialises client_resolvers.txt and client_config.json.
 // Caller holds c.mu.
-func (c *MasterDnsClient) writeConfigFilesForResolvers(effectiveResolvers []string, smartPoolActive bool) error {
+func (c *MasterDnsClient) writeConfigFilesForResolvers(effectiveResolvers []string, smartPoolActive bool, poolDownloadPollWindow int) error {
 	if err := os.MkdirAll(c.workDir, 0o700); err != nil {
 		return fmt.Errorf("masterdns: work dir: %w", err)
 	}
@@ -684,17 +690,20 @@ func (c *MasterDnsClient) writeConfigFilesForResolvers(effectiveResolvers []stri
 		"SOCKS5_USER":                     c.socksUser,
 		"SOCKS5_PASS":                     c.socksPass,
 		"LOCAL_DNS_ENABLED":               false,
-		"LOCAL_DNS_CACHE_PERSIST_TO_FILE":       false,
-		"SAVE_MTU_SERVERS_TO_FILE":              false,
-		"LOG_LEVEL":                             c.logLevel,
+		"LOCAL_DNS_CACHE_PERSIST_TO_FILE": false,
+		"SAVE_MTU_SERVERS_TO_FILE":        false,
+		"LOG_LEVEL":                       c.logLevel,
 		// Do not pack multiple ACKs into one DNS query: every upstream query is a downstream
 		// response slot on the server, so batching ACKs caps multi-stream and pipelined downloads.
 		"MAX_PACKETS_PER_BATCH":                 1,
+		"DOWNLOAD_POLL_WINDOW":                  4,
 		"PING_AGGRESSIVE_INTERVAL_SECONDS":      0.05,
 		"DISPATCHER_IDLE_POLL_INTERVAL_SECONDS": 0.002,
 		"RX_TX_WORKERS":                         8,
 	}
 	if smartPoolActive {
+		// Recursive resolvers can rate-limit bursts of independent queries.
+		cfg["DOWNLOAD_POLL_WINDOW"] = poolDownloadPollWindow
 		// Behind Smart Pool the MasterDNS client sees one local 127.0.0.1 endpoint; packet fan-out
 		// happens inside the pool (SpreadCount), so keep client duplication at 1 to avoid redundant
 		// loopback copies.

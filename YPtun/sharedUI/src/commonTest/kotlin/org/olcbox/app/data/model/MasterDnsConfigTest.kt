@@ -98,7 +98,7 @@ class MasterDnsConfigTest {
     @Test
     fun `uri parser supports resolvers auto and smart pool tuning`() {
         val parsed = MasterDnsUriParser.parse(
-            "masterdns://v1?domains=v.example.com&key=abc&enc=1&resolvers=auto&sp_lb=lowest_latency&sp_want=16&sp_country=ru#DNS"
+            "masterdns://v1?domains=v.example.com&key=abc&enc=1&resolvers=auto&sp_lb=lowest_latency&sp_want=16&sp_country=ru&sp_poll=2#DNS"
         )
         assertNotNull(parsed)
         assertEquals("DNS", parsed.name)
@@ -107,5 +107,7 @@ class MasterDnsConfigTest {
         assertEquals(MasterDnsConfig.SMART_POOL_LB_LOWEST_LATENCY, parsed.config.smartPoolLoadBalance)
         assertEquals(16, parsed.config.smartPoolWant)
         assertEquals("RU", parsed.config.smartPoolCountry)
+        assertEquals(2, parsed.config.smartPoolDownloadPollWindow)
+        assertTrue(parsed.config.smartPoolConfigJson().contains("\"download_poll_window\":2"))
     }
 }

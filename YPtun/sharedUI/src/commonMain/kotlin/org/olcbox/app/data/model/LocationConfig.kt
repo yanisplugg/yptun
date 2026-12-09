@@ -534,6 +534,8 @@ data class MasterDnsConfig(
     /** Optional ISO country code (e.g. `RU`) prioritized during `auto` discovery. */
     @SerialName("smart_pool_country")
     val smartPoolCountry: String = "",
+    @SerialName("smart_pool_download_poll_window")
+    val smartPoolDownloadPollWindow: Int = 0,
 ) {
     /** True when the tunnel has everything it needs to connect. */
     fun isComplete(): Boolean =
@@ -596,6 +598,7 @@ data class MasterDnsConfig(
         smartPoolLoadBalance = normalizeSmartPoolLb(smartPoolLoadBalance),
         smartPoolWant = smartPoolWant.coerceIn(1, 50),
         smartPoolCountry = smartPoolCountry.trim().uppercase().take(8),
+        smartPoolDownloadPollWindow = smartPoolDownloadPollWindow.coerceIn(0, 16),
     )
 
     /** Serializes Smart Pool settings for `<workDir>/smart_pool.json` consumed by `mdnsmobile`. */
@@ -613,6 +616,9 @@ data class MasterDnsConfig(
             append("\"country\":\"").append(country).append('"')
             if (dup > 0) {
                 append(",\"duplicate\":").append(dup)
+            }
+            if (smartPoolDownloadPollWindow > 0) {
+                append(",\"download_poll_window\":").append(smartPoolDownloadPollWindow.coerceAtMost(16))
             }
             append('}')
         }

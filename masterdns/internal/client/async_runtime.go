@@ -541,7 +541,7 @@ func (c *Client) asyncPlanEncodeWorker(ctx context.Context, id int) {
 			}
 
 			targetCount := task.dupCount
-			if targetCount < 1 {
+			if targetCount < 1 || isDownloadPoll(task.opts.PacketType, task.opts.SequenceNum) {
 				targetCount = 1
 			}
 
@@ -761,6 +761,10 @@ func (c *Client) asyncWriterWorker(ctx context.Context, id int, conn *net.UDPCon
 	defer c.asyncWG.Done()
 	c.log.Debugf("\U0001F680 <green>Writer Worker <cyan>#%d</cyan> started</green>", id)
 	var lastDeadline time.Time
+	var pendingCopies chan struct{}
+	if c.smartPoolCopies > 1 {
+		pendingCopies = make(chan struct{}, 64)
+	}
 	localAddr := ""
 	if conn != nil && conn.LocalAddr() != nil {
 		localAddr = conn.LocalAddr().String()
@@ -789,6 +793,10 @@ func (c *Client) asyncWriterWorker(ctx context.Context, id int, conn *net.UDPCon
 				if frame.addr == nil || len(frame.packet) == 0 {
 					continue
 				}
+				if task.item != nil && isDownloadPoll(task.item.PacketType, task.item.SequenceNum) &&
+					!c.pingManager.startDownloadPoll(task.item.SequenceNum, frame.packet, frame.addr.String(), localAddr, now) {
+					continue
+				}
 				if _, err := conn.WriteToUDP(frame.packet, frame.addr); err == nil {
 					c.balancer.TrackResolverSend(
 						frame.packet,
@@ -798,12 +806,36 @@ func (c *Client) asyncWriterWorker(ctx context.Context, id int, conn *net.UDPCon
 						now,
 						c.tunnelPacketTimeout,
 					)
+					if pendingCopies != nil && task.item != nil && task.item.PacketType == Enums.PACKET_STREAM_DATA_ACK &&
+						frame.addr.IP.IsLoopback() {
+						rtt, _ := c.balancer.AverageRTT(frame.serverKey)
+						scheduleSmartPoolCopies(ctx, conn, frame, c.smartPoolCopies, rtt, pendingCopies)
+					}
 				}
 			}
 			if !task.wasPacked && task.selected != nil {
 				task.selected.ReleaseTXPacket(task.item)
 			}
 		}
+	}
+}
+
+// Give each copy its own pool submission so the relay's first-response rule
+// cannot discard a later DNS answer carrying another MasterDNS packet.
+func scheduleSmartPoolCopies(ctx context.Context, conn *net.UDPConn, frame encodedOutboundDatagram, count int, rtt time.Duration, pending chan struct{}) {
+	spacing := time.Duration(min(max(int(rtt/(4*time.Millisecond)), 2), 15)) * time.Millisecond
+	for copyIndex := 1; copyIndex < count; copyIndex++ {
+		select {
+		case pending <- struct{}{}:
+		default:
+			return
+		}
+		time.AfterFunc(time.Duration(copyIndex)*spacing, func() {
+			defer func() { <-pending }()
+			if ctx.Err() == nil {
+				_, _ = conn.WriteToUDP(frame.packet, frame.addr)
+			}
+		})
 	}
 }
 
@@ -883,6 +915,9 @@ func (c *Client) handleInboundPacket(data []byte, addr *net.UDPAddr, localAddr s
 	if err != nil {
 		if errors.Is(err, DnsParser.ErrTXTAnswerMissing) {
 			receivedAt := time.Now()
+			if c.cfg.DownloadPollWindow > 0 {
+				c.pingManager.observeDownloadReply(data, addr.String(), localAddr, nil, receivedAt)
+			}
 			if parsed, parseErr := DnsParser.ParsePacketLite(data); parseErr == nil && parsed.Header.RCode != 0 {
 				c.balancer.TrackResolverFailure(
 					data,
@@ -907,11 +942,12 @@ func (c *Client) handleInboundPacket(data []byte, addr *net.UDPAddr, localAddr s
 		return
 	}
 
+	receivedAt := time.Now()
 	c.balancer.TrackResolverSuccess(
 		data,
 		addr,
 		localAddr,
-		time.Now(),
+		receivedAt,
 		0,
 	)
 	// if c.log != nil && c.log.Enabled(logger.LevelDebug) && vpnPacket.PacketType != Enums.PACKET_PONG {
@@ -925,6 +961,9 @@ func (c *Client) handleInboundPacket(data []byte, addr *net.UDPAddr, localAddr s
 
 	// 2. Notify activity monitor (PingManager)
 	c.NotifyPacket(vpnPacket.PacketType, true)
+	if c.cfg.DownloadPollWindow > 0 {
+		c.pingManager.observeDownloadReply(data, addr.String(), localAddr, &vpnPacket, receivedAt)
+	}
 
 	// 3. Queue deterministic non-data ACKs before any handler logic runs.
 	if handled := c.preprocessInboundPacket(vpnPacket); handled {

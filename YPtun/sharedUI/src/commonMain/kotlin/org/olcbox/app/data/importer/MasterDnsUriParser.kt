@@ -48,6 +48,7 @@ object MasterDnsUriParser {
             smartPoolLoadBalance = q["sp_lb"].orEmpty(),
             smartPoolWant = q["sp_want"]?.toIntOrNull() ?: MasterDnsConfig.DEFAULT_SMART_POOL_WANT,
             smartPoolCountry = q["sp_country"].orEmpty(),
+            smartPoolDownloadPollWindow = q["sp_poll"]?.toIntOrNull() ?: 0,
         ).normalized()
         return if (config.isComplete()) MasterDnsLink(name, config) else null
     }

@@ -74,6 +74,9 @@ func TestWriteConfigFilesProducesALoadableConfig(t *testing.T) {
 	if cfg["RESOLVER_BALANCING_STRATEGY"] != float64(4) || cfg["PACKET_DUPLICATION_COUNT"] != float64(3) {
 		t.Fatalf("tuning not applied: %v / %v", cfg["RESOLVER_BALANCING_STRATEGY"], cfg["PACKET_DUPLICATION_COUNT"])
 	}
+	if cfg["DOWNLOAD_POLL_WINDOW"] != float64(4) {
+		t.Fatalf("download poll window = %v, want 4", cfg["DOWNLOAD_POLL_WINDOW"])
+	}
 }
 
 // Blank credentials mean "no auth", which is what the internal chain port needs: the core dials it
@@ -140,7 +143,7 @@ func TestSmartPoolConfigResolutionAndWriteConfig(t *testing.T) {
 	}
 
 	// Simulate Start writing the client config against SmartPool's local listener.
-	if err := client.writeConfigFilesForResolvers([]string{"127.0.0.1:53535"}, true); err != nil {
+	if err := client.writeConfigFilesForResolvers([]string{"127.0.0.1:53535"}, true, resolved.DownloadPollWindow); err != nil {
 		t.Fatalf("writeConfigFilesForResolvers: %v", err)
 	}
 	rawResolvers, err := os.ReadFile(filepath.Join(dir, "client_resolvers.txt"))
@@ -156,5 +159,7 @@ func TestSmartPoolConfigResolutionAndWriteConfig(t *testing.T) {
 	if cfg["PACKET_DUPLICATION_COUNT"] != float64(1) {
 		t.Fatalf("PACKET_DUPLICATION_COUNT in smartPool mode = %v, want 1", cfg["PACKET_DUPLICATION_COUNT"])
 	}
+	if cfg["DOWNLOAD_POLL_WINDOW"] != float64(0) {
+		t.Fatalf("download poll window in SmartPool mode = %v, want 0", cfg["DOWNLOAD_POLL_WINDOW"])
+	}
 }
-
