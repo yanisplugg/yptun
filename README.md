@@ -48,19 +48,16 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## Что нового в 3.7.0
+## Что нового в 4.0.2
 
 | | |
 |---|---|
-| **Cloudflare WARP для JSON-подписок** | Клиентская сторона: каждый прокси подписки идёт через WARP; серверная — выход через WARP с UDP-релеем. Android и ПК, WireGuard и AmneziaWG. |
-| **Бесплатные серверы + WARP** | WARP для каждого найденного сервера или сразу для всех: AmneziaWG для российских, WireGuard для остальных. |
-| **Движок AmneziaWG / WireGuard** | Выбор протокола, конфиг wg-quick или файлом; тумблер «Разрешить редактирование конфигураций» открывает все параметры (Jc, S1–S4, H1–H4, I1–I5, MTU, DNS…) отдельными полями. |
-| **Поиск бесплатных серверов в фоне** | Кнопка «В фон», автообновление по расписанию, остановка с сохранением найденного (#72), закрепление сервера, лимиты 2500 и 5000. |
-| **Пинг и подписки** | Пауза, продолжение и перезапуск пинга с прогрессом; ссылку подписки можно посмотреть и поменять, закрепления и папки переезжают (#71); каскад для всей подписки. |
-| **Приватность** | Новая страница: отчёт ProviderID (#69), User-Agent подписки, данные об устройстве и свой HWID (#70); при проверке обновлений HWID на GitHub не уходит. |
-| **Маршрутизация и ядра** | `geosite:telegram` включает адреса дата-центров Telegram (#68); OpenFlux 0.13.0 (Avito, несколько транспортов в сессии, #66); понятнее ошибки csqtt (#67); на ПК можно сменить порт SOCKS5. |
-| **Меньше нагрузки** | Автообновление бесплатных серверов только при открытом окне, мягкий лимит памяти ядер Go, рабочие потоки VPN — на менее мощных ядрах CPU. |
-| **Исправления** | Зеркало при недоступном API Cloudflare WARP; серверный WARP AmneziaWG без пакетов I1–I5; обновление по дельте на ПК; списки больше не прыгают в начало. |
+| **Обновлённые ядра и Rust-ядро** | `free-turn-proxy` **5.1.0** (гостевой режим VK Workspace), `qWDTT` **1.5.1** (режим VK Teams, без логина в VK), `Turnable` **0.9.0**, `sing-box` **1.14.4** и общее Rust-ядро (`yptun-core`). |
+| **Zapret 2 (Android, Windows, Linux)** | Non-root и Root (NFQUEUE) режимы десинхронизации DPI, пресеты ALT, стратегии SNI-Hole / IP_TTL Disorder и автоподбор стратегии. |
+| **Новые протоколы и ручное создание** | Ручное создание конфигураций для **Hysteria2**, **NaiveProxy** и **SSTP**, плюс поддержка **OpenVPN** и **Mieru**. |
+| **iOS (TestFlight)** | Нативный `NEPacketTunnelProvider` под лимит памяти 50 МБ Jetsam, поддержка OpenVPN и AmneziaWG 1.5/2.0, режим qWDTT Raw и восстановление соединения при смене Wi-Fi ↔ LTE. |
+| **GeoIP / GeoSite и маршрутизация** | Автоматическая очистка отсутствующих селекторов `geosite:`/`geoip:` в Xray, дефолты `runetfreedom` на ПК, исправление каскада WARP на мобильной сети. |
+| **Интерфейс и исправления** | Полная поддержка эмодзи на Windows/Linux/Android, рендер 144 Гц на ПК, fallback ручной капчи в Turnable, исправления OpenFlux-ссылок и фоновой работы. |
 
 ---
 
@@ -72,8 +69,9 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 | [sing-box](https://github.com/SagerNet/sing-box) | 1.14.4 | OpenVPN, Hysteria2, TUN, маршрутизация |
 | [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go | обфусцированный WireGuard |
 | [olcRTC](https://github.com/ghostlane-project/olcrtc) | форк ghostlane | трафик поверх видеозвонков |
-| [free-turn-proxy (VK-TURN)](https://github.com/samosvalishe/free-turn-proxy) | 1.3.2 | туннель через звонки VK |
-| [qWDTT](https://github.com/SpaceNeuroX/proxy-turn-vk-android) | 1.4.4 | вариант TURN-туннеля |
+| [free-turn-proxy (VK-TURN)](https://github.com/samosvalishe/free-turn-proxy) | 5.1.0 | туннель через звонки VK / VK Workspace |
+| [qWDTT](https://github.com/SpaceNeuroX/proxy-turn-vk-android) | 1.5.1 | вариант TURN-туннеля (VK Teams) |
+| [Turnable](https://github.com/theairblow/turnable) | 0.9.0 | TURN-релей с поддержкой WireGuard |
 | [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN) | — | DNS-туннель |
 | [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.13.0 (4f9c786) | транспорт через Яндекс Документы / MAX |
 | [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.1.11 | протокол Trust Tunnel |
@@ -319,7 +317,7 @@ PR и issue приветствуются. Перед началом заглян
 - Коммиттеры и ревьюеры: [участники репозитория](https://github.com/yanisplugg/yptun/graphs/contributors)
 - Утверждение подписи: [владелец репозитория](https://github.com/yanisplugg)
 
-Конфиденциальность: приложение само не передаёт данные в другие сетевые системы, кроме тех, что выбрал пользователь (его серверы, подписки, выбранные им сервисы подключения), и проверки обновлений на GitHub. Подробности — в разделе [«Разрешения и зачем они нужны»](#разрешения-и-зачем-они-нужны).
+Конфиденциальность: приложение само не передаёт данные в другие сетевые системы, кроме тех, что выбрал пользователь (его серверы, подписки, выбранные им сервисы подключения), и проверки обновлений на GitHub. Подробности — в [политике приватности](PRIVACY.md), [архитектуре iOS](docs/ios.md) и разделе [«Разрешения и зачем они нужны»](#разрешения-и-зачем-они-нужны).
 
 ## Лицензия
 
