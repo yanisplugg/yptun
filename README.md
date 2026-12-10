@@ -48,16 +48,16 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## Что нового в 4.0.2
+## Что нового в 4.0.3
 
 | | |
 |---|---|
-| **Обновлённые ядра и Rust-ядро** | `free-turn-proxy` **5.1.0** (гостевой режим VK Workspace), `qWDTT` **1.5.1** (режим VK Teams, без логина в VK), `Turnable` **0.9.0**, `sing-box` **1.14.4** и общее Rust-ядро (`yptun-core`). |
-| **Zapret 2 (Android, Windows, Linux)** | Non-root и Root (NFQUEUE) режимы десинхронизации DPI, пресеты ALT, стратегии SNI-Hole / IP_TTL Disorder и автоподбор стратегии. |
-| **Новые протоколы и ручное создание** | Ручное создание конфигураций для **Hysteria2**, **NaiveProxy** и **SSTP**, плюс поддержка **OpenVPN** и **Mieru**. |
-| **iOS (TestFlight)** | Нативный `NEPacketTunnelProvider` под лимит памяти 50 МБ Jetsam, поддержка OpenVPN и AmneziaWG 1.5/2.0, режим qWDTT Raw и восстановление соединения при смене Wi-Fi ↔ LTE. |
-| **GeoIP / GeoSite и маршрутизация** | Автоматическая очистка отсутствующих селекторов `geosite:`/`geoip:` в Xray, дефолты `runetfreedom` на ПК, исправление каскада WARP на мобильной сети. |
-| **Интерфейс и исправления** | Полная поддержка эмодзи на Windows/Linux/Android, рендер 144 Гц на ПК, fallback ручной капчи в Turnable, исправления OpenFlux-ссылок и фоновой работы. |
+| **MasterDNS Smart Pool (`resolvers=auto`)** | Автопоиск и пробинг DNS-резолверов, отключение батчинга ACK и адаптивный polling — ускорение DNS-туннеля в 2–3× (#97). |
+| **olcRTC (Ghostlane) v0.17.0** | Добавлены провайдеры **DION** (`vp8channel`) и **Контур Толк** (`datachannel`) (#98). |
+| **qWDTT 1.5.1 и free-turn-proxy 5.1.0** | Режим маскировки **«Голос + видео (unified)»**, выбор провайдера VK Teams / VK Calls (#102), гостевой VK WorkSpace и исправление `qWDTT` Raw SOCKS5 (`netstack` → `Dispatcher`). |
+| **Управление сервером с клиента** | Кнопки перезагрузки, обновления/переустановки и удаления с VPS для всех 8 серверных движков (#100). |
+| **iOS (TestFlight)** | Нативный `NEPacketTunnelProvider` под лимит 50 МБ Jetsam, `NEProvider.defaultPath` + детектор сна для стабильного Wi-Fi ↔ LTE, MasterDNS Smart Pool, OpenVPN и AmneziaWG 1.5/2.0. |
+| **Платформы и исправления** | Встроенный мини-браузер VK-авторизации на ПК, автоочистка удалённых приложений в Split Tunneling на Android (#99), фикс `libjpeg62-turbo` для `.deb` на Ubuntu 24.04 (#103) и санитайзер `geosite:`/`geoip:` в Xray. |
 
 ---
 
