@@ -45,19 +45,16 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## 3.7.0 新功能
+## 4.0.3 新功能
 
 | | |
 |---|---|
-| **适用于 JSON 订阅的 Cloudflare WARP** | 客户端：订阅中的每个代理都经由 WARP；服务端：出口经 WARP 并带 UDP 中继。支持 Android 与桌面端、WireGuard 与 AmneziaWG。 |
-| **免费服务器 + WARP** | 可为每个找到的服务器或全部启用 WARP：俄罗斯服务器用 AmneziaWG，其余用 WireGuard。 |
-| **AmneziaWG / WireGuard 引擎** | 可选协议，支持 wg-quick 配置或文件；开启“允许编辑配置”后，所有参数（Jc、S1–S4、H1–H4、I1–I5、MTU、DNS…）以独立字段显示。 |
-| **后台搜索免费服务器** | “转入后台”按钮、定时自动更新、停止并保留已找到的结果（#72）、固定服务器、2500 与 5000 的上限。 |
-| **Ping 与订阅** | Ping 可暂停、继续、重启并显示进度；可查看并更换订阅链接，固定项和文件夹随之迁移（#71）；整个订阅可设置级联。 |
-| **隐私** | 新页面：ProviderID 报告（#69）、订阅 User-Agent、设备数据与自定义 HWID（#70）；检查更新时不会向 GitHub 发送 HWID。 |
-| **路由与内核** | `geosite:telegram` 包含 Telegram 数据中心地址（#68）；OpenFlux 0.13.0（Avito、单会话多传输，#66）；csqtt 错误提示更清晰（#67）；桌面端可修改 SOCKS5 端口。 |
-| **更省电** | 免费服务器自动更新仅在窗口打开时进行，Go 内核设置软内存上限，VPN 工作线程固定在较慢的 CPU 核心上。 |
-| **修复** | Cloudflare WARP API 不可用时使用镜像；服务端 WARP AmneziaWG 不再发送 I1–I5 包；桌面端增量更新；列表不再跳回顶部。 |
+| **MasterDNS Smart Pool（`resolvers=auto`）** | 自动发现与探测 DNS 解析器，禁用 ACK 批处理并启用自适应轮询 —— DNS 隧道吞吐提升 2–3×（#97）。 |
+| **olcRTC（Ghostlane）v0.17.0** | 新增 **DION**（`vp8channel`）与 **Kontur Talk**（`datachannel`）提供方（#98）。 |
+| **qWDTT 1.5.1 与 free-turn-proxy 5.1.0** | 新增 **语音 + 视频（unified）** RTP 伪装模式、VK Teams / VK Calls 提供方切换（#102）、VK WorkSpace 访客模式，并修复 `qWDTT` Raw SOCKS5 转发。 |
+| **客户端 VPS 服务端管理** | 为全部 8 种服务端安装器新增重启、更新/重装与卸载按钮（#100）。 |
+| **更多协议与 iOS（TestFlight）** | 支持手动创建 **Hysteria2**、**NaiveProxy**、**SSTP** 与 **OpenVPN**；iOS 原生 `NEPacketTunnelProvider` 适配 50 MiB Jetsam 内存上限及 Wi-Fi ↔ LTE 切换恢复。 |
+| **平台与路由修复** | Xray 自动清理缺失的 `geosite:`/`geoip:` 规则，Android 分应用自动清理已卸载应用（#99），修复 Ubuntu 24.04 `.deb` 的 `libjpeg62-turbo` 依赖（#103）。 |
 
 ---
 
