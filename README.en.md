@@ -45,16 +45,16 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 
 ---
 
-## What's new in 4.0.2
+## What's new in 4.0.3
 
 | | |
 |---|---|
-| **Updated cores & shared Rust core** | **sing-box 1.14.4**, **Xray-core**, **free-turn-proxy v5.1.0**, **qWDTT v1.5.1**, **Turnable v0.9.0**, and unified Rust core architecture (`yptun-core` / `yptun-ffi`) across desktop and Apple platforms. |
-| **iOS NetworkExtension & TestFlight** | Native Swift/Rust `NEPacketTunnelProvider` runtime tuned for iOS 50 MiB Jetsam memory limits, OpenVPN & AmneziaWG 1.5/2.0 support, seamless Wi-Fi ↔ LTE recovery, and qWDTT Raw mode. |
-| **More protocols & manual setup** | Manual configuration creation for **Hysteria2**, **NaiveProxy**, **SSTP**, **OpenVPN**, and **Mieru**, plus full emoji support across Windows, Linux, and Android. |
-| **Zapret 2 DPI bypass (Android / Desktop)** | Non-root and root DPI desynchronization presets (ALT profiles, SNI-hole disorder, IP_TTL disorder, auto-probe) for Windows, Linux, and Android. |
-| **GeoIP / GeoSite & routing** | Sanitized `geosite:` / `geoip:` selectors with `runetfreedom` defaults, Happ-compatible routing profiles, and cellular WARP cascade fixes. |
-| **Optional relay & free-node tooling** | Optional TURN relay session auth and fast batch-verified free server search (note: for high-risk threat models, always prefer self-hosted Xray/Reality, sing-box, or AmneziaWG nodes). |
+| **MasterDNS Smart Pool (`resolvers=auto`)** | Automatic DNS resolver discovery and probing, disabled ACK batching, and adaptive polling — 2–3× faster DNS tunnel throughput (#97). |
+| **olcRTC (Ghostlane) v0.17.0** | Added **DION** (`vp8channel`) and **Kontur Talk** (`datachannel`) providers (#98). |
+| **qWDTT 1.5.1 & free-turn-proxy 5.1.0** | Added **Voice + video (unified)** RTP camouflage, VK Teams / VK Calls provider selector (#102), guest VK WorkSpace mode, and `qWDTT` Raw SOCKS5 `netstack` → `Dispatcher` fix. |
+| **Client-side VPS management** | Restart, reinstall/update, and uninstall controls across all 8 self-hosted server installers (#100). |
+| **iOS NetworkExtension & TestFlight** | Native Swift/Rust `NEPacketTunnelProvider` tuned for iOS 50 MiB Jetsam limits, `NEProvider.defaultPath` + sleep-wake recovery for Wi-Fi ↔ LTE stability, MasterDNS Smart Pool, OpenVPN & AmneziaWG 1.5/2.0. |
+| **Platform fixes & routing** | Desktop embedded VK session helper, Android Split Tunneling auto-pruning of uninstalled apps (#99), Ubuntu 24.04 `.deb` `libjpeg62-turbo` fix (#103), and Xray `geosite:`/`geoip:` selector sanitization. |
 
 ---
 
