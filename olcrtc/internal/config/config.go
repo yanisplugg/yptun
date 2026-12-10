@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/openlibrecommunity/olcrtc/internal/app/session"
+	"github.com/openlibrecommunity/olcrtc/internal/engine"
 )
 
 var (
@@ -33,6 +35,9 @@ var (
 	// ErrCryptoKeysConflict is returned when a key ring is combined with a single key or with itself.
 	ErrCryptoKeysConflict = errors.New(
 		"crypto.keys or crypto.keys_file cannot be combined with crypto.key, crypto.key_file or each other")
+	// ErrICELocalIP is returned when net.ice_local_ip is not a usable IPv4
+	// address of an interface. ai-generated (net.ice_local_ip).
+	ErrICELocalIP = engine.ErrICELocalIP
 )
 
 // Settings is the overridable part of the schema. The top-level file and every
@@ -82,6 +87,23 @@ type File struct {
 	Data     string    `yaml:"data"`
 	Debug    bool      `yaml:"debug"`
 	Stats    Stats     `yaml:"stats"`
+
+	// KeysPath is where the top-level crypto.keys_file was read from, a
+	// relative path taken against the config file; empty when the keys are
+	// not in a file. Load fills it, and a server reads the file again from it
+	// on SIGHUP (ReadKeysFile).
+	//
+	// ai-generated: the field (reload of crypto.keys_file on SIGHUP).
+	KeysPath string `yaml:"-"`
+
+	// AccessLog is the FIFO a server writes an access line to for every stream
+	// it opens and every new UDP destination of a session; empty, the default,
+	// writes none. A relative path is taken against the config file, as
+	// crypto.key_file is, and Load makes it so. Like stats, it is process-wide,
+	// so no failover profile overrides it.
+	//
+	// ai-generated: the field (access_log).
+	AccessLog string `yaml:"access_log"`
 }
 
 // Stats configures the server's loopback /stats listener. It is process-wide
@@ -129,6 +151,14 @@ type Crypto struct {
 type Net struct {
 	Transport string `yaml:"transport"` // datachannel, videochannel, seichannel, vp8channel
 	DNS       string `yaml:"dns"`
+	// ICELocalIP is, for a server, the address ICE gathers on: host candidates
+	// and the bases of the UDP reflexive and relay ones; TCP and TLS TURN are
+	// dialed by the routing table. What it bounds is the number of TURN
+	// allocations.
+	// Empty, the default, gathers on every address.
+	//
+	// ai-generated: the field (net.ice_local_ip).
+	ICELocalIP string `yaml:"ice_local_ip"`
 }
 
 // SOCKS bundles SOCKS5 listener and outbound-proxy settings.
@@ -259,7 +289,26 @@ func Load(path string) (File, error) {
 		return File{}, err
 	}
 
+	if err := checkNet(file); err != nil {
+		return File{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+
 	return file, nil
+}
+
+// checkNet refuses a top-level net section the engine could not use before
+// anything starts. A profile's own value is judged with the profile
+// (session.Validate), so one bad profile does not fail a whole reload.
+//
+// ai-generated: the whole function (net.ice_local_ip).
+func checkNet(file File) error {
+	_, err := parseICELocalIP(file.Net.ICELocalIP)
+	return err
+}
+
+// parseICELocalIP is engine.ParseICELocalIP; ai-generated (net.ice_local_ip).
+func parseICELocalIP(value string) (netip.Addr, error) {
+	return engine.ParseICELocalIP(value) //nolint:wrapcheck // the error names the key and the value
 }
 
 func loadExternalSecrets(configPath string, file *File) error {
@@ -268,7 +317,12 @@ func loadExternalSecrets(configPath string, file *File) error {
 		return err
 	}
 
+	if file.Crypto.KeysFile != "" {
+		file.KeysPath = keysFilePath(configPath, file.Crypto.KeysFile)
+	}
+
 	file.Crypto = resolved
+	file.AccessLog = resolveBeside(configPath, file.AccessLog)
 
 	if file.Route, err = resolveRoute(configPath, file.Route); err != nil {
 		return err
@@ -288,6 +342,19 @@ func loadExternalSecrets(configPath string, file *File) error {
 	}
 
 	return nil
+}
+
+// resolveBeside is name as the config file sees it: an absolute path stays, a
+// relative one is taken against the directory of the config file, and an empty
+// one stays empty.
+//
+// ai-generated: the whole function (access_log).
+func resolveBeside(configPath, name string) string {
+	if name == "" || filepath.IsAbs(name) {
+		return name
+	}
+
+	return filepath.Join(filepath.Dir(configPath), name)
 }
 
 // resolveRoute reads route.direct_file, relative to the config file, and
@@ -365,13 +432,28 @@ func resolveKeys(configPath string, crypto Crypto) ([]string, error) {
 	return readKeysFile(configPath, crypto.KeysFile)
 }
 
-// readKeysFile reads one key per line; blank lines and # comments are skipped.
-func readKeysFile(configPath, keysFile string) ([]string, error) {
-	keysPath := keysFile
-	if !filepath.IsAbs(keysPath) {
-		keysPath = filepath.Join(filepath.Dir(configPath), keysPath)
+// keysFilePath is where crypto.keys_file is read from: a relative path is
+// taken against the directory of the config file.
+func keysFilePath(configPath, keysFile string) string {
+	if filepath.IsAbs(keysFile) {
+		return keysFile
 	}
 
+	return filepath.Join(filepath.Dir(configPath), keysFile)
+}
+
+func readKeysFile(configPath, keysFile string) ([]string, error) {
+	return ReadKeysFile(keysFilePath(configPath, keysFile))
+}
+
+// ReadKeysFile reads a key ring file, one key per line; blank lines and #
+// comments are skipped. Load reads crypto.keys_file with it, and a server
+// that was started from such a file reads it again with it on SIGHUP, so a
+// reload parses what a start parses.
+//
+// ai-generated: the exported name and the doc, split out of readKeysFile as
+// it was (reload of crypto.keys_file on SIGHUP).
+func ReadKeysFile(keysPath string) ([]string, error) {
 	// #nosec G304 -- keys_file is an explicit path in the user's config file.
 	data, err := os.ReadFile(keysPath)
 	if err != nil {
@@ -420,6 +502,7 @@ func Apply(file File) session.Config {
 	cfg.Mode = file.Mode
 	cfg.Amount = file.Gen.Amount
 	cfg.StatsListen = file.Stats.Listen
+	cfg.AccessLog = file.AccessLog
 
 	return cfg
 }
@@ -435,6 +518,7 @@ func ApplySettings(dst session.Config, s Settings) session.Config {
 	dst.Transport = overlay(dst.Transport, s.Net.Transport)
 	dst.DNSServer = overlay(dst.DNSServer, s.Net.DNS)
 	dst.DTLSProfile = overlay(dst.DTLSProfile, s.DTLS.Profile)
+	dst.ICELocalIP = overlay(dst.ICELocalIP, s.Net.ICELocalIP) // ai-generated (net.ice_local_ip)
 
 	dst.Provider = overlay(dst.Provider, s.Auth.Provider)
 	dst.ProviderToken = overlay(dst.ProviderToken, s.Auth.Token)

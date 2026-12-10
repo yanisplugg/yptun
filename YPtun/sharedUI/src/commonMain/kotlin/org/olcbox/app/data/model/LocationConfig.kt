@@ -287,7 +287,7 @@ data class VkTurnConfig(
             put("turn_host", p.turnHost.trim())
             put("turn_port", p.turnPort.trim())
             put("turn_tcp", p.rtNetworkMode)
-            put("obfs", if (p.obfsVideo) "video" else "audio")
+            put("obfs", p.effectiveObfsMode())
             put("go_dns", p.goDns.trim())
             put("vk_anon_path", if (p.vkAnonLegacy) "legacy" else "vkcalls")
         }.toString()
@@ -375,6 +375,8 @@ data class WdttPlusOptions(
     /** RTP camouflage as a video stream instead of audio. */
     @SerialName("obfs_video")
     val obfsVideo: Boolean = false,
+    @SerialName("obfs_mode")
+    val obfsMode: String = "",
     /** DNS the core resolves VK with: yandex/cloudflare/google, doh-*, custom:IP, doh:URL. Blank = yandex. */
     @SerialName("go_dns")
     val goDns: String = "",
@@ -404,6 +406,11 @@ data class WdttPlusOptions(
     val rawDirect: Boolean = false,
 ) {
     fun rawPortOrDefault(): Int = rawPort.takeIf { it in 1..65535 } ?: DEFAULT_RAW_PORT
+
+    fun effectiveObfsMode(): String = when (obfsMode.trim().lowercase()) {
+        "audio", "video", "unified" -> obfsMode.trim().lowercase()
+        else -> if (obfsVideo) "video" else "audio"
+    }
 
     companion object {
         const val DEFAULT_RAW_PORT = 56003

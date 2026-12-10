@@ -10,6 +10,7 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 
 	"github.com/openlibrecommunity/olcrtc/internal/control"
+	"github.com/openlibrecommunity/olcrtc/internal/engine"
 	enginebuiltin "github.com/openlibrecommunity/olcrtc/internal/engine/builtin"
 	"github.com/openlibrecommunity/olcrtc/internal/runtime"
 	"github.com/openlibrecommunity/olcrtc/internal/transport"
@@ -87,6 +88,16 @@ func validateTransportRegistration(cfg Config) error {
 	if !slices.Contains(transport.Available(), cfg.Transport) {
 		return fmt.Errorf("%w: %s (available: %v)", ErrUnsupportedTransport, cfg.Transport, transport.Available())
 	}
+	// ai-generated: only vp8channel tells the engine it is the serving side, so
+	// any other transport joins both ends of a DION call as clients.
+	if cfg.Provider == providerDion && cfg.Transport != transportVP8 {
+		return fmt.Errorf("%w: got %s", ErrDionTransport, cfg.Transport)
+	}
+	// Task 6's frames are bridge frames, and no other lane was measured over
+	// Kontur Talk.
+	if cfg.Provider == providerKtalk && cfg.Transport != transportData {
+		return fmt.Errorf("%w: got %s", ErrKtalkTransport, cfg.Transport)
+	}
 	return nil
 }
 
@@ -99,6 +110,11 @@ func validateCommon(cfg Config) error {
 	}
 	if cfg.DNSServer == "" && cfg.Resolver == nil {
 		return ErrDNSServerRequired
+	}
+	// ai-generated (net.ice_local_ip): judged here, with the profile, so one
+	// bad profile is skipped on reload instead of failing the whole file.
+	if _, err := engine.ParseICELocalIP(cfg.ICELocalIP); err != nil {
+		return err //nolint:wrapcheck // the error names the key and the value
 	}
 	return nil
 }

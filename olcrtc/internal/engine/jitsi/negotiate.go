@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -32,22 +33,31 @@ func (s *Session) waitForJingle() {
 		if s.closed.Load() || s.runCtx.Err() != nil {
 			return
 		}
-		logger.Warnf("jitsi: wait jingle failed: %v", err)
-		s.requestReconnect("wait jingle failed: " + err.Error())
+		logger.Warnf("jitsi: wait jingle failed: %v", s.withhold(err))
+		s.requestReconnect("wait jingle failed: " + s.withhold(err).Error())
 		return
 	}
 	_ = stanza // completeJingleSetup reads the cached stanza through j.Session.
 
-	if err := s.completeJingleSetup(s.runCtx, jSess); err != nil {
-		if !s.closed.Load() {
-			logger.Warnf("jitsi: jingle setup failed: %v", err)
-			s.requestReconnect("jingle setup failed")
-		}
+	s.setupFailed(s.completeJingleSetup(s.runCtx, jSess))
+}
+
+// setupFailed reports a failed jingle setup. A wait that ended for an attempt
+// that is no longer the current one asks for nothing: the session has moved on.
+func (s *Session) setupFailed(err error) {
+	if err == nil || s.closed.Load() {
+		return
 	}
+	if errors.Is(err, errAttemptSuperseded) {
+		logger.Debugf("jitsi: jingle setup of a past attempt ended: %v", s.withhold(err))
+		return
+	}
+	logger.Warnf("jitsi: jingle setup failed: %v", s.withhold(err))
+	s.requestReconnect("jingle setup failed")
 }
 
 func (s *Session) completeJingleSetup(ctx context.Context, jSess *j.Session) error {
-	logger.Infof("jitsi: session-initiate received; colibri-ws=%s", jSess.ColibriWS)
+	logger.Infof("jitsi: session-initiate received; colibri-ws=%s", s.colibriText(jSess.ColibriWS))
 
 	needBridge := s.onData != nil || s.onPeerData != nil
 	wantVideo := s.shouldRequestVideo()
@@ -64,13 +74,15 @@ func (s *Session) completeJingleSetup(ctx context.Context, jSess *j.Session) err
 			return err
 		}
 	}
+	var att *attempt
 	if s.shouldNegotiatePC(needBridge) {
-		if err := s.negotiatePC(ctx, jSess, sctpBridge); err != nil {
+		var err error
+		if att, err = s.negotiatePC(ctx, jSess, sctpBridge); err != nil {
 			return err
 		}
 	}
 	if sctpBridge {
-		if err := s.openBridgeSCTP(ctx, jSess); err != nil {
+		if err := s.openAttemptBridge(ctx, jSess, att); err != nil {
 			return err
 		}
 	}
@@ -95,7 +107,7 @@ func (s *Session) announceEpoch(needBridge bool) {
 			return
 		}
 		if err := s.Send(nil); err != nil {
-			logger.Debugf("jitsi: epoch announce failed: %v", err)
+			logger.Debugf("jitsi: epoch announce failed: %v", s.withhold(err))
 		}
 		select {
 		case <-s.done:
@@ -114,15 +126,19 @@ func (s *Session) shouldRequestVideo() bool {
 }
 
 // newSettingEngine builds the pion settings shared with the other engines.
-func newSettingEngine(resolver protect.Lookup, dtlsProfile engine.DTLSProfile) (webrtc.SettingEngine, error) {
+//
+// ai-generated (net.ice_local_ip): the signature takes the session's
+// PionSession, and the options are built through pion.Options.
+func newSettingEngine(resolver protect.Lookup, pion engine.PionSession) (webrtc.SettingEngine, error) {
 	settings := webrtc.SettingEngine{}
-	apply, err := engine.NewPionSettings(engine.PionSettingsOptions{
+	// ai-generated (net.ice_local_ip): the options go through the session's
+	// Pion().Options, which adds the DTLS profile and the local IP.
+	apply, err := engine.NewPionSettings(pion.Options(engine.PionSettingsOptions{
 		Resolver:         resolver,
-		DTLSProfile:      dtlsProfile,
 		LoggerFactory:    logger.NewPionLoggerFactory(),
 		IPv4Only:         true,
 		DisableMulticast: true,
-	})
+	}))
 	if err != nil {
 		return settings, err //nolint:wrapcheck // shared builder adds protected-net context
 	}
@@ -135,8 +151,10 @@ func newSettingEngine(resolver protect.Lookup, dtlsProfile engine.DTLSProfile) (
 // newConferenceAPI builds the conference PeerConnection API.
 //
 // ai-generated: the media engine and the interceptor registry.
-func newConferenceAPI(resolver protect.Lookup, dtlsProfile engine.DTLSProfile) (*webrtc.API, error) {
-	settings, err := newSettingEngine(resolver, dtlsProfile)
+//
+// ai-generated (net.ice_local_ip): the PionSession parameter.
+func newConferenceAPI(resolver protect.Lookup, pion engine.PionSession) (*webrtc.API, error) {
+	settings, err := newSettingEngine(resolver, pion) // ai-generated (net.ice_local_ip): the PionSession
 	if err != nil {
 		return nil, err
 	}
@@ -191,39 +209,45 @@ func newConferenceInterceptors(media *webrtc.MediaEngine) (*pioninterceptor.Regi
 
 // negotiatePC applies Jicofo's offer in ordered stages. Trickle draining starts
 // before Accept so source-add cannot lose a race with the first RTP packet.
-//
-//nolint:contextcheck // peer connection lifetime follows runCtx, not negotiation timeout
-func (s *Session) negotiatePC(ctx context.Context, jSess *j.Session, sctpBridge bool) error {
-	pc, err := s.newConferencePeerConnection(jSess)
+// The attempt it returns owns the peer connection's lifetime, which follows
+// runCtx, not the negotiation's timeout.
+func (s *Session) negotiatePC(ctx context.Context, jSess *j.Session, sctpBridge bool) (*attempt, error) {
+	att := s.newAttempt()
+	s.cur.Store(att)
+	pc, err := s.newConferencePeerConnection(jSess, att)
 	if err != nil {
-		return err
+		att.cancel(err)
+		return nil, err
 	}
 
 	hasLocalTracks, keepaliveTrack, err := s.configureConferenceTracks(pc)
 	if err != nil {
 		_ = pc.Close()
-		return err
+		att.cancel(err)
+		return nil, err
 	}
-	s.installPeerConnectionHandlers(pc)
-	if err := s.preparePeerConnection(ctx, jSess, pc, sctpBridge, hasLocalTracks); err != nil {
+	s.installPeerConnectionHandlers(pc, att)
+	if err := s.preparePeerConnection(ctx, jSess, pc, att, sctpBridge, hasLocalTracks); err != nil {
 		_ = pc.Close()
-		return err
+		att.cancel(err)
+		return nil, err
 	}
 
-	pcCtx := s.installPeerConnectionState(pc)
+	s.installPeerConnectionState(pc, att)
 	if keepaliveTrack != nil {
-		s.goLaunch(func() { s.rtpKeepalive(pcCtx, keepaliveTrack) })
+		s.goLaunch(func() { s.rtpKeepalive(att.ctx, keepaliveTrack) })
 	}
-	return nil
+	return att, nil
 }
 
-func (s *Session) newConferencePeerConnection(jSess *j.Session) (*webrtc.PeerConnection, error) {
-	api, err := newConferenceAPI(s.resolver, s.dtlsProfile)
+func (s *Session) newConferencePeerConnection(jSess *j.Session, att *attempt) (*webrtc.PeerConnection, error) {
+	api, err := newConferenceAPI(s.resolver, s.pion) // ai-generated (net.ice_local_ip)
 	if err != nil {
 		return nil, err
 	}
 	pcConfig := jSess.IceConfig()
 	pcConfig.ICEServers = engine.NormaliseICEServers(pcConfig.ICEServers)
+	pcConfig, att.host = s.iceConfig(pcConfig)
 	pcConfig.SDPSemantics = webrtc.SDPSemanticsPlanB
 	pc, err := api.NewPeerConnection(pcConfig)
 	if err != nil {
@@ -253,15 +277,16 @@ func (s *Session) configureConferenceTracks(
 	return hasLocalTracks, keepaliveTrack, nil
 }
 
-func (s *Session) installPeerConnectionHandlers(pc *webrtc.PeerConnection) {
+func (s *Session) installPeerConnectionHandlers(pc *webrtc.PeerConnection, att *attempt) {
 	pc.OnTrack(s.handleRemoteTrack)
-	pc.OnConnectionStateChange(s.handlePeerConnectionState)
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) { s.handleAttemptState(att, state) })
 }
 
 func (s *Session) preparePeerConnection(
 	ctx context.Context,
 	jSess *j.Session,
 	pc *webrtc.PeerConnection,
+	att *attempt,
 	sctpBridge bool,
 	hasLocalTracks bool,
 ) error {
@@ -270,9 +295,8 @@ func (s *Session) preparePeerConnection(
 	// ai-generated: this call. Every path to a PeerConnection (first join,
 	// rejoin, full reconnect) answers the session-initiate cached here.
 	s.noteSources(neg.JingleStanza, true)
-	neg.OnIceConnectionStateChange = func(state webrtc.ICEConnectionState) {
-		logger.Debugf("jitsi ICE state: %s", state)
-	}
+	neg.OnIceConnectionStateChange = func(state webrtc.ICEConnectionState) { s.onICEState(att, pc, state) }
+	s.sctpPending.Store(sctpBridge)
 
 	trickleCtx, trickleCancel := context.WithCancel(ctx)
 	s.setTrickleCancel(trickleCancel)
@@ -289,22 +313,20 @@ func (s *Session) preparePeerConnection(
 	}
 	if hasLocalTracks {
 		if err := neg.SendSourceAddFromSDP(pc.LocalDescription().SDP); err != nil {
-			logger.Debugf("jitsi: source-add (initial): %v", err)
+			logger.Debugf("jitsi: source-add (initial): %v", s.withhold(err))
 		}
 	}
 	return nil
 }
 
-func (s *Session) installPeerConnectionState(pc *webrtc.PeerConnection) context.Context {
+func (s *Session) installPeerConnectionState(pc *webrtc.PeerConnection, att *attempt) {
 	s.pcMu.Lock()
 	s.pc = pc
 	if s.pcCancel != nil {
 		s.pcCancel()
 	}
-	s.pcCtx, s.pcCancel = context.WithCancel(s.runCtx)
-	pcCtx := s.pcCtx
+	s.pcCtx, s.pcCancel = att.ctx, func() { att.cancel(nil) }
 	s.pcMu.Unlock()
-	return pcCtx
 }
 
 func (s *Session) addVideoTransceivers(pc *webrtc.PeerConnection) (bool, error) {
@@ -432,9 +454,15 @@ func (s *Session) handleRemoteTrack(track *webrtc.TrackRemote, recv *webrtc.RTPR
 	cb(track, recv)
 }
 
-func (s *Session) handlePeerConnectionState(state webrtc.PeerConnectionState) {
+func (s *Session) handleAttemptState(att *attempt, state webrtc.PeerConnectionState) {
 	logger.Debugf("jitsi pc state: %s", state.String())
 	if state == webrtc.PeerConnectionStateFailed && !s.closed.Load() {
+		s.noteFailedICE(att)
+		if s.cur.Load() != att {
+			// A replaced attempt's connection has nothing to say about the
+			// session's current one.
+			return
+		}
 		s.requestReconnect("jitsi peer connection failed")
 	}
 }
@@ -444,6 +472,7 @@ func (s *Session) teardownPC() {
 	s.pcMu.Lock()
 	oldPC := s.pc
 	s.pc = nil
+	s.cur.Store(nil)
 	pcCancel := s.pcCancel
 	s.pcCancel = nil
 	s.pcCtx = nil

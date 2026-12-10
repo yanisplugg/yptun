@@ -2,6 +2,7 @@ package wdtt
 
 import (
 	"context"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -88,7 +89,7 @@ type WorkerSlot struct {
 
 type Dispatcher struct {
 	localConn     net.PacketConn
-	tunFile       *os.File // не nil в -mode rawtun: сырые IP-пакеты вместо локального WG-loopback
+	tunRW         io.ReadWriter // не nil в -mode rawtun / Raw SOCKS: сырые IP-пакеты вместо локального WG-loopback
 	ready         chan struct{}
 	clientAddr    atomic.Pointer[net.Addr]
 	pinner        flowPinner // мелкие UDP-потоки → один воркер (только rawtun), см. flow_pin.go
@@ -162,7 +163,13 @@ func NewDispatcherPendingTUN(ctx context.Context, stats *Stats) *Dispatcher {
 // AttachTUN подключает полученный от Android TUN-fd к уже запущенному
 // диспетчеру и снимает блокировку с readLoop/writeLoop.
 func (d *Dispatcher) AttachTUN(f *os.File) {
-	d.tunFile = f
+	d.AttachPacketTUN(f)
+}
+
+// AttachPacketTUN подключает любой пакетный ReadWriter (например, userspace netstack в Raw SOCKS)
+// к уже запущенному диспетчеру и снимает блокировку с readLoop/writeLoop.
+func (d *Dispatcher) AttachPacketTUN(rw io.ReadWriter) {
+	d.tunRW = rw
 	close(d.ready)
 }
 
@@ -219,8 +226,12 @@ func (d *Dispatcher) readLoop() {
 		return
 	case <-d.ready:
 	}
-	if d.tunFile != nil {
-		rawDiagf("readLoop: разблокирован, начинаю читать из tunFile (fd=%v)", d.tunFile.Fd())
+	if d.tunRW != nil {
+		if f, ok := d.tunRW.(*os.File); ok {
+			rawDiagf("readLoop: разблокирован, начинаю читать из tunFile (fd=%v)", f.Fd())
+		} else {
+			rawDiagf("readLoop: разблокирован, начинаю читать из Raw netstack TUN")
+		}
 	}
 
 	buf := make([]byte, readBufSize)
@@ -232,8 +243,8 @@ func (d *Dispatcher) readLoop() {
 		var n int
 		var addr net.Addr
 		var err error
-		if d.tunFile != nil {
-			n, err = d.tunFile.Read(buf)
+		if d.tunRW != nil {
+			n, err = d.tunRW.Read(buf)
 		} else {
 			n, addr, err = d.localConn.ReadFrom(buf)
 		}
@@ -243,7 +254,7 @@ func (d *Dispatcher) readLoop() {
 			}
 			if atomic.CompareAndSwapUint32(&d.firstReadErr, 0, 1) {
 				src := "localConn"
-				if d.tunFile != nil {
+				if d.tunRW != nil {
 					src = "tunFile"
 				}
 				rawDiagf("readLoop: первая ошибка чтения из %s: %v", src, err)
@@ -252,12 +263,12 @@ func (d *Dispatcher) readLoop() {
 			continue
 		}
 
-		if d.tunFile == nil {
+		if d.tunRW == nil {
 			d.clientAddr.Store(&addr)
 		}
 		d.stats.TotalBytesUp.Add(int64(n))
 
-		if d.tunFile != nil {
+		if d.tunRW != nil {
 			c := d.tunReadCount.Add(1)
 			if c%200 == 0 {
 				rawDiagf("readLoop: прочитано из TUN=%d отправлено=%d дропнуто=%d",
@@ -266,7 +277,7 @@ func (d *Dispatcher) readLoop() {
 		}
 
 		if atomic.CompareAndSwapUint32(&d.firstPktUp, 0, 1) {
-			if d.tunFile != nil {
+			if d.tunRW != nil {
 				log.Printf("[ДИСП] Первый пакет из TUN (%d байт)", n)
 			} else {
 				log.Printf("[ДИСП] Первый пакет от WireGuard (%d байт, %s)", n, addr.String())
@@ -298,7 +309,7 @@ func (d *Dispatcher) readLoop() {
 
 		// rawtun: мелкий UDP (игры, голос, DNS) держим на одном воркере,
 		// чтобы пакеты одного потока не перемешивались между relay.
-		if d.tunFile != nil && d.pinner.send(d.workers, pkt, now) {
+		if d.tunRW != nil && d.pinner.send(d.workers, pkt, now) {
 			d.tunSentCount.Add(1)
 			d.mu.Unlock()
 			continue
@@ -327,7 +338,7 @@ func (d *Dispatcher) readLoop() {
 				}
 			}
 			if sentPrio {
-				if d.tunFile != nil {
+				if d.tunRW != nil {
 					d.tunSentCount.Add(1)
 				}
 				d.mu.Unlock()
@@ -381,7 +392,7 @@ func (d *Dispatcher) readLoop() {
 		}
 
 		if sent {
-			if d.tunFile != nil {
+			if d.tunRW != nil {
 				d.tunSentCount.Add(1)
 			}
 		} else {
@@ -389,7 +400,7 @@ func (d *Dispatcher) readLoop() {
 			d.rrIndex = (idx + 1) % nw
 			d.rrCount = 0
 			putPktBuf(pkt)
-			if d.tunFile != nil {
+			if d.tunRW != nil {
 				c := d.tunDroppedCount.Add(1)
 				if c == 1 || c%50 == 0 {
 					rawDiagf("readLoop: пакет из TUN ДРОПНУТ — все воркеры перегружены (дропнуто всего=%d)", c)
@@ -414,11 +425,11 @@ func (d *Dispatcher) writeLoop() {
 		case <-d.ctx.Done():
 			return
 		case pkt := <-d.ReturnCh:
-			if d.tunFile != nil {
+			if d.tunRW != nil {
 				if atomic.CompareAndSwapUint32(&d.firstPktDown, 0, 1) {
 					log.Printf("[ДИСП] Первый пакет в TUN (%d байт)", len(pkt))
 				}
-				if _, err := d.tunFile.Write(pkt); err != nil {
+				if _, err := d.tunRW.Write(pkt); err != nil {
 					if d.ctx.Err() != nil {
 						putPktBuf(pkt)
 						return

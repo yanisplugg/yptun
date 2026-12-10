@@ -332,7 +332,7 @@ impl VkTurnConfig {
             "turn_host": p.turn_host.trim(),
             "turn_port": p.turn_port.trim(),
             "turn_tcp": p.rt_network_mode,
-            "obfs": if p.obfs_video { "video" } else { "audio" },
+            "obfs": p.effective_obfs_mode(),
             "go_dns": p.go_dns.trim(),
             "vk_anon_path": if p.vk_anon_legacy { "legacy" } else { "vkcalls" },
             "vk_auth_token": vk_auth_token.trim(),
@@ -432,6 +432,8 @@ pub struct WdttPlusOptions {
     pub rt_network_mode: bool,
     #[serde(rename = "obfs_video")]
     pub obfs_video: bool,
+    #[serde(rename = "obfs_mode")]
+    pub obfs_mode: String,
     #[serde(rename = "go_dns")]
     pub go_dns: String,
     #[serde(rename = "vk_anon_legacy")]
@@ -453,6 +455,21 @@ impl WdttPlusOptions {
             self.raw_port
         } else {
             WDTT_DEFAULT_RAW_PORT
+        }
+    }
+
+    pub fn effective_obfs_mode(&self) -> &'static str {
+        match self.obfs_mode.trim().to_ascii_lowercase().as_str() {
+            "audio" => "audio",
+            "video" => "video",
+            "unified" => "unified",
+            _ => {
+                if self.obfs_video {
+                    "video"
+                } else {
+                    "audio"
+                }
+            }
         }
     }
 }

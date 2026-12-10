@@ -15,7 +15,7 @@ import (
 )
 
 func (s *Session) setupPeerConnections(config webrtc.Configuration) error {
-	api, err := newWebRTCAPI(s.resolver, s.dtlsProfile)
+	api, err := newWebRTCAPI(s.resolver, s.pion) // ai-generated (net.ice_local_ip)
 	if err != nil {
 		return err
 	}
@@ -24,7 +24,10 @@ func (s *Session) setupPeerConnections(config webrtc.Configuration) error {
 	if err != nil {
 		return fmt.Errorf("new sub pc: %w", err)
 	}
-	sub.OnConnectionStateChange(s.onSubscriberConnectionStateChange)
+	// ai-generated: bind the callback to this peer generation for issue #90.
+	sub.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		s.onSubscriberConnectionStateChange(sub, state)
+	})
 	sub.OnTrack(s.onSubscriberTrack)
 	s.pcSub.Store(sub)
 
@@ -32,23 +35,30 @@ func (s *Session) setupPeerConnections(config webrtc.Configuration) error {
 	if err != nil {
 		return fmt.Errorf("new pub pc: %w", err)
 	}
-	pub.OnConnectionStateChange(s.onPublisherConnectionStateChange)
+	// ai-generated: bind the callback to this peer generation for issue #90.
+	pub.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		s.onPublisherConnectionStateChange(pub, state)
+	})
 	s.pcPub.Store(pub)
 
 	return s.attachPendingVideoTracks(pub)
 }
 
 // newWebRTCAPI builds a pion API with IPv4-only ICE and default interceptors.
-func newWebRTCAPI(resolver protect.Lookup, dtlsProfile engine.DTLSProfile) (*webrtc.API, error) {
+//
+// ai-generated (net.ice_local_ip): the signature takes the session's
+// PionSession, and the options are built through pion.Options.
+func newWebRTCAPI(resolver protect.Lookup, pion engine.PionSession) (*webrtc.API, error) {
 	settingEngine := webrtc.SettingEngine{}
-	apply, err := engine.NewPionSettings(engine.PionSettingsOptions{
+	// ai-generated (net.ice_local_ip): the options go through the session's
+	// Pion().Options, which adds the DTLS profile and the local IP.
+	apply, err := engine.NewPionSettings(pion.Options(engine.PionSettingsOptions{
 		Resolver:         resolver,
-		DTLSProfile:      dtlsProfile,
 		LoggerFactory:    logger.NewPionLoggerFactory(),
 		IPv4Only:         true,
 		ProxyDialer:      true,
 		DisableMulticast: true,
-	})
+	}))
 	if err != nil {
 		return nil, err //nolint:wrapcheck // shared builder already adds protected-net context
 	}

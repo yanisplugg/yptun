@@ -525,6 +525,15 @@ func MasterDnsStart(
 	client.SetResolverBalancingStrategy(balancingStrategy)
 	client.SetPacketDuplication(packetDuplication)
 	client.SetCompression(uploadCompression, downloadCompression)
+	trimmedResolvers := strings.TrimSpace(resolvers)
+	if trimmedResolvers == "" || strings.EqualFold(trimmedResolvers, "auto") {
+		want := 6
+		if runtime.GOOS == "darwin" || runtime.GOOS == "ios" {
+			// Cap Smart Pool resolvers to 4 on iOS to stay well below 50 MiB Jetsam limit.
+			want = 4
+		}
+		client.SetSmartPool(true, "", want, "")
+	}
 	if err := client.Start(); err != nil {
 		return err
 	}

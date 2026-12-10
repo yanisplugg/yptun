@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,9 +70,11 @@ const (
 	providerJitsi      = "jitsi"
 	providerTelemost   = "telemost"
 	providerMTSLink    = "mtslink"
+	providerDion       = "dion"
 	providerVKCalls    = "vkcalls"
 	providerWBStream   = "wbstream"
 	providerSaluteJazz = "salutejazz"
+	providerKtalk      = "ktalk"
 	providerMAX        = "max"
 
 	transportData  = "datachannel"
@@ -104,20 +107,31 @@ const (
 	// loopback origin the local target pulls from. ai-generated (egress
 	// hardening).
 	privateTargetsEnv = "OLCRTC_TEST_ALLOW_PRIVATE_TARGETS"
+	// iceRelayEnv is the hook that puts a Jitsi session on the TURN-over-443
+	// relay path; only S8's relay client carries it.
+	iceRelayEnv = "OLCRTC_TEST_ICE_RELAY"
+	// relayClientLog is the relay client's scrubbed log in its cell's directory.
+	relayClientLog = "relay-client.log"
+	// socksLine is what a client logs once its SOCKS port listens.
+	socksLine = "SOCKS5 server listening on"
 )
 
 // localProviders is the providers a default run walks, in order
 // (-olcrtc.gate-providers). It is every provider the local target carries
-// but three, whose cells can only fail today. WB Stream closed its beta to
+// but five, whose cells can only fail today. WB Stream closed its beta to
 // its own staff on 2026-10-10 and answers every join of ours 401. Telemost's
 // relay has cut every published track to a trickle since about 2026-10-01
 // (#58), and the platform stopped handing out its lines on 2026-10-18. The
-// MAX account the gate's pair signs in with is locked (2026-10-19). Each is
-// still carried, for the day that changes, and walked when named.
+// MAX account the gate's pair signs in with is locked (2026-10-19).
+// SaluteJazz refuses to make an anonymous room since 2026-11-29 (403
+// "anonymous rooms are disabled"). VK refuses every guest since 2026-12-02
+// (error 960, "Call requires auth: anonymous calls are disabled"), whatever
+// the call's own guest setting says. Each is still carried, for the day that
+// changes, and walked when named.
 //
-// ai-generated: Telemost and MAX left out of the default walk.
+// ai-generated: Telemost, MAX, SaluteJazz and VK Calls left out of the default walk.
 func localProviders() []string {
-	return []string{providerJitsi, providerMTSLink, providerSaluteJazz, providerVKCalls}
+	return []string{providerJitsi, providerMTSLink, providerDion, providerKtalk}
 }
 
 // transportsOf is which transports a provider carries (amendment A1, the
@@ -144,7 +158,14 @@ func transportsOf(provider string) []string {
 		// never VP8: vp8channel dresses its frames for it, the other video
 		// transports publish what it does not take.
 		return []string{transportVP8}
+	case providerDion:
+		// DION's guests get media only, and the engine's lane is vp8channel.
+		return []string{transportVP8}
 	case providerSaluteJazz:
+		return []string{transportData}
+	case providerKtalk:
+		// Kontur Talk is a stock Jitsi behind a guest-session API: the
+		// bridge's data channel is the lane, as for Jitsi itself.
 		return []string{transportData}
 	case providerMAX:
 		// The measured lane: the P2P pair's datagram datachannel carried
@@ -169,6 +190,8 @@ type LocalOptions struct {
 	WBStreamRooms []string // pool: bare ids or room URLs
 	VKCallsRooms  []string // pool: VK Calls join links
 	MTSLinkRooms  []string // pool: MTS Link event join links
+	DionRooms     []string // pool: DION join links (https://dion.vc/event/<slug>)
+	KTalkRooms    []string // pool: Kontur Talk room links (https://<space>.ktalk.ru/<room>)
 	// WBStreamToken is the WB account token the server joins with; the
 	// client stays a guest, as the app is. From EnvWBStreamToken.
 	WBStreamToken string
@@ -422,13 +445,18 @@ func (t *LocalTarget) room(ctx context.Context, provider string) (string, error)
 
 // linkPool is the pool of a provider whose entries are join links its auth
 // provider reads as they are: vk.ru/vk.com /call/join/<id>,
-// my.mts-link.ru/j/<owner>/<event>, max.ru/joincall/<hash>.
+// my.mts-link.ru/j/<owner>/<event>, dion.vc/event/<slug>, max.ru/joincall/<hash>,
+// <space>.ktalk.ru/<room>.
 func (t *LocalTarget) linkPool(provider string) ([]string, bool) {
 	switch provider {
 	case providerVKCalls:
 		return t.opts.VKCallsRooms, true
 	case providerMTSLink:
 		return t.opts.MTSLinkRooms, true
+	case providerDion:
+		return t.opts.DionRooms, true
+	case providerKtalk:
+		return t.opts.KTalkRooms, true
 	case providerMAX:
 		return t.opts.MaxRooms, true
 	default:
@@ -491,16 +519,8 @@ func (t *LocalTarget) secrets(ep Endpoint) []string {
 // vp8channel and seichannel take the app's options, and the UDP relay is on
 // so a client's UDP ASSOCIATE reaches the exit.
 func RenderServerConfig(ep Endpoint, token string) string {
-	auth := "auth: { provider: " + ep.Provider + " }"
-	if token != "" {
-		auth = "auth: { provider: " + ep.Provider + ", token: " + strconv.Quote(token) + " }"
-	}
-	room := "room: { id: " + strconv.Quote(ep.Room) + " }"
-	if ep.Channel != "" {
-		room = "room: { id: " + strconv.Quote(ep.Room) + ", channel: " + strconv.Quote(ep.Channel) + " }"
-	}
 	lines := []string{
-		"mode: srv", auth, room,
+		"mode: srv", authLine(ep.Provider, token), roomLine(ep),
 		"crypto: { key: " + strconv.Quote(ep.Key) + " }",
 		"net: { transport: " + ep.Transport + ", dns: " + strconv.Quote(ep.DNS) + " }",
 		"udp: { enabled: true }",
@@ -517,6 +537,103 @@ func RenderServerConfig(ep Endpoint, token string) string {
 	return strings.Join(append(lines, "debug: true"), "\n") + "\n"
 }
 
+// startRelayClient runs the gate's tagged binary as a mode: cnc client on the
+// endpoint, with the relay-only hook (OLCRTC_TEST_ICE_RELAY=turns443) handed
+// to it alone, and returns once its SOCKS port listens. Its config and raw
+// log are in a private directory (0700, the files 0600). The string is the
+// raw log's path, valid until the tunnel is stopped; Stop sends SIGTERM and
+// leaves the scrubbed log at dir/relay-client.log.
+func (t *LocalTarget) startRelayClient(ctx context.Context, ep Endpoint, dir string) (*Tunnel, string, error) {
+	binary, err := t.build(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	port, err := freeLoopbackPort(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	env := childEnv(os.Environ(), iceRelayEnv+"=turns443")
+	child, err := startChild(ctx, binary, t.opts.WorkDir, "relay-", RenderClientConfig(ep, port), env)
+	if err != nil {
+		return nil, "", err
+	}
+	secrets := t.secrets(ep)
+	stop := sync.OnceFunc(func() { child.stop(filepath.Join(dir, relayClientLog), secrets) })
+	if err := waitForLine(child.log, socksLine, startBudget, child.exited); err != nil {
+		tail := clip(Scrub(lastLine(child.log), secrets...))
+		stop()
+		if ctx.Err() != nil {
+			return nil, "", fmt.Errorf("relay client: %w", ctx.Err())
+		}
+		return nil, "", fmt.Errorf("relay client: %w; last line: %s", err, tail)
+	}
+	return &Tunnel{SocksAddr: net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), Stop: stop}, child.log, nil
+}
+
+// freeLoopbackPort asks the kernel for a free loopback TCP port. The port is
+// free when this returns; the child binds it a moment later.
+func freeLoopbackPort(ctx context.Context) (int, error) {
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, fmt.Errorf("free port: %w", err)
+	}
+	defer func() { _ = l.Close() }()
+	addr, ok := l.Addr().(*net.TCPAddr)
+	if !ok {
+		return 0, fmt.Errorf("free port: %w", ErrLocalOptions)
+	}
+	return addr.Port, nil
+}
+
+// authLine is the YAML's auth line; token is empty for none.
+func authLine(provider, token string) string {
+	if token == "" {
+		return "auth: { provider: " + provider + " }"
+	}
+	return "auth: { provider: " + provider + ", token: " + strconv.Quote(token) + " }"
+}
+
+// roomLine is the YAML's room line: the room, and the channel when the
+// endpoint names one.
+func roomLine(ep Endpoint) string {
+	if ep.Channel == "" {
+		return "room: { id: " + strconv.Quote(ep.Room) + " }"
+	}
+	return "room: { id: " + strconv.Quote(ep.Room) + ", channel: " + strconv.Quote(ep.Channel) + " }"
+}
+
+// RenderClientConfig writes the mode: cnc YAML for an endpoint: the same
+// auth, room, crypto, net and dtls lines as the server's, and a SOCKS
+// listener on loopback at socksPort. S8's relay client runs from it.
+func RenderClientConfig(ep Endpoint, socksPort int) string {
+	lines := []string{
+		"mode: cnc", authLine(ep.Provider, ep.ClientToken), roomLine(ep),
+		"crypto: { key: " + strconv.Quote(ep.Key) + " }",
+		"net: { transport: " + ep.Transport + ", dns: " + strconv.Quote(ep.DNS) + " }",
+		"socks: { host: 127.0.0.1, port: " + strconv.Itoa(socksPort) + " }",
+	}
+	if ep.DTLSProfile != "" {
+		lines = append(lines, "dtls: { profile: "+strconv.Quote(ep.DTLSProfile)+" }")
+	}
+	return strings.Join(append(lines, "debug: true"), "\n") + "\n"
+}
+
+// childEnv is the environment of a child olcrtc: base without any relay
+// hook entry, then extra. A server child never inherits OLCRTC_TEST_ICE_RELAY,
+// even from a gate process that has it set; only the relay client is handed
+// it. Every other variable (the window hook OLCRTC_TEST_JITSI_RELAY_WINDOW
+// among them) reaches both children as the gate process holds it.
+func childEnv(base []string, extra ...string) []string {
+	out := make([]string, 0, len(base)+len(extra))
+	for _, e := range base {
+		if !strings.HasPrefix(e, iceRelayEnv+"=") {
+			out = append(out, e)
+		}
+	}
+	return append(out, extra...)
+}
+
 // server is one child mode: srv process and the private directory it runs
 // from: its YAML and its raw log.
 type server struct {
@@ -531,7 +648,15 @@ type server struct {
 // binary on it, stdout and stderr into the raw log. Cancelling ctx, or stop,
 // sends SIGTERM so the server leaves its room; stopGrace later it is killed.
 func startServer(ctx context.Context, binary, work, cfg string, opt OpenOptions) (*server, error) {
-	dir, err := os.MkdirTemp(work, "srv-")
+	env := childEnv(os.Environ(), bridgeDelayEnv+"="+opt.BridgeDelay.String(), privateTargetsEnv+"=1")
+	return startChild(ctx, binary, work, "srv-", cfg, env)
+}
+
+// startChild is startServer for any mode: cfg and the raw log go into a fresh
+// private directory under work named by prefix (0700; the files 0600), and
+// the child runs with env.
+func startChild(ctx context.Context, binary, work, prefix, cfg string, env []string) (*server, error) {
+	dir, err := os.MkdirTemp(work, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("server directory: %w", err)
 	}
@@ -544,7 +669,7 @@ func startServer(ctx context.Context, binary, work, cfg string, opt OpenOptions)
 	runCtx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(runCtx, binary, cfgPath)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
-	cmd.Env = append(os.Environ(), bridgeDelayEnv+"="+opt.BridgeDelay.String(), privateTargetsEnv+"=1")
+	cmd.Env = env
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = stopGrace
 	err = cmd.Start()
@@ -552,7 +677,7 @@ func startServer(ctx context.Context, binary, work, cfg string, opt OpenOptions)
 	if err != nil {
 		cancel()
 		_ = os.RemoveAll(dir)
-		return nil, fmt.Errorf("start server: %w", err)
+		return nil, fmt.Errorf("start child: %w", err)
 	}
 	s := &server{dir: dir, log: logPath, cancel: cancel, exited: make(chan struct{})}
 	go func() {

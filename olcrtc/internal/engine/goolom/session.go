@@ -95,7 +95,7 @@ type TrafficShape struct {
 
 // Session is the Goolom engine handle.
 type Session struct {
-	dtlsProfile engine.DTLSProfile
+	pion engine.PionSession // ai-generated: replaces dtlsProfile (net.ice_local_ip)
 	engine.Reconnector
 	engine.VideoTrackState
 
@@ -159,6 +159,10 @@ type Session struct {
 
 	subscriberReady atomic.Bool
 	publisherReady  atomic.Bool
+	// The counters invalidate a pending disconnect grace period whenever the
+	// same peer connection reports a newer state.
+	subscriberState atomic.Uint64
+	publisherState  atomic.Uint64
 
 	// mediaMu guards subscriberConn, which Connect replaces while the
 	// callbacks of the previous subscriber PC may still be signalling it.
@@ -314,7 +318,7 @@ func New(_ context.Context, cfg engine.Config) (engine.Session, error) {
 		telemetryReferer: telemetryReferer,
 		refresh:          cfg.Refresh,
 		resolver:         cfg.Resolver,
-		dtlsProfile:      cfg.DTLSProfile,
+		pion:             cfg.Pion(), // ai-generated (net.ice_local_ip)
 		onData:           cfg.OnData,
 		closeCh:          make(chan struct{}),
 		keepAliveCh:      make(chan struct{}),

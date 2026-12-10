@@ -181,6 +181,10 @@ func (s *Server) getOrCreateUDPFlow(
 	s.udpFlows[key] = flow
 	s.udpMu.Unlock()
 
+	// ai-generated: the access line of a destination the session had not used
+	// (access_log). The flow that won the race to be made is the one that
+	// writes it, and a refused target never got here.
+	s.access.udp(sessionID, endpoint.Host, endpoint.Port)
 	go s.readUDPFlow(flow)
 	return flow, nil
 }
@@ -447,6 +451,28 @@ func (s *Server) closeAllUDPFlows() {
 	s.udpFlows = make(map[serverUDPKey]*serverUDPFlow)
 	s.udpMu.Unlock()
 	for _, flow := range flows {
+		if flow != nil {
+			s.finishUDPFlow(flow)
+		}
+	}
+}
+
+// closePeerUDPFlows ends the relay flows of peerID. A flow is fed by its
+// target, not by the peer, and answers under the key that opened it: a peer
+// whose key is gone must not go on receiving what its target sends.
+//
+// ai-generated: the whole method (ring reload on SIGHUP).
+func (s *Server) closePeerUDPFlows(peerID string) {
+	var ended []*serverUDPFlow
+	s.udpMu.Lock()
+	for key, flow := range s.udpFlows {
+		if key.peerID == peerID {
+			ended = append(ended, flow)
+			delete(s.udpFlows, key)
+		}
+	}
+	s.udpMu.Unlock()
+	for _, flow := range ended {
 		if flow != nil {
 			s.finishUDPFlow(flow)
 		}

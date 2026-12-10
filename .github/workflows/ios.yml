@@ -2,7 +2,7 @@
 # The native Swift/Rust release implementation lives in apple-release.yml and is resolved from the
 # exact same commit as this caller. This lets the iOS release branch deploy without changing main.
 name: iOS
-run-name: "iOS 4.0.2 (${{ inputs.build_number }})${{ inputs.comment != '' && format(' — {0}', inputs.comment) || '' }}"
+run-name: "iOS 4.0.3 (${{ inputs.build_number }})${{ inputs.comment != '' && format(' — {0}', inputs.comment) || '' }}"
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ on:
         description: TestFlight build number
         required: true
         type: string
-        default: "556"
+        default: "557"
       comment:
         description: Build comment
         required: false

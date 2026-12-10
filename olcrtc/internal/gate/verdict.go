@@ -39,6 +39,13 @@ const (
 	MetricRSSPeakBytes      = "rss_peak_bytes"      // S7: peak RSS over S2-S4
 	MetricGoroutinesIdle    = "goroutines_idle"     // S7: goroutines before the load
 	MetricGoroutinesAfter   = "goroutines_after"    // S7: goroutines 60 s after the load
+	// S8, the relay path: the client's ICE crossed a relay pair under the
+	// relay-only hook, the pulls and the push through it, and the frames the
+	// bridge lost (the count a healthy relay leg keeps at zero).
+	MetricRelayPair      = "relay_pair"       // S8 flag: relay pair, and the hook line in the same log
+	MetricRelayPullOK    = "relay_pull_ok"    // S8: big pulls through the relay client that completed
+	MetricRelayPullTotal = "relay_pull_total" // S8: big pulls started
+	MetricFrameGaps      = "frame_gaps"       // S8: frame-gap lines in the relay client's log and the server's
 	// MetricHeapProfilesInWindow is S7's count of the heap profiles written
 	// over S2-S4. Each write allocates in the process S7 weighs, so a peak
 	// near its bound with a profile beside it may carry the tool's garbage.
@@ -89,6 +96,9 @@ func rulesFor(scenario string, t Thresholds) []rule {
 		return []rule{atLeast(MetricAnswered1, floor), atLeast(MetricAnswered2, floor)}
 	case "S6":
 		return []rule{readyWithin(MetricReady3sMs, 3*time.Second), readyWithin(MetricReady8sMs, 8*time.Second)}
+	case "S8":
+		return []rule{isOne(MetricRelayPair), allOf(MetricRelayPullOK, MetricRelayPullTotal), isOne(MetricPushOK),
+			atMost(MetricFrameGaps, 0)}
 	case "S7":
 		return []rule{
 			growth("heap", MetricHeapBaselineBytes, MetricHeapPeakBytes, t.HeapGrowthBytes),

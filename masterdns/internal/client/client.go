@@ -33,11 +33,11 @@ const (
 )
 
 type Client struct {
-	cfg      config.ClientConfig
-	log      *logger.Logger
-	codec    *security.Codec
-	balancer *Balancer
-	lastError atomic.Pointer[string]
+	smartPoolCopies int
+	cfg             config.ClientConfig
+	log             *logger.Logger
+	codec           *security.Codec
+	balancer        *Balancer
 
 	successMTUChecks  bool
 	udpBufferPool     sync.Pool
@@ -135,6 +135,11 @@ type Client struct {
 
 	// SOCKS5 brute-force rate limiter
 	socksRateLimit *socksRateLimiter
+}
+
+// SetSmartPoolCopies sets the number of transmissions per download ACK before Run.
+func (c *Client) SetSmartPoolCopies(count int) {
+	c.smartPoolCopies = min(max(count, 1), 10)
 }
 
 // clientStreamTXPacket represents a queued packet pending transmission or retransmission.
@@ -366,7 +371,6 @@ func (c *Client) Run(ctx context.Context) error {
 			if !c.successMTUChecks {
 				if err := c.RunInitialMTUTests(ctx); err != nil {
 					c.log.Errorf("<red>MTU tests failed: %v</red>", err)
-					c.SetLastError(fmt.Sprintf("MTU tests failed: %v", err))
 					c.successMTUChecks = false
 					// Wait a bit before retrying or exiting if critical
 					select {
@@ -382,7 +386,6 @@ func (c *Client) Run(ctx context.Context) error {
 				if c.syncedUploadMTU <= 0 || c.syncedDownloadMTU <= 0 {
 					c.successMTUChecks = false
 					c.log.Errorf("<red>❌ MTU tests failed: Upload MTU: %d, Download MTU: %d</red>", c.syncedUploadMTU, c.syncedDownloadMTU)
-					c.SetLastError(fmt.Sprintf("MTU tests failed: Upload MTU: %d, Download MTU: %d", c.syncedUploadMTU, c.syncedDownloadMTU))
 					select {
 					case <-ctx.Done():
 						c.notifySessionCloseBurst(time.Second)
@@ -410,7 +413,6 @@ func (c *Client) Run(ctx context.Context) error {
 					sessionInitRetryFailures++
 					sessionInitRetryDelay = c.nextSessionInitRetryDelay(sessionInitRetryFailures)
 					c.log.Errorf("<red>❌ Session initialization failed: %v</red>", err)
-					c.SetLastError(fmt.Sprintf("Session initialization failed: %v", err))
 					c.log.Warnf("<yellow>Session init retry backoff: %s</yellow>", sessionInitRetryDelay)
 					select {
 					case <-ctx.Done():
@@ -425,7 +427,6 @@ func (c *Client) Run(ctx context.Context) error {
 
 				sessionInitRetryFailures = 0
 				sessionInitRetryDelay = 0
-				c.SetLastError("")
 				if err := c.StartAsyncRuntime(ctx); err != nil {
 					c.log.Errorf("<red>❌ Async Runtime failed to launch: %v</red>", err)
 					return err
@@ -563,26 +564,4 @@ func (c *Client) HandleErrorDrop(packet VpnProto.Packet) error {
 
 func (c *Client) HandleMTUResponse(packet VpnProto.Packet) error {
 	return nil
-}
-
-func (c *Client) SetLastError(err string) {
-	if c == nil {
-		return
-	}
-	if err == "" {
-		c.lastError.Store(nil)
-		return
-	}
-	c.lastError.Store(&err)
-}
-
-func (c *Client) LastError() string {
-	if c == nil {
-		return ""
-	}
-	p := c.lastError.Load()
-	if p == nil {
-		return ""
-	}
-	return *p
 }

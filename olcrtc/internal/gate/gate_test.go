@@ -36,6 +36,8 @@ const (
 	envWBStreamRooms = "OLCRTC_GATE_WBSTREAM_ROOMS"
 	envVKCallsRooms  = "OLCRTC_GATE_VKCALLS_ROOMS"
 	envMTSLinkRooms  = "OLCRTC_GATE_MTSLINK_ROOMS"
+	envDionRooms     = "OLCRTC_GATE_DION_ROOMS"
+	envKTalkRooms    = "OLCRTC_GATE_KTALK_ROOMS"
 	envMaxRooms      = "OLCRTC_GATE_MAX_ROOMS"
 	envJitsiHosts    = "OLCRTC_GATE_JITSI_HOSTS"
 	envEngineCommit  = "OLCRTC_GATE_ENGINE_COMMIT"
@@ -95,6 +97,10 @@ var (
 		"VK Calls room pool, comma-separated join links; else "+envVKCallsRooms)
 	gateMTSLink = flag.String("olcrtc.gate-mtslink-rooms", "",
 		"MTS Link room pool, comma-separated event join links; else "+envMTSLinkRooms)
+	gateDion = flag.String("olcrtc.gate-dion-rooms", "",
+		"DION room pool, comma-separated join links (https://dion.vc/event/<slug>); else "+envDionRooms)
+	gateKTalk = flag.String("olcrtc.gate-ktalk-rooms", "",
+		"Kontur Talk room pool, comma-separated room links (https://<space>.ktalk.ru/<room>); else "+envKTalkRooms)
 	gateMaxRooms = flag.String("olcrtc.gate-max-rooms", "",
 		"max room pool, comma-separated join links (max.ru/joincall/<hash>); else "+envMaxRooms)
 	gateJitsiHosts = flag.String("olcrtc.gate-jitsi-hosts", "",
@@ -363,6 +369,8 @@ func localTarget(t *testing.T, root, dtlsProfile string, dry bool) (*LocalTarget
 		WBStreamRooms: listOf(*gateWBStream, os.Getenv(envWBStreamRooms)),
 		VKCallsRooms:  listOf(*gateVKCalls, os.Getenv(envVKCallsRooms)),
 		MTSLinkRooms:  listOf(*gateMTSLink, os.Getenv(envMTSLinkRooms)),
+		DionRooms:     listOf(*gateDion, os.Getenv(envDionRooms)),
+		KTalkRooms:    listOf(*gateKTalk, os.Getenv(envKTalkRooms)),
 		MaxRooms:      listOf(*gateMaxRooms, os.Getenv(envMaxRooms)),
 		// ai-generated: trimmed as the WB token is, one stray line break
 		// and the pair joins under half a key.
@@ -606,8 +614,16 @@ func TestDefaultProvidersAreEveryOneTheLocalTargetCarries(t *testing.T) {
 			t.Fatalf("%s is in the default run but carries no transport", p)
 		}
 	}
-	if !slices.Contains(localProviders(), "salutejazz") {
-		t.Fatal("salutejazz is not in the default run")
+	// SaluteJazz (anonymous rooms refused since 2026-11-29) and VK Calls
+	// (every guest refused since 2026-12-02) cannot pass: out of the walk,
+	// still carried and walked when named.
+	for _, out := range []string{"salutejazz", "vkcalls"} {
+		if slices.Contains(localProviders(), out) {
+			t.Fatalf("default run still has %s, whose cells can only fail today", out)
+		}
+		if transportsOf(out) == nil {
+			t.Fatalf("%s is no longer carried", out)
+		}
 	}
 }
 

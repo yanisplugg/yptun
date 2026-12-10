@@ -85,8 +85,7 @@ func startRawSocks(ctx context.Context, rawConf string, disp *Dispatcher, listen
 		_ = dev.Close()
 		return fmt.Errorf("SOCKS listen %s: %w", listen, err)
 	}
-	_ = tunPackets{dev}
-	_ = disp
+	disp.AttachPacketTUN(tunPackets{dev})
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()

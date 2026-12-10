@@ -1133,3 +1133,27 @@ func TestASlowReceiverNeverHasMoreThanAWindowQueued(t *testing.T) {
 		t.Fatalf("%d bytes queued at the relay at the peak, over a window and a frame (%d)", p, window+frame)
 	}
 }
+
+// Look reads a window and moves nothing: a held sender's probe is still due
+// after it, and a key with no window reports none (olcrtc#15, Jitsi's tests).
+func TestLookOnlyLooks(t *testing.T) {
+	w := New(Timing{})
+	if _, _, open := w.Look("a"); open {
+		t.Fatal("Look reported a window for a key never used")
+	}
+	if w.Len() != 0 {
+		t.Fatal("Look opened a window")
+	}
+	on(t, w, "a", frame)
+	w.Sent("a", 2*window, t0)
+	if ok, probe, _ := w.Room("a", at(0)); ok || probe {
+		t.Fatalf("a full window: ok %v probe %v, want held with no probe yet", ok, probe)
+	}
+	isOn, inFlight, open := w.Look("a")
+	if !isOn || !open || inFlight != 2*window {
+		t.Fatalf("Look = (%v, %d, %v), want (true, %d, true)", isOn, inFlight, open, 2*window)
+	}
+	if ok, probe, _ := w.Room("a", at(DefaultProbeAfter)); ok || !probe {
+		t.Fatalf("Room at ProbeAfter after a Look: ok %v probe %v, want held and asking for its probe", ok, probe)
+	}
+}

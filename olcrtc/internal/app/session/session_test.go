@@ -724,3 +724,52 @@ func TestGenUnsupportedProvider(t *testing.T) {
 		t.Fatalf("Gen(telemost) error = %v, want ErrUnsupportedProvider", err)
 	}
 }
+
+// DION's exit joins as the server side only through vp8channel; any other
+// transport would join both ends as clients and fail silently.
+func TestValidateDionNeedsVP8Channel(t *testing.T) {
+	RegisterDefaults()
+	cfg := Config{
+		Mode: ModeSrv, Transport: "datachannel", Provider: "dion", RoomID: "abc-def-ghi",
+		KeyHex:    "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+		DNSServer: "8.8.8.8:53",
+	}
+	for _, tr := range []string{"datachannel", "videochannel", "seichannel"} {
+		if !slices.Contains(transport.Available(), tr) {
+			continue // not registered in this build (the lean flavour)
+		}
+		cfg.Transport = tr
+		if err := Validate(cfg); !errors.Is(err, ErrDionTransport) {
+			t.Fatalf("transport %s: err = %v, want ErrDionTransport", tr, err)
+		}
+	}
+	cfg.Transport = "vp8channel"
+	cfg.VP8.FPS, cfg.VP8.BatchSize = 30, 64
+	if err := Validate(cfg); err != nil {
+		t.Fatalf("vp8channel: %v", err)
+	}
+}
+
+// Task 6's frames are bridge frames, and no other lane was measured over
+// Kontur Talk: only datachannel is accepted.
+func TestValidateKtalkNeedsDataChannel(t *testing.T) {
+	RegisterDefaults()
+	cfg := Config{
+		Mode: ModeSrv, Provider: "ktalk", RoomID: "acme.ktalk.ru/abcdefghijkl",
+		KeyHex:    "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+		DNSServer: "8.8.8.8:53",
+	}
+	for _, tr := range []string{"vp8channel", "seichannel", "videochannel"} {
+		if !slices.Contains(transport.Available(), tr) {
+			continue // not registered in this build (the lean flavour)
+		}
+		cfg.Transport = tr
+		if err := Validate(cfg); !errors.Is(err, ErrKtalkTransport) {
+			t.Fatalf("transport %s: err = %v, want ErrKtalkTransport", tr, err)
+		}
+	}
+	cfg.Transport = "datachannel"
+	if err := Validate(cfg); err != nil {
+		t.Fatalf("datachannel: %v", err)
+	}
+}

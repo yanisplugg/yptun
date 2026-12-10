@@ -34,6 +34,12 @@ func randomEpoch() uint32 {
 }
 
 func (s *Session) encodeBridgeFrame(data []byte, peerID string) ([]byte, error) {
+	if s.sequenced {
+		// Sequence 0 here: sendBridgeFrame numbers the frame when it goes out.
+		return encodeSeqFrame(seqFrame{
+			kind: seqKindData, senderEpoch: s.localEpoch.Load(), receiverEpoch: s.peerEpochFor(peerID), body: data,
+		})
+	}
 	const epochHeaderLen = 8
 	if len(data)+len(bridgeMagic)+epochHeaderLen > bridgeMaxMessageSize {
 		return nil, ErrSendTooLarge
@@ -73,17 +79,18 @@ type epochFrame struct {
 
 // parseEpochFrame validates the epoch header shared by broadcast and per-peer
 // receive paths. It rejects local echoes and frames for an old local epoch.
-func (s *Session) parseEpochFrame(payload []byte) (epochFrame, bool) {
-	const epochHeaderLen = 8
-	if len(payload) < len(bridgeMagic)+epochHeaderLen {
+// headerLen is the frame's whole header, 12 for OLR1 and 17 for OLR2; the
+// epochs sit at the same offsets in both.
+func (s *Session) parseEpochFrame(payload []byte, headerLen int) (epochFrame, bool) {
+	const off = 4
+	if len(payload) < headerLen {
 		return epochFrame{}, false
 	}
-	off := len(bridgeMagic)
 	local := s.localEpoch.Load()
 	frame := epochFrame{
 		senderEpoch:   binary.BigEndian.Uint32(payload[off : off+4]),
-		receiverEpoch: binary.BigEndian.Uint32(payload[off+4 : off+epochHeaderLen]),
-		body:          payload[off+epochHeaderLen:],
+		receiverEpoch: binary.BigEndian.Uint32(payload[off+4 : off+8]),
+		body:          payload[headerLen:],
 	}
 	if frame.senderEpoch == 0 || frame.senderEpoch == local {
 		return epochFrame{}, false
@@ -104,7 +111,7 @@ func (s *Session) parseEpochFrame(payload []byte) (epochFrame, bool) {
 const maxPeerEpochs = 256
 
 func (s *Session) acceptPeerEpochFrame(from string, payload []byte) ([]byte, bool) {
-	frame, ok := s.parseEpochFrame(payload)
+	frame, ok := s.parseEpochFrame(payload, s.frameHeaderLen())
 	if !ok {
 		return nil, false
 	}
@@ -124,7 +131,7 @@ func (s *Session) acceptPeerEpochFrame(from string, payload []byte) ([]byte, boo
 }
 
 func (s *Session) acceptEpochFrame(payload []byte) ([]byte, bool) {
-	frame, ok := s.parseEpochFrame(payload)
+	frame, ok := s.parseEpochFrame(payload, s.frameHeaderLen())
 	if !ok {
 		return nil, false
 	}
