@@ -69,9 +69,6 @@ func (wdttLogBridge) Write(p []byte) (int, error) {
 
 func init() {
 	log.SetOutput(wdttLogBridge{})
-	mdnsmobile.SetGlobalLogCallback(func(line string) {
-		PushLog("masterdns", line)
-	})
 	if runtime.GOOS == "ios" {
 		isExtension := len(os.Args) > 0 && strings.Contains(os.Args[0], ".appex")
 		if isExtension {
