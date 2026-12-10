@@ -2,9 +2,9 @@
 
 # YPtun
 
-### Multi-protocol network client · Android, Windows and Linux · iOS in beta
+### Multi-protocol open-source network client · Android, Windows, Linux & iOS (TestFlight)
 
-*VLESS · Reality · XHTTP over **Xray** and **sing-box**, **OpenVPN**, **Hysteria2** (QUIC), obfuscated **AmneziaWG**, a tunnel through **VK-TURN** calls, the **MasterDNS** DNS tunnel, a standalone Telegram proxy over **WARP** — and **olcRTC**, a transport over video-conferencing services.*
+*VLESS · Reality · XHTTP over **Xray** and **sing-box**, **OpenVPN**, **Hysteria2** (QUIC), **NaiveProxy**, **SSTP**, obfuscated **AmneziaWG**, **MasterDNS** DNS tunnel, **WARP** cascade — plus optional WebRTC/TURN relay transports for allow-list networks.*
 
 <br>
 
@@ -45,19 +45,16 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 
 ---
 
-## What's new in 3.7.0
+## What's new in 4.0.2
 
 | | |
 |---|---|
-| **Cloudflare WARP for JSON subscriptions** | Client side: every proxy of the subscription goes through WARP; server side: egress through WARP with a UDP relay. Android and desktop, WireGuard and AmneziaWG. |
-| **Free servers + WARP** | WARP for each found server or all at once: AmneziaWG for Russian servers, WireGuard for the rest. |
-| **AmneziaWG / WireGuard engine** | Pick the protocol, wg-quick config or a file; the "Allow editing configurations" switch exposes every parameter (Jc, S1–S4, H1–H4, I1–I5, MTU, DNS…) as separate fields. |
-| **Free servers search in the background** | "To background" button, scheduled auto-refresh, stop and keep what was found (#72), pin a server, limits of 2500 and 5000. |
-| **Ping and subscriptions** | Pause, resume and restart ping with progress; view and change the subscription link, pins and folders move along (#71); cascade for a whole subscription. |
-| **Privacy** | New page: ProviderID report (#69), subscription User-Agent, device data and own HWID (#70); HWID is not sent to GitHub on update checks. |
-| **Routing and cores** | `geosite:telegram` includes Telegram data-center addresses (#68); OpenFlux 0.13.0 (Avito, several transports per session, #66); clearer csqtt errors (#67); SOCKS5 port can be changed on desktop. |
-| **Lighter on the phone** | Free-server auto-refresh only while the window is open, soft memory limit for Go cores, VPN worker threads pinned to the slower CPU cores. |
-| **Fixes** | Mirror when the Cloudflare WARP API is down; server-side WARP AmneziaWG without I1–I5 packets; delta update on desktop; lists no longer jump to the top. |
+| **Updated cores & shared Rust core** | **sing-box 1.14.4**, **Xray-core**, **free-turn-proxy v5.1.0**, **qWDTT v1.5.1**, **Turnable v0.9.0**, and unified Rust core architecture (`yptun-core` / `yptun-ffi`) across desktop and Apple platforms. |
+| **iOS NetworkExtension & TestFlight** | Native Swift/Rust `NEPacketTunnelProvider` runtime tuned for iOS 50 MiB Jetsam memory limits, OpenVPN & AmneziaWG 1.5/2.0 support, seamless Wi-Fi ↔ LTE recovery, and qWDTT Raw mode. |
+| **More protocols & manual setup** | Manual configuration creation for **Hysteria2**, **NaiveProxy**, **SSTP**, **OpenVPN**, and **Mieru**, plus full emoji support across Windows, Linux, and Android. |
+| **Zapret 2 DPI bypass (Android / Desktop)** | Non-root and root DPI desynchronization presets (ALT profiles, SNI-hole disorder, IP_TTL disorder, auto-probe) for Windows, Linux, and Android. |
+| **GeoIP / GeoSite & routing** | Sanitized `geosite:` / `geoip:` selectors with `runetfreedom` defaults, Happ-compatible routing profiles, and cellular WARP cascade fixes. |
+| **Optional relay & free-node tooling** | Optional TURN relay session auth and fast batch-verified free server search (note: for high-risk threat models, always prefer self-hosted Xray/Reality, sing-box, or AmneziaWG nodes). |
 
 ---
 
@@ -298,7 +295,7 @@ Signed are the Windows installer and portable built by [GitHub Actions](.github/
 - Committers and reviewers: [repository contributors](https://github.com/yanisplugg/yptun/graphs/contributors)
 - Approvers: [repository owner](https://github.com/yanisplugg)
 
-Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user (their servers, subscriptions and the connection services they choose), apart from checking GitHub for updates. Details are in [Permissions and why they are needed](#permissions-and-why-they-are-needed).
+Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user (their servers, subscriptions and the connection services they choose), apart from checking GitHub for updates. Details are in [PRIVACY.md](PRIVACY.md), [iOS architecture](docs/ios.md), and [Permissions and why they are needed](#permissions-and-why-they-are-needed).
 
 ## License
 

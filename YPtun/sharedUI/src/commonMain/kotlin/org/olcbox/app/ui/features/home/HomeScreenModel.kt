@@ -1007,15 +1007,8 @@ class HomeScreenViewModel(
     /** Saves the VK Calls link into the prompted VK-TURN location and dismisses the prompt. */
     fun submitVkTurnLink(storageId: String, vkLink: String) {
         viewModelScope.launch {
-            val location = locationsRepository.loadLocation(storageId)
-            val vkturn = location?.vkturn
-            if (location != null && vkturn != null) {
-                locationsRepository.saveLocation(
-                    storageId,
-                    location.copy(vkturn = vkturn.copy(vkLink = vkLink.trim()))
-                )
-                loadCurrentConfigNow()
-            }
+            locationsRepository.setLocationVkLink(storageId, vkLink)
+            loadCurrentConfigNow()
             _state.update { it.copy(vkTurnLinkPrompt = null) }
         }
     }
