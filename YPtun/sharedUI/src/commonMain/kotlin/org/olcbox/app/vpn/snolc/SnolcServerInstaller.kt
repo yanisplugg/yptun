@@ -22,6 +22,12 @@ data class SnolcInstallOptions(
  */
 interface SnolcServerInstaller {
     suspend fun install(options: SnolcInstallOptions, onLog: (String) -> Unit): Result<String>
+
+    suspend fun restart(options: SnolcInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка snolc доступна только на Android/Desktop"))
+
+    suspend fun uninstall(options: SnolcInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Удаление snolc доступно только на Android/Desktop"))
 }
 
 @Composable

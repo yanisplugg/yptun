@@ -35,6 +35,7 @@ import (
 
 	"github.com/xtls/xray-core/transport/internet"
 	"kazcores/coreapi"
+	"masterdnsvpn-go/mdnsmobile"
 )
 
 func main() {} // required by -buildmode=c-shared; never called
@@ -131,6 +132,7 @@ func YpBindOutboundInterface(index C.int, pinUdp C.int) {
 	}
 	bindIfIndex.Store(uint32(index))
 	bindIfUdp.Store(pinUdp != 0)
+	mdnsmobile.SetBindInterface(int(index))
 	// Registered once and kept: the controller is a no-op while the index is 0, so installing it
 	// unconditionally avoids racing a re-registration against a live dial.
 	bindIfControlSet.Do(func() {

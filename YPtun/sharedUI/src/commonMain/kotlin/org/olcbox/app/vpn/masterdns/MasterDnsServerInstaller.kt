@@ -69,6 +69,12 @@ interface MasterDnsServerInstaller {
         options: MasterDnsInstallOptions,
         onLog: (String) -> Unit
     ): Result<MasterDnsInstallResult>
+
+    suspend fun restart(options: MasterDnsInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка MasterDNS доступна только на Android/Desktop"))
+
+    suspend fun uninstall(options: MasterDnsInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Удаление MasterDNS доступно только на Android/Desktop"))
 }
 
 /**

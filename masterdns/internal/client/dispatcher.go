@@ -169,7 +169,8 @@ func (c *Client) asyncStreamDispatcher(ctx context.Context) {
 					rrApplied = true
 				}
 
-				if id == 0 && peekedItem.PacketType == Enums.PACKET_PING {
+				if id == 0 && peekedItem.PacketType == Enums.PACKET_PING &&
+					!isDownloadPoll(peekedItem.PacketType, peekedItem.SequenceNum) {
 					hasOtherWork := false
 					for _, otherID := range ids {
 						if otherID == 0 {

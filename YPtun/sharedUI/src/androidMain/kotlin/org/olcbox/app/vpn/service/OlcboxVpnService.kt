@@ -1859,10 +1859,12 @@ class OlcboxVpnService : VpnService() {
                     throw IllegalStateException("MasterDNS internal port $masterDnsPort is still in use")
                 }
             }
+            val masterDnsDir = filesDir.resolve("masterdns").apply { mkdirs() }
+            masterDnsDir.resolve("smart_pool.json").writeText(masterDns.smartPoolConfigJson())
             val masterDnsAddr = "$socksListenHost:$masterDnsPort"
             addLog(
                 "Starting MasterDNS on $masterDnsAddr (domains=${masterDns.domains}, " +
-                    "resolvers=${masterDns.resolverList().size}, " +
+                    "resolvers=${masterDns.resolvers}, smartPool=${masterDns.usesSmartPool()}, " +
                     "encryption=${MasterDnsConfig.ENCRYPTION_LABELS.getOrElse(masterDns.encryptionMethod) { "?" }})"
             )
             // With a proxy core in front, the core dials this listener through the chain detour with NO
@@ -1870,7 +1872,7 @@ class OlcboxVpnService : VpnService() {
             // one, the hev bridge is the only client and it offers the per-session token, so the tunnel's
             // own SOCKS5 authenticates with exactly that pair.
             val client = Mdnsmobile.newClient(
-                filesDir.resolve("masterdns").absolutePath,
+                masterDnsDir.absolutePath,
                 masterDns.domains,
                 masterDns.encryptionKey,
                 masterDns.encryptionMethod.toLong(),
@@ -1890,9 +1892,22 @@ class OlcboxVpnService : VpnService() {
                 return false
             }
             if (!awaitSocksPortOpen(masterDnsPort, MOBILE_READY_TIMEOUT_MS)) {
-                throw IllegalStateException("MasterDNS SOCKS port $masterDnsPort did not open")
+                val err = runCatching { client.lastError().trim() }.getOrNull().orEmpty()
+                val poolSummary = runCatching { client.smartPoolSummary().trim() }.getOrNull().orEmpty()
+                if (poolSummary.isNotBlank()) addLog("MasterDNS SmartPool: $poolSummary")
+                if (err.isNotBlank()) addLog("MasterDNS error: $err")
+                val detail = listOf(err, poolSummary).filter { it.isNotBlank() }.joinToString(" | ")
+                throw IllegalStateException(
+                    "MasterDNS SOCKS port $masterDnsPort did not open" +
+                        if (detail.isNotBlank()) " ($detail)" else ""
+                )
             }
-            addLog("MasterDNS ready on $masterDnsAddr")
+            val poolSummary = runCatching { client.smartPoolSummary().trim() }.getOrNull().orEmpty()
+            if (poolSummary.isNotBlank()) {
+                addLog("MasterDNS ready on $masterDnsAddr (SmartPool: $poolSummary)")
+            } else {
+                addLog("MasterDNS ready on $masterDnsAddr")
+            }
 
             if (!useProxy) {
                 // No proxy core in front: the hev bridge talks straight to the tunnel's own SOCKS5, which

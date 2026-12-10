@@ -30,6 +30,7 @@ type PingManager struct {
 	wg         sync.WaitGroup
 	wakeCh     chan struct{}
 	lastWokeAt atomic.Int64
+	download   downloadPollWindow
 }
 
 func newPingManager(client *Client) *PingManager {
@@ -60,6 +61,16 @@ func (p *PingManager) Stop() {
 	if p.cancel != nil {
 		p.cancel()
 		p.wg.Wait()
+		w := &p.download
+		w.mu.Lock()
+		if w.sent > 0 {
+			p.client.log.Infof("Download polls: sent=%d useful=%d expired=%d", w.sent, w.useful, w.expired)
+		}
+		w.pending = nil
+		w.lastFull = time.Time{}
+		w.pausedUntil = time.Time{}
+		w.size, w.fullRun, w.sent, w.useful, w.expired = 0, 0, 0, 0, 0
+		w.mu.Unlock()
 		p.cancel = nil
 	}
 }
@@ -153,34 +164,14 @@ func (p *PingManager) pingLoop() {
 		interval := p.nextInterval(nowNano)
 		lastPing := p.lastPingSentAt.Load()
 
-		if nowNano-lastPing >= int64(interval) {
-			if p.client.SessionReady() {
-				payload, err := buildClientPingPayload()
-				if err == nil {
-					// Use Stream 0 for pings
-					p.client.streamsMu.RLock()
-					s0 := p.client.active_streams[0]
-					p.client.streamsMu.RUnlock()
-
-					if s0 != nil {
-						s0.PushTXPacket(
-							Enums.DefaultPacketPriority(Enums.PACKET_PING),
-							Enums.PACKET_PING,
-							p.nextPingSequence(),
-							0,
-							0,
-							0,
-							0,
-							payload,
-						)
-					}
-				}
-			}
+		if nowNano-lastPing >= int64(interval) && p.client.SessionReady() {
+			p.queuePing(p.nextPingSequence())
 		}
+		p.fillDownloadPolls(now)
 
 		checkInterval := interval / 2
-		if checkInterval < 100*time.Millisecond {
-			checkInterval = 100 * time.Millisecond
+		if checkInterval < 25*time.Millisecond {
+			checkInterval = 25 * time.Millisecond
 		}
 		if checkInterval > 1*time.Second {
 			checkInterval = 1 * time.Second
@@ -200,7 +191,21 @@ func (p *PingManager) nextPingSequence() uint16 {
 	if p == nil {
 		return 0
 	}
-	return uint16(p.nextPingSeq.Add(1))
+	return uint16(p.nextPingSeq.Add(1)) & (downloadPollSequenceBit - 1)
+}
+
+func (p *PingManager) queuePing(seq uint16) bool {
+	payload, err := buildClientPingPayload()
+	if err != nil {
+		return false
+	}
+	p.client.streamsMu.RLock()
+	s0 := p.client.active_streams[0]
+	p.client.streamsMu.RUnlock()
+	return s0 != nil && s0.PushTXPacket(
+		Enums.DefaultPacketPriority(Enums.PACKET_PING), Enums.PACKET_PING,
+		seq, 0, 0, 0, 0, payload,
+	)
 }
 
 func buildClientPingPayload() ([]byte, error) {

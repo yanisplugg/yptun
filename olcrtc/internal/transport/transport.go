@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -246,12 +247,22 @@ type Config struct {
 	ProxyAddr      string
 	ProxyPort      int
 	DTLSProfile    engine.DTLSProfile
+	// ICELocalIP is net.ice_local_ip, the address ICE gathers on: host
+	// candidates and the bases of the UDP reflexive and relay ones; TCP and TLS
+	// TURN are dialed by the routing table. What it bounds is the number of TURN
+	// allocations.
+	// The zero value gathers on every address. ai-generated.
+	ICELocalIP netip.Addr
 
 	// RequireTargetedPeer makes single-peer engines ignore broadcast frames
 	// from unrelated olcrtc clients until a peer sends a frame addressed to
 	// this session's local epoch. Server-side transports leave this disabled
 	// so they can accept initial broadcast CLIENT_HELLO frames.
 	RequireTargetedPeer bool
+
+	// ServerSide tells the engine it serves many peers. A transport that
+	// clears OnPeerData before opening the engine sets it first.
+	ServerSide bool
 
 	// DefaultICE is the ICE mode this side asks for where the room link carries
 	// no hint (roomhint): the client side TCP, a server nothing. ai-generated.
@@ -279,9 +290,11 @@ func (c Config) EngineConfig() enginebuiltin.Config {
 		DNSServer:           c.DNSServer,
 		Resolver:            c.Resolver,
 		DTLSProfile:         c.DTLSProfile,
+		ICELocalIP:          c.ICELocalIP, // ai-generated (net.ice_local_ip)
 		ProxyAddr:           c.ProxyAddr,
 		ProxyPort:           c.ProxyPort,
 		RequireTargetedPeer: c.RequireTargetedPeer,
+		ServerSide:          c.ServerSide,
 		Engine:              c.Engine,
 		URL:                 c.URL,
 		Token:               c.Token,

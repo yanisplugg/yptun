@@ -100,6 +100,16 @@ internal class SshOlcRtcServerInstaller(private val binaries: ServerBinarySource
         return goArch
     }
 
+    override suspend fun restart(options: OlcRtcInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = validated(options, needRooms = false)
+        return org.olcbox.app.vpn.ssh.sshRestartSystemd(
+            target = target,
+            unitPatterns = listOf("olcrtc-srv-*", "olcrtc-bond"),
+            label = "olcRTC",
+            onLog = onLog,
+        )
+    }
+
     private companion object {
         const val REMOTE_GZ = "/tmp/olcrtc.gz"
     }

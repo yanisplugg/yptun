@@ -3,7 +3,11 @@
 package testhooks
 
 import (
+	"bytes"
 	"context"
+	"log"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -80,5 +84,19 @@ func TestAllowPrivateTargetsOnlyForOne(t *testing.T) {
 		if got := AllowPrivateTargets(); got != want {
 			t.Errorf("AllowPrivateTargets() with %q = %v, want %v", v, got, want)
 		}
+	}
+}
+
+// The gate's S8 reads this line to know the child ran with the hook on.
+func TestICERelayHookLogsTheLineTheGateReads(t *testing.T) {
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	t.Setenv("OLCRTC_TEST_ICE_RELAY", "turns443")
+	if !ICERelayTURNS443() {
+		t.Fatal("ICERelayTURNS443() false for turns443")
+	}
+	if !strings.Contains(out.String(), ICERelayLine) {
+		t.Fatalf("log %q lacks %q", out.String(), ICERelayLine)
 	}
 }

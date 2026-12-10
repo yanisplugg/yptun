@@ -987,7 +987,11 @@ class HomeScreenViewModel(
         val active = locationsRepository.getActiveLocation() ?: return
         val config = active.location
         val needsLink = config.engine == EngineType.VkTurn &&
-            config.vkturn?.vkLink.isNullOrBlank()
+            config.vkturn?.let { vk ->
+                !vk.usesTurnable() &&
+                    !(vk.usesWdtt() && vk.wdttPlus.authMode.trim().lowercase() in setOf("", "teams")) &&
+                    vk.vkLink.isBlank()
+            } == true
         if (needsLink) {
             _state.update {
                 it.copy(

@@ -1214,6 +1214,52 @@ object XrayConfig {
         return json.encodeToString(newRoot)
     }
 
+    /**
+     * Extracts every upstream server host from a verbatim Xray config's `outbounds` (`vnext[].address`,
+     * `servers[].address`, `endpoints[].address`). Balanced configs (e.g. `leastLoad` over `es-ru`,
+     * `es-ru-2`, ...) route across multiple nodes while [ProxyProfile.server] only records the first
+     * one; desktop TUN bypass routes (`LinuxTunController` `ip rule` / Windows `tunExcludeAddresses`)
+     * need every node so balanced traffic never loops back into the tunnel.
+     */
+    fun extractRawOutboundHosts(rawConfigJson: String): List<String> {
+        val root = runCatching { Json.parseToJsonElement(rawConfigJson).jsonObject }.getOrNull()
+            ?: return emptyList()
+        val outbounds = (root["outbounds"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+            ?: return emptyList()
+        val skippedProtocols = setOf("freedom", "blackhole", "dns", "loopback")
+        val hosts = linkedSetOf<String>()
+        for (ob in outbounds) {
+            val proto = ob["protocol"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: continue
+            if (proto in skippedProtocols) continue
+            val settings = ob["settings"] as? JsonObject ?: continue
+            for (arrayKey in listOf("vnext", "servers", "endpoints")) {
+                val arr = settings[arrayKey] as? JsonArray ?: continue
+                for (el in arr) {
+                    val rawAddr = (el as? JsonObject)?.get("address")?.jsonPrimitive?.contentOrNull?.trim()
+                        ?: continue
+                    val host = if (arrayKey == "endpoints") {
+                        when {
+                            rawAddr.startsWith("[") -> rawAddr.substringAfter('[').substringBefore(']')
+                            rawAddr.count { it == ':' } == 1 -> rawAddr.substringBefore(':')
+                            else -> rawAddr
+                        }
+                    } else {
+                        rawAddr.removePrefix("[").removeSuffix("]")
+                    }.trim()
+                    if (host.isNotBlank() &&
+                        host != "127.0.0.1" &&
+                        host != "::1" &&
+                        host != "0.0.0.0" &&
+                        !host.equals("localhost", ignoreCase = true)
+                    ) {
+                        hosts += host
+                    }
+                }
+            }
+        }
+        return hosts.toList()
+    }
+
     /** Rewrites every routing rule whose `outboundTag` is [from] to [to] (used to redirect the main
      *  proxy's traffic to the cascade exit). Leaves other rules untouched. */
     private fun rewriteOutboundTag(routing: JsonObject?, from: String, to: String): JsonObject? {

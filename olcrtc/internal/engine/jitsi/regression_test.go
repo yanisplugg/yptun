@@ -347,7 +347,7 @@ func TestParseEpochFrameSharedValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			payload := decodeRaw(makeBridgeMessageFrom("peerA",
 				map[string]any{rawFieldKey: tc.frame}))
-			if _, got := js.parseEpochFrame(payload); got != tc.want {
+			if _, got := js.parseEpochFrame(payload, plainHeaderLen); got != tc.want {
 				t.Fatalf("parseEpochFrame ok = %v, want %v", got, tc.want)
 			}
 			if _, got := js.acceptPeerEpochFrame("peerA", payload); got != tc.want {

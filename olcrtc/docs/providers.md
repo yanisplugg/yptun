@@ -12,8 +12,8 @@
 # Carriers
 
 A carrier is the service a tunnel meets in: a video-conference room that
-forwards what its participants publish. This fork carries five of them beyond
-the upstream set - Telemost, WB Stream, SaluteJazz, VK Calls and MTS Link -
+forwards what its participants publish. This fork carries seven of them beyond
+the upstream set - Telemost, WB Stream, SaluteJazz, VK Calls, MTS Link, DION and Kontur Talk -
 and this page is about both halves of living with a carrier: pointing an
 instance at a room you already have, and teaching the engine a service it
 does not know yet.
@@ -47,6 +47,8 @@ names each:
 | `salutejazz` | `salutejazz` | LiveKit-protocol SFU behind Sber's TURN; relay window per destination ([#49](https://github.com/ghostlane-project/olcrtc/issues/49)) |
 | `vkcalls` | `vkcalls` | VK Calls rooms |
 | `mtslink` | `mtslink` | MTS Link; the SFU forwards VP9/H264, so the line's transport is `vp8channel` with the engine dressing frames as VP9; a client reaches the SFU over ICE-TCP unless its room link asks otherwise (`?ice=udp`, `?ice=both`, [#60](https://github.com/ghostlane-project/olcrtc/issues/60)); a server joins over UDP |
+| `dion` | `dion` | DION video meetings (dion.vc); both ends join as guests with no account, the room is a meeting link with guest access on (`https://dion.vc/event/abc-def-ghi`, also a bare slug or `dion://abc-def-ghi`); the transport is `vp8channel` alone (the server publishes its stream as a screen share, the client as a camera; one room holds the server and up to 9 clients); DION ends a call about every 90 minutes, sometimes sooner, and the engine rejoins at once, so connections through it break for a few seconds then |
+| `ktalk` | `jitsi` | Kontur Talk (a stock Jitsi behind the space's guest-session API); both ends join as guests with no account, the room is a link of the space (`https://acme.ktalk.ru/abcdefghijkl`, the space and the room in lower case); the transport is `datachannel` alone; every join asks the API for a fresh guest session, so the engine issues the credentials again before a rejoin |
 | `max` | `max` | calls of the MAX messenger (VK): a DIRECT room (created without a camera), the tunnel on the pair's data channel; `auth.token` is a calls session key or the web client's calls token, the room a join link (https://max.ru/joincall/<hash>) |
 | `none` | any by name | direct engine access: engine/URL/token from the config, `livekit` by default |
 

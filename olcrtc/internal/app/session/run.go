@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +23,15 @@ const defaultSessionRestartDelay = 2 * time.Second
 func Run(ctx context.Context, cfg Config) error {
 	if err := engine.ValidateDTLSProfile(engine.DTLSProfile(cfg.DTLSProfile)); err != nil {
 		return fmt.Errorf("dtls: %w", err)
+	}
+	// ai-generated: an address the host does not have would gather nothing.
+	localIP, err := engine.ParseICELocalIP(cfg.ICELocalIP)
+	if err != nil {
+		return err //nolint:wrapcheck // the error names the key and the value
+	}
+	protected := engine.UsesProtectedNet(tunnelcore.Resolver(cfg.Resolver, cfg.DNSServer))
+	if hostErr := engine.CheckLocalIP(localIP, protected); hostErr != nil {
+		return hostErr //nolint:wrapcheck // the error names the key and the address
 	}
 	RegisterDefaults()
 	prepared, err := prepareRunConfig(cfg)
@@ -85,11 +95,17 @@ func runServer(
 	traffic transport.TrafficConfig,
 	opts transport.Options,
 ) error {
-	err := server.Run(ctx, server.Config{
+	keys, err := serverKeys(cfg)
+	if err != nil {
+		return err
+	}
+	err = server.Run(ctx, server.Config{
 		Transport: cfg.Transport, Provider: cfg.Provider, RoomURL: roomURL, ChannelID: cfg.ChannelID,
-		KeyHex: cfg.KeyHex, Keys: cfg.KeysHex, StatsListen: cfg.StatsListen,
+		KeyHex: cfg.KeyHex, Keys: keys, Reload: cfg.KeyReload, StatsListen: cfg.StatsListen,
+		AccessLog:   cfg.AccessLog, // ai-generated (access_log)
 		UDPDisabled: cfg.UDPDisabled, UDPMaxFlows: cfg.UDPMaxFlows,
 		DNSServer: cfg.DNSServer, DTLSProfile: engine.DTLSProfile(cfg.DTLSProfile), Resolver: cfg.Resolver,
+		ICELocalIP:     iceLocalIP(cfg), // ai-generated (net.ice_local_ip)
 		SOCKSProxyAddr: cfg.SOCKSProxyAddr, SOCKSProxyPort: cfg.SOCKSProxyPort,
 		SOCKSProxyUser: cfg.SOCKSProxyUser, SOCKSProxyPass: cfg.SOCKSProxyPass,
 		TransportOptions: opts, Engine: cfg.Engine, URL: cfg.URL, Token: cfg.Token,
@@ -107,6 +123,24 @@ func runServer(
 		return fmt.Errorf("server: %w", err)
 	}
 	return nil
+}
+
+// serverKeys is the ring a server starts with. A server whose keys are in a
+// file starts from the file as it is now, so a start after a reload - a
+// lifecycle rotation runs the server again inside the same process - never
+// brings back a key the file has lost since. The read is the one a reload
+// does, and a file that cannot be read stops the run.
+//
+// ai-generated: the whole function (reload of crypto.keys_file on SIGHUP).
+func serverKeys(cfg Config) ([]string, error) {
+	if cfg.KeyReload == nil {
+		return cfg.KeysHex, nil
+	}
+	keys, err := cfg.KeyReload.Read()
+	if err != nil {
+		return nil, fmt.Errorf("server: read keys: %w", err)
+	}
+	return keys, nil
 }
 
 // logTraffic writes a stream's byte counts, and not its destination: an
@@ -200,4 +234,11 @@ func waitSessionRestart(ctx context.Context, delay time.Duration) error {
 	case <-time.After(delay):
 		return nil
 	}
+}
+
+// iceLocalIP is the session's net.ice_local_ip as an address; Run has
+// refused a bad value before any mode starts. ai-generated (net.ice_local_ip).
+func iceLocalIP(cfg Config) netip.Addr {
+	addr, _ := engine.ParseICELocalIP(cfg.ICELocalIP) // refused in Run
+	return addr
 }

@@ -3,7 +3,9 @@ package org.olcbox.app.data.model
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import org.olcbox.app.data.importer.MasterDnsUriParser
 
 /**
  * MasterDNS takes its domains and resolvers as free-typed lists, and two things downstream depend on
@@ -70,5 +72,42 @@ class MasterDnsConfigTest {
         // reality/vision transport intact.
         assertEquals(ProxyCore.Xray, config.resolvedProxyCore(profile = null))
         assertEquals(ProxyCore.SingBox, config.copy(proxyCore = ProxyCore.SingBox).resolvedProxyCore(null))
+    }
+
+    @Test
+    fun `smart pool auto discovery and encrypted DNS schemes work without polluting resolverHosts`() {
+        val autoCfg = MasterDnsConfig.defaultForNewLocation().copy(
+            domains = "v.example.com",
+            encryptionKey = "secret",
+        )
+        assertTrue(autoCfg.isComplete())
+        assertTrue(autoCfg.hasAutoResolver())
+        assertTrue(autoCfg.usesSmartPool())
+        assertEquals(emptyList(), autoCfg.resolverHosts())
+        assertTrue(autoCfg.smartPoolConfigJson().contains("\"enabled\":true"))
+
+        val schemeCfg = MasterDnsConfig(
+            domains = "v.example.com",
+            encryptionKey = "secret",
+            resolvers = "auto, 1.1.1.1:53, dot://dns.google:853, https://cloudflare-dns.com/dns-query, 192.168.1.0/30",
+        )
+        assertTrue(schemeCfg.usesSmartPool())
+        assertEquals(listOf("1.1.1.1", "dns.google", "cloudflare-dns.com"), schemeCfg.resolverHosts())
+    }
+
+    @Test
+    fun `uri parser supports resolvers auto and smart pool tuning`() {
+        val parsed = MasterDnsUriParser.parse(
+            "masterdns://v1?domains=v.example.com&key=abc&enc=1&resolvers=auto&sp_lb=lowest_latency&sp_want=16&sp_country=ru&sp_poll=2#DNS"
+        )
+        assertNotNull(parsed)
+        assertEquals("DNS", parsed.name)
+        assertTrue(parsed.config.usesSmartPool())
+        assertEquals("auto", parsed.config.resolvers)
+        assertEquals(MasterDnsConfig.SMART_POOL_LB_LOWEST_LATENCY, parsed.config.smartPoolLoadBalance)
+        assertEquals(16, parsed.config.smartPoolWant)
+        assertEquals("RU", parsed.config.smartPoolCountry)
+        assertEquals(2, parsed.config.smartPoolDownloadPollWindow)
+        assertTrue(parsed.config.smartPoolConfigJson().contains("\"download_poll_window\":2"))
     }
 }

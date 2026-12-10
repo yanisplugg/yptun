@@ -30,6 +30,9 @@ interface TurnableServerInstaller {
 
     suspend fun uninstall(options: TurnableInstallOptions, onLog: (String) -> Unit): Result<String> =
         Result.failure(UnsupportedOperationException("Удаление Turnable доступно только в Android-приложении"))
+
+    suspend fun restart(options: TurnableInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка Turnable доступна только на Android/Desktop"))
 }
 
 /** Android has the real SSH installer; desktop/iOS stubs keep their builds independent. */

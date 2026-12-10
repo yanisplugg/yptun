@@ -69,6 +69,12 @@ data class OpenFluxInstallResult(
  */
 interface OpenFluxServerInstaller {
     suspend fun install(options: OpenFluxInstallOptions, onLog: (String) -> Unit): Result<OpenFluxInstallResult>
+
+    suspend fun restart(options: OpenFluxInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка OpenFlux доступна только на Android/Desktop"))
+
+    suspend fun uninstall(options: OpenFluxInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Удаление OpenFlux доступно только на Android/Desktop"))
 }
 
 @Composable

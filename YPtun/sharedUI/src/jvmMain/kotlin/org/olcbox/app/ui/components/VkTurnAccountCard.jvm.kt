@@ -59,7 +59,7 @@ internal actual fun VkTurnAccountCard() {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { showDialog = true }) {
-                    Text(if (loggedIn) "Настроить VK" else "Войти в VK (Cookie)")
+                    Text(if (loggedIn) "Настроить VK" else "Войти в VK")
                 }
                 if (loggedIn) {
                     OutlinedButton(onClick = { saveSession("", "") }) {

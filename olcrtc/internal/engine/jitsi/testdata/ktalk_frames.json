@@ -1,0 +1,677 @@
+{
+  "schema": 2,
+  "layout": "magic OLR2 | sender_epoch u32be | receiver_epoch u32be | kind u8 (0 data, 1 reset) | seq u32be | body",
+  "notes": [
+    "Everything is big-endian. Window frames (magic OLW1) are the same in both frame modes and are not part of these vectors.",
+    "A sequenced session sends only OLR2 and drops OLR1; a plain session drops OLR2. A frame in invalid_frames is dropped without a word.",
+    "Every frame of a stream entry comes from the one sending endpoint the entry names, and all the frames of an entry arrive at one instant: the entry's clock does not move.",
+    "The order on receive: a frame that is not a valid OLR2 frame is dropped; a reset is read next; a data frame then goes through the epoch rules of the plain mode (a frame from this session itself, a sender epoch of 0, or a receiver epoch other than 0 and than the session's own is dropped; a client that requires a targeted peer also drops receiver epoch 0 and any sender other than its confirmed peer); only a frame those rules accept is admitted by number. A frame they drop touches no stream and is never a gap: after a client's own reconnect, frames still on their way to its old epoch must not make a gap and a second reconnect.",
+    "A receiver keeps one stream per sending endpoint: the sender epoch, the receiver epoch and the last sequence number accepted. A frame under another pair of epochs starts a new stream. A stream whose receiver epoch is not 0 must begin at 1; one whose receiver epoch is 0 (sent before the sender knew us) may begin at any number. Otherwise only last + 1 is accepted, and after 0xFFFFFFFF comes 1.",
+    "A duplicate is a gap.",
+    "Sequence 0 is delivered and touches no stream and takes no number. Empty data frames (the epoch announce) and keepalives always carry sequence 0, and so does a server's frame to an endpoint whose epoch it has not learned; a client's frames before it learns the server's epoch are numbered.",
+    "A sender keeps one lane per destination (a client has one): the last number used under one pair of epochs. A lane restarts at 1 when either epoch of the pair (sender or receiver) differs from the last frame's. When the local epoch changes (a reconnect) every lane and every stream is dropped; a server drops a peer's lane with its queue. Resetting a client's peer binding without a new local epoch changes nothing.",
+    "A server drops a peer's lane, with that peer's queue, once the queue has gone one minute untouched. The clock is the server's own sends to that peer (data, empty frames, smux pings; nothing the peer sends, and no broadcast, keepalive or window frame). The next frame to that peer is numbered 1 under the same pair of epochs, which a receiver that kept its stream reads as a gap, so a server must send each peer something at least once a minute (the Go server's smux pings every client every 10 seconds) or start a new sender epoch.",
+    "A number is taken when the frame goes on the bridge, never when it is queued: a frame dropped as stale takes none, and a send that fails has spent its number.",
+    "A gap on a client: nothing more is delivered from that stream and the session starts over (a reconnect). A gap on a server: that endpoint's stream is broken, its frames are dropped until the endpoint sends under a new sender epoch, and the server sends it a reset. The server keeps going.",
+    "A reset has the server's epoch as sender, the sender epoch of the frame it answers as receiver, and as sequence the last number accepted from that endpoint, which is 0 when none was (a reset may carry sequence 0). The first reset goes out at the gap and does not count toward the rate: the first numbered frame that arrives on the broken stream after it is answered at once, and after that a reset is repeated at most once a second per sending endpoint (counted from the last repeat).",
+    "A reset is acted on only by a client, only when its sender epoch is the confirmed peer's, its receiver epoch is the client's own, and, when an endpoint is latched for the peer, it comes from that endpoint. An endpoint is latched when the client admits a data frame (an empty one included) from its confirmed peer; before that a reset from any endpoint is taken. It starts the session over. A server ignores resets.",
+    "The largest data frame is 16384 bytes, so the largest body is 16367 bytes; an encoder refuses a longer one. A receiver's table holds 256 streams, and when a new endpoint arrives the stream unseen longest is forgotten first.",
+    "A receiver must not rely on a reset arriving: the bridge can lose it, and one that reaches a client before it knows the server's epoch is ignored. The repeats are what make a gap end in a reconnect.",
+    "In senders, op send puts a body through the session's send path and frame is what must go on the bridge; peer_epoch is the receiver epoch the sender knows for that destination (0 when it does not know it yet); a server's to is the destination endpoint, and an empty to is a broadcast, which has no peer_epoch and always goes out with receiver epoch 0. Op keepalive gives the keepalive frame in the known peer epoch. Op new_local_epoch is a reconnect: the local epoch becomes epoch and every lane is dropped. Op lane_last stands for that many frames already sent on that lane."
+  ],
+  "frames": [
+    {
+      "name": "data_first",
+      "hex": "4f4c52320c0c0c0c5e5e5e5e000000000168656c6c6f",
+      "kind": 0,
+      "sender_epoch": 202116108,
+      "receiver_epoch": 1583242846,
+      "seq": 1,
+      "body_hex": "68656c6c6f"
+    },
+    {
+      "name": "data_next",
+      "hex": "4f4c52320c0c0c0c5e5e5e5e000000000268656c6c6f",
+      "kind": 0,
+      "sender_epoch": 202116108,
+      "receiver_epoch": 1583242846,
+      "seq": 2,
+      "body_hex": "68656c6c6f"
+    },
+    {
+      "name": "data_last_before_wrap",
+      "hex": "4f4c52320c0c0c0c5e5e5e5e00ffffffff68656c6c6f",
+      "kind": 0,
+      "sender_epoch": 202116108,
+      "receiver_epoch": 1583242846,
+      "seq": 4294967295,
+      "body_hex": "68656c6c6f"
+    },
+    {
+      "name": "keepalive_unknown_peer",
+      "hex": "4f4c52320c0c0c0c000000000000000000",
+      "kind": 0,
+      "sender_epoch": 202116108,
+      "receiver_epoch": 0,
+      "seq": 0,
+      "body_hex": ""
+    },
+    {
+      "name": "keepalive_known_peer",
+      "hex": "4f4c52320c0c0c0c5e5e5e5e0000000000",
+      "kind": 0,
+      "sender_epoch": 202116108,
+      "receiver_epoch": 1583242846,
+      "seq": 0,
+      "body_hex": ""
+    },
+    {
+      "name": "reset",
+      "hex": "4f4c52325e5e5e5e0c0c0c0c0100000007",
+      "kind": 1,
+      "sender_epoch": 1583242846,
+      "receiver_epoch": 202116108,
+      "seq": 7,
+      "body_hex": ""
+    },
+    {
+      "name": "reset_seq_zero",
+      "hex": "4f4c52325e5e5e5e0c0c0c0c0100000000",
+      "kind": 1,
+      "sender_epoch": 1583242846,
+      "receiver_epoch": 202116108,
+      "seq": 0,
+      "body_hex": ""
+    }
+  ],
+  "invalid_frames": [
+    {
+      "name": "short_header",
+      "hex": "4f4c52320c0c0c0c5e5e5e5e00000000",
+      "error": "fewer than 17 bytes"
+    },
+    {
+      "name": "plain_olr1",
+      "hex": "4f4c52310c0c0c0c5e5e5e5e68656c6c6f",
+      "error": "another magic"
+    },
+    {
+      "name": "unknown_kind_2",
+      "hex": "4f4c52320c0c0c0c5e5e5e5e020000000168656c6c6f",
+      "error": "a kind other than 0 or 1"
+    },
+    {
+      "name": "reset_with_body",
+      "hex": "4f4c52325e5e5e5e0c0c0c0c010000000700",
+      "error": "a reset with a body"
+    }
+  ],
+  "streams": [
+    {
+      "name": "in_order",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c000000000101",
+        "4f4c52325e5e5e5e0c0c0c0c000000000202",
+        "4f4c52325e5e5e5e0c0c0c0c000000000303"
+      ],
+      "delivered": [
+        "01",
+        "02",
+        "03"
+      ],
+      "outcome": "none"
+    },
+    {
+      "name": "client_gap",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c000000000101",
+        "4f4c52325e5e5e5e0c0c0c0c000000000202",
+        "4f4c52325e5e5e5e0c0c0c0c000000000404"
+      ],
+      "delivered": [
+        "01",
+        "02"
+      ],
+      "outcome": "reconnect"
+    },
+    {
+      "name": "client_frames_after_a_gap_are_dropped",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c000000000101",
+        "4f4c52325e5e5e5e0c0c0c0c000000000202",
+        "4f4c52325e5e5e5e0c0c0c0c000000000404",
+        "4f4c52325e5e5e5e0c0c0c0c000000000505"
+      ],
+      "delivered": [
+        "01",
+        "02"
+      ],
+      "outcome": "reconnect"
+    },
+    {
+      "name": "client_stale_frame_of_another_receiver_epoch_is_no_gap",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c000000000101",
+        "4f4c52325e5e5e5e0d0d0d0d000000000209",
+        "4f4c52325e5e5e5e0c0c0c0c000000000202"
+      ],
+      "delivered": [
+        "01",
+        "02"
+      ],
+      "outcome": "none"
+    },
+    {
+      "name": "client_stale_frame_numbered_one_is_no_new_stream",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c000000000101",
+        "4f4c52325e5e5e5e0d0d0d0d000000000109",
+        "4f4c52325e5e5e5e0c0c0c0c000000000202"
+      ],
+      "delivered": [
+        "01",
+        "02"
+      ],
+      "outcome": "none"
+    },
+    {
+      "name": "duplicate",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c000000000101",
+        "4f4c52325e5e5e5e0c0c0c0c000000000101"
+      ],
+      "delivered": [
+        "01"
+      ],
+      "outcome": "reconnect"
+    },
+    {
+      "name": "first_to_my_epoch_not_one",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c000000000202"
+      ],
+      "delivered": [],
+      "outcome": "reconnect"
+    },
+    {
+      "name": "reset_from_the_peer_starts_over",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c0100000007"
+      ],
+      "delivered": [],
+      "outcome": "reconnect"
+    },
+    {
+      "name": "reset_with_seq_zero_starts_over",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c0100000000"
+      ],
+      "delivered": [],
+      "outcome": "reconnect"
+    },
+    {
+      "name": "reset_from_another_epoch_is_ignored",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52320d0d0d0d0c0c0c0c0100000007"
+      ],
+      "delivered": [],
+      "outcome": "none"
+    },
+    {
+      "name": "reset_for_another_receiver_is_ignored",
+      "role": "client",
+      "endpoint": "srv00001",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "frames": [
+        "4f4c52325e5e5e5e0d0d0d0d0100000007"
+      ],
+      "delivered": [],
+      "outcome": "none"
+    },
+    {
+      "name": "reset_from_another_endpoint_is_ignored",
+      "role": "client",
+      "endpoint": "srv00002",
+      "local_epoch": 202116108,
+      "peer_epoch": 1583242846,
+      "latched_endpoint": "srv00001",
+      "frames": [
+        "4f4c52325e5e5e5e0c0c0c0c0100000007"
+      ],
+      "delivered": [],
+      "outcome": "none"
+    },
+    {
+      "name": "server_gap",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c5e5e5e5e000000000101",
+        "4f4c52320c0c0c0c5e5e5e5e000000000303"
+      ],
+      "delivered": [
+        "01"
+      ],
+      "outcome": "reset_sent",
+      "resets": [
+        "4f4c52325e5e5e5e0c0c0c0c0100000001"
+      ]
+    },
+    {
+      "name": "server_frame_after_a_gap_is_answered_again",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c5e5e5e5e000000000101",
+        "4f4c52320c0c0c0c5e5e5e5e000000000303",
+        "4f4c52320c0c0c0c5e5e5e5e000000000404",
+        "4f4c52320c0c0c0c5e5e5e5e000000000505"
+      ],
+      "delivered": [
+        "01"
+      ],
+      "outcome": "reset_sent",
+      "resets": [
+        "4f4c52325e5e5e5e0c0c0c0c0100000001",
+        "4f4c52325e5e5e5e0c0c0c0c0100000001"
+      ]
+    },
+    {
+      "name": "server_first_targeted_not_one",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c5e5e5e5e000000000202"
+      ],
+      "delivered": [],
+      "outcome": "reset_sent",
+      "resets": [
+        "4f4c52325e5e5e5e0c0c0c0c0100000000"
+      ]
+    },
+    {
+      "name": "untargeted_starts_anywhere",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c00000000000000000505",
+        "4f4c52320c0c0c0c00000000000000000606"
+      ],
+      "delivered": [
+        "05",
+        "06"
+      ],
+      "outcome": "none"
+    },
+    {
+      "name": "untargeted_then_targeted",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c00000000000000000101",
+        "4f4c52320c0c0c0c00000000000000000202",
+        "4f4c52320c0c0c0c5e5e5e5e000000000103"
+      ],
+      "delivered": [
+        "01",
+        "02",
+        "03"
+      ],
+      "outcome": "none"
+    },
+    {
+      "name": "untargeted_gap_then_targeted",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c00000000000000000101",
+        "4f4c52320c0c0c0c00000000000000000303",
+        "4f4c52320c0c0c0c5e5e5e5e000000000104"
+      ],
+      "delivered": [
+        "01"
+      ],
+      "outcome": "reset_sent",
+      "resets": [
+        "4f4c52325e5e5e5e0c0c0c0c0100000001",
+        "4f4c52325e5e5e5e0c0c0c0c0100000001"
+      ]
+    },
+    {
+      "name": "wrap",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c0000000000fffffffefe",
+        "4f4c52320c0c0c0c0000000000ffffffffff",
+        "4f4c52320c0c0c0c00000000000000000101"
+      ],
+      "delivered": [
+        "fe",
+        "ff",
+        "01"
+      ],
+      "outcome": "none"
+    },
+    {
+      "name": "keepalive_between",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c5e5e5e5e000000000101",
+        "4f4c52320c0c0c0c000000000000000000",
+        "4f4c52320c0c0c0c5e5e5e5e0000000000",
+        "4f4c52320c0c0c0c5e5e5e5e000000000202"
+      ],
+      "delivered": [
+        "01",
+        "02"
+      ],
+      "outcome": "none"
+    },
+    {
+      "name": "new_sender_epoch_restarts",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c5e5e5e5e000000000101",
+        "4f4c52320c0c0c0c5e5e5e5e000000000202",
+        "4f4c52320d0d0d0d5e5e5e5e000000000103"
+      ],
+      "delivered": [
+        "01",
+        "02",
+        "03"
+      ],
+      "outcome": "none"
+    },
+    {
+      "name": "broken_stream_revived_by_a_new_sender_epoch",
+      "role": "server",
+      "endpoint": "cli00001",
+      "local_epoch": 1583242846,
+      "frames": [
+        "4f4c52320c0c0c0c5e5e5e5e000000000101",
+        "4f4c52320c0c0c0c5e5e5e5e000000000303",
+        "4f4c52320d0d0d0d5e5e5e5e000000000104",
+        "4f4c52320d0d0d0d5e5e5e5e000000000205"
+      ],
+      "delivered": [
+        "01",
+        "04",
+        "05"
+      ],
+      "outcome": "reset_sent",
+      "resets": [
+        "4f4c52325e5e5e5e0c0c0c0c0100000001"
+      ]
+    }
+  ],
+  "senders": [
+    {
+      "name": "client_numbers_before_and_after_it_learns_the_server",
+      "role": "client",
+      "local_epoch": 202116108,
+      "steps": [
+        {
+          "op": "send",
+          "peer_epoch": 0,
+          "body_hex": "01",
+          "frame": "4f4c52320c0c0c0c00000000000000000101"
+        },
+        {
+          "op": "send",
+          "peer_epoch": 0,
+          "body_hex": "02",
+          "frame": "4f4c52320c0c0c0c00000000000000000202"
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "03",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e000000000103"
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "04",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e000000000204"
+        }
+      ]
+    },
+    {
+      "name": "client_empty_frames_and_keepalives_take_no_number",
+      "role": "client",
+      "local_epoch": 202116108,
+      "steps": [
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e0000000000"
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "05",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e000000000105"
+        },
+        {
+          "op": "keepalive",
+          "peer_epoch": 0,
+          "frame": "4f4c52320c0c0c0c000000000000000000"
+        },
+        {
+          "op": "keepalive",
+          "peer_epoch": 1583242846,
+          "frame": "4f4c52320c0c0c0c5e5e5e5e0000000000"
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "06",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e000000000206"
+        }
+      ]
+    },
+    {
+      "name": "numbers_wrap_from_ffffffff_to_one",
+      "role": "client",
+      "local_epoch": 202116108,
+      "steps": [
+        {
+          "op": "lane_last",
+          "peer_epoch": 1583242846,
+          "value": 4294967294
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "01",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e00ffffffff01"
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "02",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e000000000102"
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "03",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e000000000203"
+        }
+      ]
+    },
+    {
+      "name": "numbering_restarts_with_a_new_local_epoch",
+      "role": "client",
+      "local_epoch": 202116108,
+      "steps": [
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "01",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e000000000101"
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "02",
+          "frame": "4f4c52320c0c0c0c5e5e5e5e000000000202"
+        },
+        {
+          "op": "new_local_epoch",
+          "epoch": 218959117
+        },
+        {
+          "op": "send",
+          "peer_epoch": 1583242846,
+          "body_hex": "03",
+          "frame": "4f4c52320d0d0d0d5e5e5e5e000000000103"
+        }
+      ]
+    },
+    {
+      "name": "server_numbers_each_client_alone",
+      "role": "server",
+      "local_epoch": 1583242846,
+      "steps": [
+        {
+          "op": "send",
+          "to": "cli00001",
+          "peer_epoch": 202116108,
+          "body_hex": "01",
+          "frame": "4f4c52325e5e5e5e0c0c0c0c000000000101"
+        },
+        {
+          "op": "send",
+          "to": "cli00002",
+          "peer_epoch": 218959117,
+          "body_hex": "02",
+          "frame": "4f4c52325e5e5e5e0d0d0d0d000000000102"
+        },
+        {
+          "op": "send",
+          "to": "cli00001",
+          "peer_epoch": 202116108,
+          "body_hex": "03",
+          "frame": "4f4c52325e5e5e5e0c0c0c0c000000000203"
+        },
+        {
+          "op": "send",
+          "to": "cli00002",
+          "peer_epoch": 218959117,
+          "body_hex": "04",
+          "frame": "4f4c52325e5e5e5e0d0d0d0d000000000204"
+        }
+      ]
+    },
+    {
+      "name": "server_lane_restarts_when_the_clients_epoch_changes",
+      "role": "server",
+      "local_epoch": 1583242846,
+      "steps": [
+        {
+          "op": "send",
+          "to": "cli00001",
+          "peer_epoch": 202116108,
+          "body_hex": "01",
+          "frame": "4f4c52325e5e5e5e0c0c0c0c000000000101"
+        },
+        {
+          "op": "send",
+          "to": "cli00001",
+          "peer_epoch": 202116108,
+          "body_hex": "02",
+          "frame": "4f4c52325e5e5e5e0c0c0c0c000000000202"
+        },
+        {
+          "op": "send",
+          "to": "cli00001",
+          "peer_epoch": 218959117,
+          "body_hex": "03",
+          "frame": "4f4c52325e5e5e5e0d0d0d0d000000000103"
+        }
+      ]
+    },
+    {
+      "name": "server_unknown_epoch_and_broadcast_are_unsequenced",
+      "role": "server",
+      "local_epoch": 1583242846,
+      "steps": [
+        {
+          "op": "send",
+          "to": "cli00003",
+          "peer_epoch": 0,
+          "body_hex": "01",
+          "frame": "4f4c52325e5e5e5e00000000000000000001"
+        },
+        {
+          "op": "send",
+          "to": "",
+          "body_hex": "02",
+          "frame": "4f4c52325e5e5e5e00000000000000000002"
+        },
+        {
+          "op": "send",
+          "to": "cli00003",
+          "peer_epoch": 202116108,
+          "body_hex": "03",
+          "frame": "4f4c52325e5e5e5e0c0c0c0c000000000103"
+        }
+      ]
+    }
+  ]
+}

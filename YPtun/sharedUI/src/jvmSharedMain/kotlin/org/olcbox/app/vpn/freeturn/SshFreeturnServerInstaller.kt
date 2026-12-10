@@ -97,6 +97,23 @@ internal class SshFreeturnServerInstaller(private val binaries: ServerBinarySour
         }
     }
 
+    override suspend fun restart(
+        options: FreeturnInstallOptions,
+        onLog: (String) -> Unit
+    ): Result<String> {
+        val port = options.freeturnPort.also { require(it in 1..65535) { "Некорректный порт freeturn" } }
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshRestartSystemd(
+            target = target,
+            unitPatterns = listOf("freeturn-server-$port", "freeturn-server"),
+            label = "freeturn (:$port)",
+            onLog = onLog,
+        )
+    }
+
     /**
      * Pulls `RESULT::<obfKey>|<serverPub>|<clientPriv>|<clientAddr>[|jc,jmin,jmax,s1,s2,h1,h2,h3,h4]`
      * out of the output. Пятое поле появляется только у AmneziaWG-выхода.

@@ -51,6 +51,33 @@ internal class SshSnolcServerInstaller(private val binaries: ServerBinarySource)
             }
         }
 
+    override suspend fun restart(options: SnolcInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshRestartSystemd(
+            target = target,
+            unitPatterns = listOf("snolc"),
+            label = "snolc",
+            onLog = onLog,
+        )
+    }
+
+    override suspend fun uninstall(options: SnolcInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshUninstallSystemd(
+            target = target,
+            units = listOf("snolc"),
+            removePaths = listOf("/usr/local/bin/snolc", "/etc/snolc", "/var/lib/snolc"),
+            label = "snolc",
+            onLog = onLog,
+        )
+    }
+
     private companion object {
         const val REMOTE_GZ = "/tmp/snolc.gz"
     }

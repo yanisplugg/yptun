@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openlibrecommunity/olcrtc/internal/engine"
+	"github.com/openlibrecommunity/olcrtc/internal/logger"
 	"github.com/openlibrecommunity/olcrtc/pkg/olcrtc/client"
 )
 
@@ -93,6 +94,7 @@ func cliConfig(ep Endpoint) client.Config {
 func (c cliClient) Start(ctx context.Context, ep Endpoint) (*Tunnel, error) {
 	runCtx, cancel := context.WithCancel(ctx)
 	cfg := cliConfig(ep)
+	release := debugFor(ep)
 	ready := make(chan string, 1)
 	done := make(chan error, 1)
 	go func() { done <- c.run(runCtx, cfg, func(addr string) { ready <- addr }) }()
@@ -100,17 +102,62 @@ func (c cliClient) Start(ctx context.Context, ep Endpoint) (*Tunnel, error) {
 	defer timer.Stop()
 	select {
 	case addr := <-ready:
-		return &Tunnel{SocksAddr: addr, Stop: sync.OnceFunc(func() { c.stopRun(cancel, done) })}, nil
+		return &Tunnel{SocksAddr: addr, Stop: sync.OnceFunc(func() {
+			c.stopRun(cancel, done)
+			release()
+		})}, nil
 	case err := <-done:
 		cancel()
+		release()
 		if err == nil {
 			err = ErrClientEnded
 		}
 		return nil, fmt.Errorf("cli client: %w", err)
 	case <-timer.C:
 		c.stopRun(cancel, done)
+		release()
 		return nil, fmt.Errorf("cli client: %w within %s", ErrClientNotReady, c.start)
 	}
+}
+
+// debugHold is the logger's debug switch as the gate's clients hold it. The
+// switch is process-wide and a run's cells share one process, so only DION's
+// clients take it: its signalling trace is what a red DION cell needs, while
+// Jitsi's XMPP layer, for one, logs whole stanzas at debug, which a mobile
+// cell's memory check pays for. Two DION clients can run at once (S6 starts
+// one beside the cell's own): the first one in notes the switch and turns it
+// on, the last one out puts back what the first found.
+type debugHold struct {
+	mu   sync.Mutex
+	held int
+	was  bool
+}
+
+//nolint:gochecknoglobals // one per process, as the logger's switch is
+var cellDebug debugHold
+
+// debugFor turns the logger's debug on for a DION client until the returned
+// release, which is safe to call more than once; any other provider's client
+// gets a release that does nothing and the switch is never touched.
+func debugFor(ep Endpoint) func() {
+	if ep.Provider != providerDion {
+		return func() {}
+	}
+	cellDebug.mu.Lock()
+	if cellDebug.held == 0 {
+		cellDebug.was = logger.IsVerbose()
+		logger.SetVerbose(true)
+	}
+	cellDebug.held++
+	cellDebug.mu.Unlock()
+	return sync.OnceFunc(func() {
+		cellDebug.mu.Lock()
+		defer cellDebug.mu.Unlock()
+		cellDebug.held--
+		if cellDebug.held == 0 {
+			logger.SetVerbose(cellDebug.was)
+		}
+	})
 }
 
 // stopRun cancels a run and waits for it to return, at most the stop budget.

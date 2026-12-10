@@ -80,13 +80,15 @@ func TestKnownFailureIsTheFirstEntryACellMatches(t *testing.T) {
 	}
 }
 
+// SaluteJazz is out of the default walk (2026-11-29) but its known list stays,
+// so the two tests below name it as a run that names it would.
 // TestTheKnownListNamesPlannedCellsAndOpenIssues holds the list to its own
 // rules: each entry a well-formed pattern that matches cells of the plan and
 // names its provider, an issue URL and a reason, and no cell matched by two
 // entries, which would leave one of them unread.
 func TestTheKnownListNamesPlannedCellsAndOpenIssues(t *testing.T) {
 	lt, err := NewLocalTarget(LocalOptions{WorkDir: t.TempDir(), JitsiHosts: []string{"meet.example.invalid"},
-		Providers: localProviders(), Transports: splitList(allTransports)})
+		Providers: append(localProviders(), providerSaluteJazz), Transports: splitList(allTransports)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +230,7 @@ func TestAWrittenReportCarriesTheIssueAndTheKnownCount(t *testing.T) {
 // ai-generated: this test (the narrowed known list).
 func TestSaluteJazzIsKnownOnlyForItsBulkCells(t *testing.T) {
 	lt, err := NewLocalTarget(LocalOptions{WorkDir: t.TempDir(), JitsiHosts: []string{"meet.example.invalid"},
-		Providers: localProviders(), Transports: splitList(allTransports)})
+		Providers: append(localProviders(), providerSaluteJazz), Transports: splitList(allTransports)})
 	if err != nil {
 		t.Fatal(err)
 	}

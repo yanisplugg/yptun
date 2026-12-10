@@ -709,6 +709,12 @@ fun AndroidMainScreen(
         )
     }
 
+    LaunchedEffect(isAppSettingsOpen) {
+        if (isAppSettingsOpen) {
+            vpnManager.refreshInstalledApps()
+        }
+    }
+
     if (isAppSettingsOpen) {
         AppSettingsSheet(
             initialRoute = appSettingsInitialRoute,

@@ -54,10 +54,17 @@ type Options struct {
 
 func (o Options) config() core.Config {
 	authMode := "teams"
-	if strings.TrimSpace(o.VKCookies) != "" || strings.EqualFold(strings.TrimSpace(o.VKAuthMode), "account") {
-		authMode = "account"
-	} else if strings.EqualFold(strings.TrimSpace(o.VKAuthMode), "anonymous") {
+	switch strings.ToLower(strings.TrimSpace(o.VKAuthMode)) {
+	case "teams":
+		authMode = "teams"
+	case "anonymous":
 		authMode = "anonymous"
+	case "account":
+		authMode = "account"
+	default:
+		if strings.TrimSpace(o.VKCookies) != "" {
+			authMode = "account"
+		}
 	}
 	return core.Config{
 		Peer:           o.Peer,
@@ -101,8 +108,12 @@ func Start(optionsJSON string, sink ConfigSink) error {
 	if err := json.Unmarshal([]byte(optionsJSON), &opts); err != nil {
 		return err
 	}
-	core.SetVkSession(opts.VKCookies, opts.VKUserAgent)
 	cfg := opts.config()
+	if cfg.VKAuthMode == "account" {
+		core.SetVkSession(opts.VKCookies, opts.VKUserAgent)
+	} else {
+		core.SetVkSession("", "")
+	}
 	if sink != nil {
 		cfg.OnConfig = func(conf string) { sink.OnConfig(conf) }
 	}

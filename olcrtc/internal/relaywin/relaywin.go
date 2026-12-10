@@ -83,9 +83,9 @@
 // follow the size. Nothing on the wire changes: the size is the sender's own,
 // so a peer on any build is sent to as before.
 //
-// Jitsi keeps its own copy of the mechanism, where it was proved
-// (internal/engine/jitsi/relaywindow.go); this is that mechanism without a
-// wire, for the carriers that came after it.
+// The mechanism was proved in Jitsi (olcrtc#15), which now uses this package
+// too (internal/engine/jitsi/relaywindow.go keeps its wire); this is the
+// mechanism without a wire, for every carrier.
 //
 // ai-generated: the whole package (olcrtc#49).
 package relaywin
@@ -369,6 +369,21 @@ func (w *Windows) Size(key string) uint64 {
 		return st.size
 	}
 	return w.timing.Window
+}
+
+// Look reads key's window without touching it: whether it is on, how many
+// bytes are in flight to the destination, and whether a window is open for
+// key at all. It opens none, starts no hold and takes no probe, so a caller
+// that only wants to know (a gauge, a test) moves none of the clocks Room
+// runs on.
+func (w *Windows) Look(key string) (bool, uint64, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	st := w.windows[key]
+	if st == nil {
+		return false, 0, false
+	}
+	return st.active, st.sent - st.echoed, true
 }
 
 // Arm turns key's window on without an echo, opening it if there is none:

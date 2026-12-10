@@ -33,10 +33,11 @@ const (
 )
 
 type Client struct {
-	cfg      config.ClientConfig
-	log      *logger.Logger
-	codec    *security.Codec
-	balancer *Balancer
+	smartPoolCopies int
+	cfg             config.ClientConfig
+	log             *logger.Logger
+	codec           *security.Codec
+	balancer        *Balancer
 
 	successMTUChecks  bool
 	udpBufferPool     sync.Pool
@@ -134,6 +135,11 @@ type Client struct {
 
 	// SOCKS5 brute-force rate limiter
 	socksRateLimit *socksRateLimiter
+}
+
+// SetSmartPoolCopies sets the number of transmissions per download ACK before Run.
+func (c *Client) SetSmartPoolCopies(count int) {
+	c.smartPoolCopies = min(max(count, 1), 10)
 }
 
 // clientStreamTXPacket represents a queued packet pending transmission or retransmission.

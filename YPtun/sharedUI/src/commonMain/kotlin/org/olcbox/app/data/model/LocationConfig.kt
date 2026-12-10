@@ -218,7 +218,11 @@ data class VkTurnConfig(
     }
 
     fun isComplete(): Boolean =
-        isStorable() && (usesTurnable() || vkLink.isNotBlank())
+        isStorable() && (
+            usesTurnable() ||
+                (usesWdtt() && wdttPlus.authMode.trim().lowercase() in setOf("", "teams")) ||
+                vkLink.isNotBlank()
+            )
 
     /** UDP payload (WireGuard/AmneziaWG) needs udprelay; TCP proxy needs tcpfwd. */
     fun requiredMode(): String = if (outbound == OUTBOUND_PROXY) "tcp" else "udp"
@@ -299,8 +303,13 @@ data class VkTurnConfig(
             put("obfs", p.obfsMode.ifBlank { if (p.obfsVideo) "video" else "audio" })
             put("go_dns", p.goDns.trim())
             put("vk_anon_path", if (p.vkAnonLegacy) "legacy" else "vkcalls")
-            if (vkCookies.isNotBlank()) {
-                put("vk_auth_mode", "account")
+            val explicitAuth = p.authMode.trim().lowercase()
+            val effectiveAuth = when (explicitAuth) {
+                "teams", "anonymous", "account" -> explicitAuth
+                else -> if (vkCookies.isNotBlank()) "account" else "teams"
+            }
+            put("vk_auth_mode", effectiveAuth)
+            if (effectiveAuth == "account" && vkCookies.isNotBlank()) {
                 put("vk_cookies", vkCookies.trim())
                 if (vkUserAgent.isNotBlank()) {
                     put("vk_user_agent", vkUserAgent.trim())
@@ -396,6 +405,9 @@ data class WdttPlusOptions(
     val obfsVideo: Boolean = false,
     @SerialName("obfs_mode")
     val obfsMode: String = "",
+    /** Auth mode for qWDTT: "" (auto: VK Teams unless logged into VK), "teams", "account", "anonymous". */
+    @SerialName("auth_mode")
+    val authMode: String = "",
     /** DNS the core resolves VK with: yandex/cloudflare/google, doh-*, custom:IP, doh:URL. Blank = yandex. */
     @SerialName("go_dns")
     val goDns: String = "",
@@ -503,10 +515,40 @@ data class MasterDnsConfig(
      */
     @SerialName("proxy_core")
     val proxyCore: ProxyCore = ProxyCore.Auto,
+    /**
+     * Enables Smart Pool (`hmrd_multi_resolver_dns` local proxy with pre-test, MasterDNS tunnel
+     * probing, adaptive capacity-based load balancing, and persistent history). Automatically active
+     * whenever [resolvers] contains `auto` or URL schemes (`dot://`, `https://`, `tcp://`).
+     */
+    @SerialName("smart_pool")
+    val smartPool: Boolean = false,
+    /**
+     * Smart Pool load-balancing strategy: `"auto"` (recommended), `"lowest_latency"`, `"weighted"`,
+     * or `"roundrobin"`.
+     */
+    @SerialName("smart_pool_lb")
+    val smartPoolLoadBalance: String = SMART_POOL_LB_AUTO,
+    /** Target number of working resolvers kept active inside Smart Pool. */
+    @SerialName("smart_pool_want")
+    val smartPoolWant: Int = DEFAULT_SMART_POOL_WANT,
+    /** Optional ISO country code (e.g. `RU`) prioritized during `auto` discovery. */
+    @SerialName("smart_pool_country")
+    val smartPoolCountry: String = "",
+    @SerialName("smart_pool_download_poll_window")
+    val smartPoolDownloadPollWindow: Int = 0,
 ) {
     /** True when the tunnel has everything it needs to connect. */
     fun isComplete(): Boolean =
         domainList().isNotEmpty() && encryptionKey.isNotBlank() && resolverList().isNotEmpty()
+
+    /** True when any resolver entry requests automatic built-in discovery (`auto`). */
+    fun hasAutoResolver(): Boolean = resolverList().any { it.equals(AUTO_RESOLVER, ignoreCase = true) }
+
+    /** True when any resolver entry uses a scheme (`dot://`, `https://`, `tcp://`, etc.). */
+    fun hasPoolSchemeResolver(): Boolean = resolverList().any { it.contains("://") }
+
+    /** True when Go's Smart Pool handles resolver probing and balancing. */
+    fun usesSmartPool(): Boolean = smartPool || hasAutoResolver() || hasPoolSchemeResolver()
 
     /** True when a proxy is chained on top of the tunnel. */
     fun hasProxy(): Boolean = proxyLink.isNotBlank()
@@ -518,15 +560,23 @@ data class MasterDnsConfig(
     fun resolverList(): List<String> = splitEntries(resolvers)
 
     /** Resolver host parts only — what the desktop TUN must route around the tunnel. */
-    fun resolverHosts(): List<String> = resolverList().map { entry ->
-        // "1.2.3.4", "1.2.3.4:5300", "[2001:db8::1]:53" — the bracketed IPv6 form is the only one
-        // where a colon is not the port separator.
-        when {
-            entry.startsWith("[") -> entry.substringAfter('[').substringBefore(']')
-            entry.count { it == ':' } == 1 -> entry.substringBefore(':')
-            else -> entry
+    fun resolverHosts(): List<String> = resolverList()
+        .filterNot { it.equals(AUTO_RESOLVER, ignoreCase = true) }
+        .map { entry ->
+            val hostPart = if (entry.contains("://")) {
+                entry.substringAfter("://").substringBefore('/')
+            } else {
+                entry
+            }
+            // "1.2.3.4", "1.2.3.4:5300", "[2001:db8::1]:53" — the bracketed IPv6 form is the only one
+            // where a colon is not the port separator.
+            when {
+                hostPart.startsWith("[") -> hostPart.substringAfter('[').substringBefore(']')
+                hostPart.count { it == ':' } == 1 -> hostPart.substringBefore(':')
+                else -> hostPart
+            }
         }
-    }.filter { it.isNotBlank() }
+        .filter { it.isNotBlank() && !it.contains('/') }
 
     /** Resolves [proxyCore]==Auto to a concrete backend for the over-tunnel [profile]. Mirrors
      *  [VkTurnConfig.resolvedProxyCore], but defaults to Xray: chaining the exit over the tunnel's
@@ -544,16 +594,65 @@ data class MasterDnsConfig(
         packetDuplication = packetDuplication.coerceIn(0, 10),
         proxyLink = proxyLink.trim(),
         proxyCore = proxyCore,
+        smartPool = smartPool,
+        smartPoolLoadBalance = normalizeSmartPoolLb(smartPoolLoadBalance),
+        smartPoolWant = smartPoolWant.coerceIn(1, 50),
+        smartPoolCountry = smartPoolCountry.trim().uppercase().take(8),
+        smartPoolDownloadPollWindow = smartPoolDownloadPollWindow.coerceIn(0, 16),
     )
+
+    /** Serializes Smart Pool settings for `<workDir>/smart_pool.json` consumed by `mdnsmobile`. */
+    fun smartPoolConfigJson(): String {
+        val active = usesSmartPool()
+        val lb = normalizeSmartPoolLb(smartPoolLoadBalance)
+        val want = smartPoolWant.coerceIn(1, 50)
+        val country = escapeJson(smartPoolCountry.trim().uppercase().take(8))
+        val dup = packetDuplication.coerceIn(0, 10)
+        return buildString {
+            append('{')
+            append("\"enabled\":").append(active).append(',')
+            append("\"load_balance\":\"").append(lb).append("\",")
+            append("\"want\":").append(want).append(',')
+            append("\"country\":\"").append(country).append('"')
+            if (dup > 0) {
+                append(",\"duplicate\":").append(dup)
+            }
+            if (smartPoolDownloadPollWindow > 0) {
+                append(",\"download_poll_window\":").append(smartPoolDownloadPollWindow.coerceAtMost(16))
+            }
+            append('}')
+        }
+    }
 
     companion object {
         /** XOR — the upstream default: cheapest, and the auto-installed server is set to match. */
         const val DEFAULT_ENCRYPTION_METHOD = 1
+        const val AUTO_RESOLVER = "auto"
+        const val DEFAULT_SMART_POOL_WANT = 10
+        const val SMART_POOL_LB_AUTO = "auto"
+        const val SMART_POOL_LB_LOWEST_LATENCY = "lowest_latency"
+        const val SMART_POOL_LB_WEIGHTED = "weighted"
+        const val SMART_POOL_LB_ROUND_ROBIN = "roundrobin"
+
+        fun defaultForNewLocation(): MasterDnsConfig = MasterDnsConfig(
+            resolvers = AUTO_RESOLVER,
+            smartPool = true,
+        )
 
         /** Human labels for [encryptionMethod], indexed by value. */
         val ENCRYPTION_LABELS = listOf(
             "Без шифрования", "XOR", "ChaCha20", "AES-128-GCM", "AES-192-GCM", "AES-256-GCM"
         )
+
+        fun normalizeSmartPoolLb(raw: String): String = when (raw.trim().lowercase()) {
+            SMART_POOL_LB_LOWEST_LATENCY, "lowest-latency" -> SMART_POOL_LB_LOWEST_LATENCY
+            SMART_POOL_LB_WEIGHTED -> SMART_POOL_LB_WEIGHTED
+            SMART_POOL_LB_ROUND_ROBIN, "round_robin", "round-robin" -> SMART_POOL_LB_ROUND_ROBIN
+            else -> SMART_POOL_LB_AUTO
+        }
+
+        private fun escapeJson(value: String): String =
+            value.replace("\\", "\\\\").replace("\"", "\\\"")
 
         private fun splitEntries(value: String): List<String> =
             value.split(SEPARATORS)
@@ -1491,6 +1590,8 @@ data class LocationConfig(
         const val PROVIDER_JITSI = "jitsi"
         const val PROVIDER_VK_CALLS = "vkcalls"
         const val PROVIDER_MTS_LINK = "mtslink"
+        const val PROVIDER_DION = "dion"
+        const val PROVIDER_KTALK = "ktalk"
         const val DEFAULT_BYPASS_PROVIDER = PROVIDER_MTS_LINK
 
         const val TRANSPORT_DATACHANNEL = "datachannel"
@@ -1512,6 +1613,8 @@ data class LocationConfig(
 
         val supportedBypassProviders = listOf(
             PROVIDER_MTS_LINK,
+            PROVIDER_DION,
+            PROVIDER_KTALK,
             PROVIDER_VK_CALLS,
             PROVIDER_JAZZ,
             PROVIDER_TELEMOST,
@@ -1541,10 +1644,12 @@ data class LocationConfig(
                     listOf(TRANSPORT_VP8CHANNEL, TRANSPORT_SEICHANNEL, TRANSPORT_VIDEOCHANNEL, TRANSPORT_DATACHANNEL)
                 PROVIDER_JITSI ->
                     listOf(TRANSPORT_DATACHANNEL, TRANSPORT_VP8CHANNEL, TRANSPORT_SEICHANNEL, TRANSPORT_VIDEOCHANNEL)
-                // Эти три сервиса пропускают не всё (docs/about.md ядра): у SaluteJazz только data-каналы,
-                // у MTS Link и VK Calls SFU не мостит произвольный data-канал — тоннель едет видеотреками.
+                // Эти сервисы пропускают не всё (docs/about.md ядра): у SaluteJazz и Kontur Talk только
+                // data-каналы, у MTS Link, DION и VK Calls SFU не мостит произвольный data-канал — тоннель едет видеотреками.
                 PROVIDER_JAZZ -> listOf(TRANSPORT_DATACHANNEL)
+                PROVIDER_KTALK -> listOf(TRANSPORT_DATACHANNEL)
                 PROVIDER_MTS_LINK -> listOf(TRANSPORT_VP8CHANNEL)
+                PROVIDER_DION -> listOf(TRANSPORT_VP8CHANNEL)
                 PROVIDER_VK_CALLS ->
                     listOf(TRANSPORT_VP8CHANNEL, TRANSPORT_SEICHANNEL, TRANSPORT_VIDEOCHANNEL)
                 else -> supportedTransports
@@ -1556,6 +1661,8 @@ data class LocationConfig(
                 PROVIDER_JAZZ, "jazz", "sberjazz", "sber_jazz" -> PROVIDER_JAZZ
                 PROVIDER_VK_CALLS, "vk", "vk_calls", "vk-calls" -> PROVIDER_VK_CALLS
                 PROVIDER_MTS_LINK, "mts", "mts_link", "mts-link" -> PROVIDER_MTS_LINK
+                PROVIDER_DION, "dion.vc" -> PROVIDER_DION
+                PROVIDER_KTALK, "kontur", "kontur_talk", "kontur-talk", "konturtalk", "tolk" -> PROVIDER_KTALK
                 PROVIDER_TELEMOST, "yandex", "yandex_telemost" -> PROVIDER_TELEMOST
                 PROVIDER_WB_STREAM, "wbstream", "wb-stream", "wildberries" -> PROVIDER_WB_STREAM
                 PROVIDER_JITSI, "jitsi-meet", "jitsi_meet", "meet" -> PROVIDER_JITSI
@@ -1588,6 +1695,8 @@ data class LocationConfig(
                 PROVIDER_JITSI -> "Jitsi"
                 PROVIDER_VK_CALLS -> "VK Calls"
                 PROVIDER_MTS_LINK -> "MTS Link"
+                PROVIDER_DION -> "DION"
+                PROVIDER_KTALK -> "Kontur Talk"
                 else -> "MTS Link"
             }
         }

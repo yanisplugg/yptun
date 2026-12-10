@@ -273,15 +273,19 @@ func Run(parent context.Context, cfg Config) error {
 		return fmt.Errorf("wdtt: vk-creds-file: %w", err)
 	}
 
-	if strings.TrimSpace(cfg.Peer) == "" || strings.TrimSpace(cfg.VKHashes) == "" {
-		return fmt.Errorf("wdtt: Peer and VKHashes are required")
+	if strings.TrimSpace(cfg.Peer) == "" {
+		return fmt.Errorf("wdtt: Peer is required")
 	}
 	if cfg.Password == "" {
 		return fmt.Errorf("wdtt: Password is required (the WRAP key derives from it)")
 	}
 	hashes := ParseHashes(cfg.VKHashes)
 	if len(hashes) == 0 {
-		return fmt.Errorf("wdtt: no usable VK hashes")
+		if activeVkAuthMode == vkAuthModeTeams {
+			hashes = []string{teamsLinkPlaceholder}
+		} else {
+			return fmt.Errorf("wdtt: VKHashes are required for mode %s", activeVkAuthMode)
+		}
 	}
 
 	// Resolve the VPS peer, retrying briefly (DNS may not be ready right at start).

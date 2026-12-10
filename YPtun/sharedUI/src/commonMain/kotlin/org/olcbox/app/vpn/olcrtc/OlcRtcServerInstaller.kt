@@ -52,6 +52,10 @@ interface OlcRtcServerInstaller {
      */
     suspend fun uninstall(options: OlcRtcInstallOptions, onLog: (String) -> Unit): Result<String> =
         Result.failure(UnsupportedOperationException("Удаление olcRTC-сервера доступно только в Android-приложении"))
+
+    /** Перезапускает службы olcRTC (все комнаты) без изменения ключей и конфигов. */
+    suspend fun restart(options: OlcRtcInstallOptions, onLog: (String) -> Unit): Result<String> =
+        Result.failure(UnsupportedOperationException("Перезагрузка olcRTC-сервера доступна только на Android/Desktop"))
 }
 
 /** Платформенная фабрика: настоящий SSH-установщик есть только на Android. */
@@ -60,7 +64,7 @@ expect fun rememberOlcRtcServerInstaller(): OlcRtcServerInstaller
 
 /** Сервисы, которые умеет вендоренный бинарник (`internal/auth`). */
 // wbstream сюда не входит: сервису нужен токен аккаунта WB, а установщик его не спрашивает.
-val OLCRTC_PROVIDERS = listOf("mtslink", "vkcalls", "salutejazz", "jitsi", "telemost")
+val OLCRTC_PROVIDERS = listOf("mtslink", "dion", "ktalk", "vkcalls", "salutejazz", "jitsi", "telemost")
 
 /** Транспорты, общие для сервера и нашего клиента; какие из них идут через сервис — `LocationConfig.supportedTransportsForProvider`. */
 val OLCRTC_TRANSPORTS = listOf("datachannel", "vp8channel", "seichannel", "videochannel")

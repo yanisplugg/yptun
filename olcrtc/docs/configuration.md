@@ -52,7 +52,7 @@ Ready-made examples:
 | YAML path | Meaning |
 |---|---|
 | `mode` | `srv`, `cnc` or `gen` |
-| `auth.provider` | `jitsi`, `telemost`, `wbstream`, `salutejazz`, `vkcalls`, `mtslink`, `none` |
+| `auth.provider` | `jitsi`, `telemost`, `wbstream`, `salutejazz`, `vkcalls`, `mtslink`, `dion`, `ktalk`, `none` |
 | `auth.token` | optional pre-issued provider account token |
 | `room.id` | room ID/URL for the chosen provider |
 | `room.channel` | optional channel ID for peer-routing scenarios |
@@ -60,6 +60,7 @@ Ready-made examples:
 | `crypto.keys` / `crypto.keys_file` | server only: a list of keys, each 64 hex chars, inline or one per line in a file; the key a client's first record authenticates under is pinned for that client |
 | `net.transport` | `datachannel`, `vp8channel`, `seichannel`, `videochannel` |
 | `net.dns` | DNS resolver in `host:port` form |
+| `net.ice_local_ip` | server only: one local IPv4 address, the address ICE gathers on: host candidates and the bases of the UDP reflexive and relay ones; TCP and TLS TURN are dialed by the routing table. What the key bounds is the number of allocations: on a host with many local addresses a server otherwise makes a TURN allocation per address, server and transport, and far from the carrier the checks of all those pairs outlast the room's patience, so the join times out. Empty, the default, gathers on every address as before. A value that is not one IPv4 address (an IPv4-mapped form is unmapped first), or is unspecified, loopback, multicast, the broadcast address or link-local, fails the load when it is the top-level one; in a failover profile it makes that profile invalid, and a reload skips it with a log line. An address that is on no interface, or only on one that is down, loopback, or a tunnel the protected net hides from ICE (`tun`, `utun`, `ppp`, `pptp`), fails the start, and the error says which |
 | `dtls.profile` | fixed DTLS ClientHello profile of the engine handshake: empty or `off` keeps the stock handshake; the one shipped id is `chrome-linux-138-compat-v1` (Chrome 138's cipher list minus what Pion cannot speak); an unknown name is rejected before dialing; a failover profile may override it, and an explicit `off` overrides an inherited profile |
 | `socks.host` / `socks.port` | local SOCKS5 listener in `mode: cnc` |
 | `socks.user` / `socks.pass` | optional auth for incoming SOCKS5 connections |
@@ -87,6 +88,7 @@ Ready-made examples:
 | `data` | optional: directory holding `names`/`surnames` files that override the built-in display-name dictionaries. Resolved relative to the YAML file |
 | `debug` | verbose logging |
 | `stats.listen` | loopback address serving `GET /stats` with per-key byte totals, e.g. `127.0.0.1:9464`; empty disables |
+| `access_log` | server only: a FIFO the server writes an access line to for every stream it opens and every new UDP destination of a session (see [Access lines](#access-lines)). Resolved relative to the YAML file; empty, the default, writes nothing |
 
 `crypto.key_file` is read relative to the YAML file. You cannot set `crypto.key` and `crypto.key_file` at the same time.
 
@@ -98,6 +100,8 @@ crypto:
     - "0011...eeff"   # the room key
     - "aabb...8899"   # a per-user key
 ```
+
+A server whose keys are in `crypto.keys_file` reads the file again on `SIGHUP`, with the same rules as at start, and swaps the ring in place: a new key pairs at once, a connected peer whose key is still in the file keeps running, and a peer whose key was removed is closed. A file that cannot be read, holds a bad key or holds no key stops the server with an error, so that its supervisor starts it again from the file. With inline `crypto.keys` or a single `crypto.key` there is nothing to reload: `SIGHUP` only logs that.
 
 `mode: cnc` forbids listening on a non-loopback address (`0.0.0.0`, LAN IP etc.) unless both `socks.user` and `socks.pass` are set.
 
@@ -120,6 +124,24 @@ route:
 A server never opens a TCP connection or a UDP flow for a client into its own host or its networks: loopback, private, link-local (cloud metadata included), shared CGNAT space (`100.64.0.0/10`), multicast, reserved and the other ranges Xray's freedom outbound refuses by default. A name is resolved once and judged by every address it resolves to - one refused address refuses the target - and the checked address itself is dialed, so the name is never resolved a second time. An IPv4-mapped IPv6 address is judged as the IPv4 address it reaches. With `socks.proxy_addr` a name goes to the proxy unresolved, for the proxy to resolve under its own policy; only a literal address is judged.
 
 Without `debug` the server's log names no destination: a failed connect says why (`blocked target`, `no such host`, `connection refused`, ...) but not where, and the `traffic:` line carries the session and the byte counts. `debug: true` adds the target to every connect.
+
+## Access lines
+
+An operator's agent can count what the users of an exit open, to tell abuse from use, and for Xray it reads Xray's own access lines. With `access_log` a server writes the same lines for olcRTC, to the FIFO at that path:
+
+```yaml
+access_log: /run/olcrtc/access.fifo
+```
+
+It writes one line for every stream it opens, once the dial to the destination has succeeded (a target the egress policy refuses, or that does not answer, has no line), and one for every UDP destination a session had not used before. The line is Xray's access line:
+
+```text
+2026/11/03 15:04:05.123456 from olcrtc accepted tcp:example.com:443 [olcrtc-telemost -> direct] email: 0123456789abcdef@olcrtc
+```
+
+`udp:` stands for a UDP destination, `telemost` is the carrier of the instance (`auth.provider`), and the email is the key's id: the first 16 hex characters of the sha256 of the key's 32 bytes, the id `/stats` counts the key under, never the key. The line names no client address. A session's UDP destinations are remembered up to 4096; past that, a destination the set does not hold is written each time a flow to it opens.
+
+The path must be a FIFO, and the server opens it only if it is one: `stat`, then `open` with `O_WRONLY|O_NONBLOCK`. With no process reading it, or on any other error, the server writes no line and tries again at most every 10 seconds; a write that finds the pipe full drops the line, and a reader that leaves is waited for the same way. Every line is one write of at most 512 bytes, so a reader gets whole lines. Nothing waits for the reader: a reader that stalls costs lines, never speed. The server writes a destination to this FIFO and nowhere else - not to stderr, not to the debug log - and with no `access_log` it behaves exactly as it did.
 
 ## Config schema migration
 
@@ -262,7 +284,13 @@ specify the room URL; for `vkcalls` create the call in the VK app and paste
 its join link (`https://vk.ru/call/join/<id>`) — `room.id` takes it verbatim;
 for `mtslink` create an endless meeting («постоянная встреча») in the MTS Link
 cabinet and paste its join link (`https://my.mts-link.ru/j/<owner>/<event>`),
-which a guest enters with no organizer inside.
+which a guest enters with no organizer inside; for `dion` turn guest access
+on for a DION meeting and paste its link (`https://dion.vc/event/abc-def-ghi`,
+a bare slug or `dion://abc-def-ghi` also work): both ends join as guests, with
+no DION account or secret; for `ktalk` turn guest access on for a Kontur Talk
+room and paste its link (`https://acme.ktalk.ru/abcdefghijkl`, the space and
+the room written in lower case) with `transport: datachannel`: both ends join
+as guests, with no Kontur account or secret.
 
 A fresh VK room keeps its first participants in DIRECT topology: two alone
 never switch it, a third simultaneous participant does, and SERVER sticks

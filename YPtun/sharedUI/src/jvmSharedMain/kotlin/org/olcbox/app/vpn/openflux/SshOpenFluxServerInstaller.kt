@@ -101,6 +101,33 @@ internal class SshOpenFluxServerInstaller(private val binaries: ServerBinarySour
         }
     }
 
+    override suspend fun restart(options: OpenFluxInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshRestartSystemd(
+            target = target,
+            unitPatterns = listOf("openflux"),
+            label = "OpenFlux",
+            onLog = onLog,
+        )
+    }
+
+    override suspend fun uninstall(options: OpenFluxInstallOptions, onLog: (String) -> Unit): Result<String> {
+        val target = SshTarget(
+            options.host.trim(), options.sshPort, options.login.ifBlank { "root" }, options.sshPassword,
+            privateKey = options.sshKey, passphrase = options.sshKeyPassphrase,
+        )
+        return org.olcbox.app.vpn.ssh.sshUninstallSystemd(
+            target = target,
+            units = listOf("openflux"),
+            removePaths = listOf("/usr/local/bin/openflux", "/etc/openflux"),
+            label = "OpenFlux",
+            onLog = onLog,
+        )
+    }
+
     private companion object {
         const val REMOTE_GZ = "/tmp/openflux.gz"
     }

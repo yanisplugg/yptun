@@ -586,3 +586,216 @@ func TestApplySettingsDTLSProfileInheritsAndOverrides(t *testing.T) {
 		t.Fatalf("explicit off did not override: %q", off.DTLSProfile)
 	}
 }
+
+// ai-generated: the tests below (a server reads crypto.keys_file again on
+// SIGHUP).
+
+const (
+	reloadKey1 = "0011223344556677889900112233445566778899001122334455667788990011"
+	reloadKey2 = "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"
+	reloadKey3 = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100"
+)
+
+func writeConfigFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+// A reload reads the file the start read, with the parser the start used:
+// comments, blank lines and the blanks around a key are no part of a ring.
+func TestReadKeysFileReadsTheFileLoadReadWithTheSameParser(t *testing.T) {
+	dir := t.TempDir()
+	keysFile := filepath.Join(dir, "keys.txt")
+	writeConfigFile(t, keysFile, "# first\n"+reloadKey1+"\n\n"+reloadKey2+"\n")
+	configPath := filepath.Join(dir, "olcrtc.yaml")
+	writeConfigFile(t, configPath, "mode: srv\ncrypto:\n  keys_file: keys.txt\n")
+	file, err := Load(configPath)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if file.KeysPath != keysFile {
+		t.Fatalf("Load named the keys file %q, want %q", file.KeysPath, keysFile)
+	}
+
+	writeConfigFile(t, keysFile, "# second\n\n  "+reloadKey2+"  \n\t\n# a new one\n"+reloadKey3+"\n")
+	got, err := ReadKeysFile(file.KeysPath)
+	if err != nil {
+		t.Fatalf("ReadKeysFile() error = %v", err)
+	}
+	if want := []string{reloadKey2, reloadKey3}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ReadKeysFile() = %v, want %v", got, want)
+	}
+	again, err := Load(configPath)
+	if err != nil {
+		t.Fatalf("Load() after the change error = %v", err)
+	}
+	if start := Apply(again).KeysHex; !reflect.DeepEqual(got, start) {
+		t.Fatalf("a reload read %v where a start reads %v", got, start)
+	}
+}
+
+func TestLoadNamesAKeysFileGivenByAbsolutePath(t *testing.T) {
+	dir := t.TempDir()
+	keysFile := filepath.Join(t.TempDir(), "keys.txt")
+	writeConfigFile(t, keysFile, reloadKey1+"\n")
+	configPath := filepath.Join(dir, "olcrtc.yaml")
+	writeConfigFile(t, configPath, "mode: srv\ncrypto:\n  keys_file: "+keysFile+"\n")
+	file, err := Load(configPath)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if file.KeysPath != keysFile {
+		t.Fatalf("Load named the keys file %q, want %q", file.KeysPath, keysFile)
+	}
+}
+
+func TestLoadNamesNoKeysFileWhenTheKeysAreNotInOne(t *testing.T) {
+	bodies := map[string]string{
+		"single key":  "mode: srv\ncrypto:\n  key: " + reloadKey1 + "\n",
+		"inline keys": "mode: srv\ncrypto:\n  keys:\n    - " + reloadKey1 + "\n    - " + reloadKey2 + "\n",
+	}
+	for name, body := range bodies {
+		t.Run(name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "olcrtc.yaml")
+			writeConfigFile(t, configPath, body)
+			file, err := Load(configPath)
+			if err != nil {
+				t.Fatalf("Load() error = %v", err)
+			}
+			if file.KeysPath != "" {
+				t.Fatalf("Load named the keys file %q for keys that are not in one", file.KeysPath)
+			}
+		})
+	}
+}
+
+func TestReadKeysFileFailsOnAFileThatIsGoneOrHoldsNoKey(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := ReadKeysFile(filepath.Join(dir, "gone.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("ReadKeysFile(missing) error = %v, want os.ErrNotExist", err)
+	}
+	empty := filepath.Join(dir, "empty.txt")
+	writeConfigFile(t, empty, "# nothing here\n\n   \n")
+	if _, err := ReadKeysFile(empty); !errors.Is(err, ErrCryptoKeyFileEmpty) {
+		t.Fatalf("ReadKeysFile(no keys) error = %v, want %v", err, ErrCryptoKeyFileEmpty)
+	}
+}
+
+// ai-generated: the tests below (access_log).
+
+const (
+	testAccessLogName = "access.fifo"
+	testAccessLogBody = "mode: srv\naccess_log: "
+)
+
+func TestApplyMapsAccessLog(t *testing.T) {
+	if got := Apply(File{Mode: testModeSrv}).AccessLog; got != "" {
+		t.Fatalf("AccessLog without access_log = %q, want none: the server is the one it was", got)
+	}
+	got := Apply(File{Mode: testModeSrv, AccessLog: "/run/olcrtc/" + testAccessLogName})
+	if got.AccessLog != "/run/olcrtc/"+testAccessLogName {
+		t.Fatalf("AccessLog = %q, want the access_log value", got.AccessLog)
+	}
+}
+
+// An absolute access_log stays as it is; a relative one is taken against the
+// directory of the config file, as crypto.key_file is.
+func TestLoadAccessLogPath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "olcrtc.yaml")
+
+	writeConfigFile(t, path, testAccessLogBody+"/run/olcrtc/"+testAccessLogName+"\n")
+	f, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if f.AccessLog != "/run/olcrtc/"+testAccessLogName {
+		t.Fatalf("AccessLog = %q, want the absolute path as written", f.AccessLog)
+	}
+
+	writeConfigFile(t, path, testAccessLogBody+"run/"+testAccessLogName+"\n")
+	f, err = Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := filepath.Join(dir, "run", testAccessLogName); f.AccessLog != want {
+		t.Fatalf("AccessLog = %q, want %q: relative to the config file", f.AccessLog, want)
+	}
+
+	writeConfigFile(t, path, "mode: srv\n")
+	f, err = Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if f.AccessLog != "" {
+		t.Fatalf("AccessLog = %q, want none when access_log is absent", f.AccessLog)
+	}
+}
+
+// access_log is the server's, like stats: a failover profile is no place for
+// it, and the strict loader says so.
+func TestLoadRejectsAccessLogInAProfile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "olcrtc.yaml")
+	writeConfigFile(t, path, "mode: srv\nprofiles:\n  - name: one\n    access_log: /run/olcrtc/"+testAccessLogName+"\n")
+	if _, err := Load(path); err == nil {
+		t.Fatal("Load() error = nil, want failure for access_log inside a profile")
+	}
+}
+
+// ai-generated: the tests below (net.ice_local_ip).
+
+func TestLoadICELocalIP(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "olcrtc.yaml")
+
+	writeConfigFile(t, path, "mode: srv\nnet:\n  transport: datachannel\n  ice_local_ip: 192.0.2.10\n")
+	f, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := Apply(f).ICELocalIP; got != "192.0.2.10" {
+		t.Fatalf("ICELocalIP = %v, want the key's address", got)
+	}
+
+	writeConfigFile(t, path, "mode: srv\nnet:\n  transport: datachannel\n")
+	if f, err = Load(path); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := Apply(f).ICELocalIP; got != "" {
+		t.Fatalf("ICELocalIP without the key = %v, want none: the server gathers as before", got)
+	}
+}
+
+func TestLoadRefusesABadICELocalIP(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "olcrtc.yaml")
+	for _, bad := range []string{
+		"not-an-ip", "192.0.2.300", "2001:db8::1", "0.0.0.0", "127.0.0.1", "192.0.2.10/24",
+		"::ffff:0.0.0.0", "::ffff:127.0.0.1", "224.0.0.1", "255.255.255.255", "169.254.1.1",
+	} {
+		writeConfigFile(t, path, "mode: srv\nnet:\n  ice_local_ip: \""+bad+"\"\n")
+		if _, err := Load(path); !errors.Is(err, ErrICELocalIP) {
+			t.Fatalf("ice_local_ip %q: err = %v, want ErrICELocalIP", bad, err)
+		}
+		// A profile's value is judged with the profile (session.Validate),
+		// so one bad profile does not fail a whole reload.
+		writeConfigFile(t, path, "mode: srv\nprofiles:\n  - name: one\n    net:\n      ice_local_ip: \""+bad+"\"\n")
+		if _, err := Load(path); err != nil {
+			t.Fatalf("a profile's ice_local_ip %q failed the load: %v", bad, err)
+		}
+	}
+}
+
+func TestApplySettingsICELocalIPInherits(t *testing.T) {
+	base := ApplySettings(session.Config{}, Settings{Net: Net{ICELocalIP: "192.0.2.10"}})
+	inherited := ApplyProfile(base, Profile{Settings: Settings{Room: Room{ID: "r2"}}})
+	if inherited.ICELocalIP != "192.0.2.10" {
+		t.Fatalf("a profile without the key lost it: %v", inherited.ICELocalIP)
+	}
+	other := ApplyProfile(base, Profile{Settings: Settings{Net: Net{ICELocalIP: "192.0.2.11"}}})
+	if other.ICELocalIP != "192.0.2.11" {
+		t.Fatalf("a profile's own key did not override: %v", other.ICELocalIP)
+	}
+}
