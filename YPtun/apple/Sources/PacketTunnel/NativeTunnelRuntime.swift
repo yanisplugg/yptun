@@ -35,7 +35,6 @@ final class NativeTunnelRuntime: @unchecked Sendable {
     private var lastPrimaryInterface = ""
     private var lastInterfaceKind = ""
     private weak var provider: NEPacketTunnelProvider?
-    private var defaultPathObservation: NSKeyValueObservation?
     private var watchdog: DispatchSourceTimer?
     private var memoryPressureSource: DispatchSourceMemoryPressure?
     private var pathMonitor: NWPathMonitor?
@@ -154,8 +153,6 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         memoryPressureSource = nil
         watchdog?.cancel()
         watchdog = nil
-        defaultPathObservation?.invalidate()
-        defaultPathObservation = nil
         pathMonitor?.cancel()
         pathMonitor = nil
         setActivePlan(nil)
@@ -610,7 +607,9 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         lastInterfaceKind = ""
         lock.unlock()
 
-        let monitor = NWPathMonitor()
+        // Exclude `.other` (utun) so NWPathMonitor tracks the real underlying physical interface
+        // (Wi-Fi <-> LTE/5G) inside NEPacketTunnelProvider instead of staying pinned on utun.
+        let monitor = NWPathMonitor(prohibitedInterfaceTypes: [.other])
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
             let satisfied = path.status == .satisfied
@@ -649,29 +648,6 @@ final class NativeTunnelRuntime: @unchecked Sendable {
         }
         monitor.start(queue: pathQueue)
         pathMonitor = monitor
-
-        // Observe NEProvider.defaultPath directly: inside NEPacketTunnelProvider, NWPathMonitor
-        // often sees only the active utun path, whereas defaultPath tracks the real physical
-        // underlying interface (Wi-Fi <-> LTE/5G) for VLESS, Hysteria2, AWG, and VK-TURN.
-        defaultPathObservation?.invalidate()
-        if let prov = provider {
-            defaultPathObservation = prov.observe(\.defaultPath, options: [.old, .new]) { [weak self] _, change in
-                guard let self,
-                      let newPath = change.newValue ?? nil,
-                      newPath.status == .satisfied else { return }
-                let oldPath = change.oldValue ?? nil
-                guard let oldPath else { return }
-                let switched = (newPath.isExpensive != oldPath.isExpensive) ||
-                    (newPath.status != oldPath.status) ||
-                    !newPath.isEqual(to: oldPath)
-                guard switched else { return }
-                let label = newPath.isExpensive ? "cellular" : "wifi"
-                self.log("NEProvider.defaultPath changed -> \(label)")
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                    self?.refreshProxyAfterNetworkChange(reason: "defaultPath -> \(label)")
-                }
-            }
-        }
     }
 
     /// Soft-restarts active network engines (AmneziaWG / FreeTurn / Turnable / sing-box / xray / mieru / wdtt)
