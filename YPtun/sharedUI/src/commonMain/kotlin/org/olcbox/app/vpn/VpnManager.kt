@@ -58,6 +58,9 @@ interface VpnManager {
     /** Settings «Пинг»: take the free-servers list from the aggregated GitHub Pages file instead of the built-in sources. */
     val freeServersFromPages: Boolean get() = false
 
+    /** True when the user has signed into VK in app settings (enables VK call auto-creation). */
+    val vkAccountAuthorized: Boolean get() = false
+
     /** The whole-location budget callers wrap [ping] in (it used to be a fixed 12 s). */
     val pingBudgetMs: Long get() = maxOf(12_000L, pingTimeoutMs * pingRounds + 3_000L)
 

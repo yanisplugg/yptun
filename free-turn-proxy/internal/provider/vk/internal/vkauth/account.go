@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	defaultMinFetchInterval = 400 * time.Millisecond
+	defaultMinFetchInterval = 150 * time.Millisecond
 	maxCascadeAttempts      = 4
 )
 
@@ -69,6 +69,7 @@ type Account struct {
 	okAuthToken  string
 	okSessionKey string
 	okDeviceID   string
+	autoCallLink string
 
 	persistMu sync.Mutex
 
@@ -279,13 +280,40 @@ func (a *Account) joinWithCascade(ctx context.Context, link string, streamID int
 			return TurnCredentials{}, err
 		}
 
-		creds, err := joinConversation(ctx, client, a.profile, a.ep, ua, link, a.okSessionKey, a.nowFn())
+		targetLink := strings.TrimSpace(link)
+		autoCreated := targetLink == "" || strings.EqualFold(targetLink, "auto")
+		if autoCreated {
+			if a.autoCallLink == "" {
+				created, cerr := createVKCall(ctx, client, a.profile, a.ep, ua, a.webToken)
+				if cerr != nil {
+					if errors.Is(cerr, errWebTokenStale) {
+						a.webToken, a.okAuthToken, a.okSessionKey = "", "", ""
+						lastErr = cerr
+						continue
+					}
+					if ctx.Err() == nil && !isTerminalVKError(cerr) {
+						a.resetClient()
+					}
+					return TurnCredentials{}, cerr
+				}
+				a.autoCallLink = created
+				a.log.Infof("[STREAM %d] [VK Auth] Auto-created VK call", streamID)
+			}
+			targetLink = a.autoCallLink
+		}
+
+		creds, err := joinConversation(ctx, client, a.profile, a.ep, ua, targetLink, a.okSessionKey, a.nowFn())
 		if err == nil {
 			a.log.Debugf("[STREAM %d] [VK Auth] TURN creds acquired (servers=%d, expires=%s)",
 				streamID, len(creds.ServerAddrs), creds.ExpiresAt.Sub(a.nowFn()).Round(time.Second))
 			return creds, nil
 		}
 		lastErr = err
+		if autoCreated && (errors.Is(err, ErrInvalidJoinLink) || errors.Is(err, ErrCallFull)) && attempt < maxCascadeAttempts-1 {
+			a.log.Debugf("[STREAM %d] [VK Auth] Auto-created call unavailable, creating a new one", streamID)
+			a.autoCallLink = ""
+			continue
+		}
 		if errors.Is(err, errOKSessionStale) && attempt < maxCascadeAttempts-1 {
 			a.log.Debugf("[STREAM %d] [VK Auth] OK session stale, refreshing", streamID)
 			a.okSessionKey = ""
@@ -507,6 +535,7 @@ func (a *Account) syncSessionGen() {
 		a.webToken = ""
 		a.okAuthToken = ""
 		a.okSessionKey = ""
+		a.autoCallLink = ""
 	}
 }
 

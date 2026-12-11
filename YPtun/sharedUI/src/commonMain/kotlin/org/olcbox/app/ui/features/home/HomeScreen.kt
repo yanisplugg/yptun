@@ -291,7 +291,7 @@ fun HomeScreen(
     val hasSubscriptions = locations.any { !it.subscriptionUrl.isNullOrBlank() }
 
     val needsVkLink = !state.canStartVpn && !state.isVpnConnected && !state.isVpnLoading &&
-        state.selectedLocation?.config?.needsVkLink() == true
+        state.selectedLocation?.config?.needsVkLink(state.vkAccountAuthorized) == true
     val requiresSetup = !state.canStartVpn && !state.isVpnConnected && !state.isVpnLoading && !needsVkLink
     var vkPromptOpen by remember { mutableStateOf(false) }
     if (vkPromptOpen) {

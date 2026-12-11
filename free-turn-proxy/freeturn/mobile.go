@@ -41,7 +41,7 @@ import (
 	"github.com/samosvalishe/free-turn-proxy/internal/transport/turndial"
 )
 
-const dtlsHandshakeConcurrency = 3
+const dtlsHandshakeConcurrency = 6
 
 // LogWriter receives log lines from the freeturn client. Implemented on the
 // Kotlin side and registered via SetLogWriter.
@@ -252,6 +252,10 @@ func buildClientConfig(uri, listenAddr, vkLink string, nStreams int) (*config.Cl
 	args := []string{"-listen", listenAddr}
 	if len(links) > 0 {
 		args = append(args, "-link", links[0])
+	} else {
+		// Allow empty vkLink when authorized in VK: vkauth auto-creates a call via calls.start.
+		args = append(args, "-link", "auto")
+		links = []string{""}
 	}
 	if nStreams > 0 {
 		args = append(args, "-n", strconv.Itoa(nStreams))
@@ -473,6 +477,10 @@ func buildProvider(cfg *config.Client, links []string, dialer net.Dialer, connec
 // normalizeVKLink extracts the bare VK call join code from a full link (mirrors config.ParseClient):
 // "https://vk.com/call/join/CODE" → "CODE". Idempotent for an already-bare code.
 func normalizeVKLink(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.EqualFold(s, "auto") {
+		return ""
+	}
 	parts := strings.Split(s, "join/")
 	link := parts[len(parts)-1]
 	if idx := strings.IndexAny(link, "/?#"); idx != -1 {

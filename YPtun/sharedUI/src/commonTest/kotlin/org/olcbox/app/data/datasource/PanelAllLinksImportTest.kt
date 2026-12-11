@@ -191,6 +191,22 @@ class PanelAllLinksImportTest {
         assertEquals(true, after.isComplete())
     }
 
+    @Test
+    fun vkAuthorizedAutoCreatesCallForFreeturnAndQwdtt() = runTest {
+        val source = FakeSource()
+        val repo = LocationsRepositoryImpl(source)
+        repo.importText("qwdtt://config?name=AutoQwdtt&peer=203.0.113.5&workers=9&port=9000&pass=pw")
+        val qwdttLoc = assertNotNull(source.stored).locations.single().location
+        assertEquals(true, qwdttLoc.vkturn?.vkAutoCreateCall)
+        assertEquals(false, qwdttLoc.needsVkLink(vkAuthorized = true))
+        assertEquals(true, qwdttLoc.isComplete(vkAuthorized = true))
+        assertEquals(true, qwdttLoc.needsVkLink(vkAuthorized = false))
+
+        val disabled = qwdttLoc.copy(vkturn = qwdttLoc.vkturn!!.copy(vkAutoCreateCall = false))
+        assertEquals(true, disabled.needsVkLink(vkAuthorized = true))
+        assertEquals(false, disabled.isComplete(vkAuthorized = true))
+    }
+
     @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     @Test
     fun qwdttJsonSubscriptionVariantsImportCleanly() = runTest {

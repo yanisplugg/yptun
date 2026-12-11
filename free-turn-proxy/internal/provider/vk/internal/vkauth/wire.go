@@ -17,9 +17,10 @@ import (
 
 const (
 	//nolint:gosec // публичный endpoint авторизации VK, не секрет
-	defaultWebTokenURL = "https://login.vk.ru/?act=web_token"
-	defaultExecuteURL  = "https://api.vk.ru/method/execute?v=5.282&client_id=6287487"
-	defaultOKCallsURL  = "https://calls.okcdn.ru/fb.do"
+	defaultWebTokenURL   = "https://login.vk.ru/?act=web_token"
+	defaultExecuteURL    = "https://api.vk.ru/method/execute?v=5.282&client_id=6287487"
+	defaultCallsStartURL = "https://api.vk.ru/method/calls.start?v=5.199"
+	defaultOKCallsURL    = "https://calls.okcdn.ru/fb.do"
 
 	vkWebTokenAppID = "6287487"
 	okCallsAppKey   = "CGMMEJLGDIHBABABA"
@@ -35,6 +36,7 @@ type httpDoer interface {
 type endpoints struct {
 	webToken        string
 	execute         string
+	callsStart      string
 	okCalls         string
 	checkCookieHost func(string) bool
 }
@@ -43,9 +45,17 @@ func defaultEndpoints() endpoints {
 	return endpoints{
 		webToken:        defaultWebTokenURL,
 		execute:         defaultExecuteURL,
+		callsStart:      defaultCallsStartURL,
 		okCalls:         defaultOKCallsURL,
 		checkCookieHost: isVKHost,
 	}
+}
+
+type callsStartResp struct {
+	Response struct {
+		JoinLink string `json:"join_link"`
+	} `json:"response"`
+	Error *vkAPIError `json:"error"`
 }
 
 type webTokenResp struct {
@@ -211,6 +221,51 @@ func fetchCallToken(
 		return "", fmt.Errorf("%w (empty response token)", errWebTokenStale)
 	}
 	return out.Response.Token, nil
+}
+
+func createVKCall(
+	ctx context.Context,
+	client httpDoer,
+	profile browserprofile.Profile,
+	ep endpoints,
+	ua, webToken string,
+) (string, error) {
+	callsStartURL := ep.callsStart
+	if callsStartURL == "" {
+		callsStartURL = defaultCallsStartURL
+	}
+	form := neturl.Values{
+		"access_token": {webToken},
+	}
+	var out callsStartResp
+	if _, err := postForm(ctx, client, profile, ua, callsStartURL, form, "", nil, &out); err != nil {
+		return "", fmt.Errorf("calls.start: %w", err)
+	}
+	if out.Error != nil {
+		switch out.Error.Code {
+		case 5, 1116:
+			return "", fmt.Errorf("%w (code=%d)", errWebTokenStale, out.Error.Code)
+		case 6, 29:
+			return "", fmt.Errorf("%w (code=%d)", ErrVKRateLimit, out.Error.Code)
+		default:
+			return "", fmt.Errorf("calls.start API error %d: %s", out.Error.Code, out.Error.Msg)
+		}
+	}
+	link := strings.TrimSpace(out.Response.JoinLink)
+	if link == "" {
+		return "", fmt.Errorf("calls.start: empty join_link")
+	}
+	if i := strings.Index(link, "/call/join/"); i >= 0 {
+		link = link[i+len("/call/join/"):]
+	}
+	if i := strings.IndexAny(link, "?#/"); i >= 0 {
+		link = link[:i]
+	}
+	link = strings.TrimSpace(link)
+	if link == "" {
+		return "", fmt.Errorf("calls.start: invalid join_link")
+	}
+	return link, nil
 }
 
 func fetchOKSession(

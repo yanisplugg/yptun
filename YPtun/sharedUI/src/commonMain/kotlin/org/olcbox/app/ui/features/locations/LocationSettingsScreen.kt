@@ -1343,6 +1343,9 @@ private fun LazyListScope.vkTurnSection(
             draft.provider.equals("workspace", ignoreCase = true)
         val isWdttTeams = draft.core == VkTurnConfig.CORE_WDTT &&
             draft.wdttPlus.authMode.trim().lowercase() in setOf("", "teams")
+        val canAutoCall = draft.core in setOf("", VkTurnConfig.CORE_FREETURN, VkTurnConfig.CORE_WDTT) &&
+            !isWorkspace &&
+            (draft.core != VkTurnConfig.CORE_WDTT || draft.wdttPlus.authMode.trim().lowercase() in setOf("", "account"))
         VkTurnLinksField(
             value = draft.vkLink,
             enabled = enabled,
@@ -1350,10 +1353,20 @@ private fun LazyListScope.vkTurnSection(
             subtitleOverride = when {
                 isWdttTeams -> "Необязательно для VK Teams (оставьте пустым или укажите ссылку для резервного режима)."
                 isWorkspace -> "Вставьте гостевую инвайт-ссылку VK WorkSpace (аккаунт VK не требуется)."
+                canAutoCall && draft.vkAutoCreateCall -> "Если выполнен вход в VK, звонок создастся автоматически (поле можно оставить пустым)."
                 else -> null
             },
             onChange = { v -> onChange { it.copy(vkLink = v) } },
         )
+        if (canAutoCall) {
+            Spacer(Modifier.height(8.dp))
+            VkTurnSwitchRow(
+                label = "Автосоздание звонка VK (при авторизации)",
+                checked = draft.vkAutoCreateCall,
+                enabled = enabled,
+                onCheckedChange = { checked -> onChange { it.copy(vkAutoCreateCall = checked) } }
+            )
+        }
     }
 
     // VK-TURN transport core: freeturn (default) vs WDTT. WDTT aggregates a single WG flow across the

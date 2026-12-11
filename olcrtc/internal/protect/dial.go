@@ -67,12 +67,19 @@ type familyResult struct {
 //
 // ai-generated: replaces the fork's package-level DialContext.
 type Dialer struct {
-	lookup Lookup
+	lookup     Lookup
+	preferIPv4 bool
 }
 
 // NewDialer returns a Dialer over the first non-nil lookup.
 func NewDialer(lookups ...Lookup) *Dialer {
 	return &Dialer{lookup: firstLookup(lookups)}
+}
+
+// NewIPv4FirstDialer returns a Dialer that prefers IPv4 when an IPv4 route exists,
+// falling back to IPv6 on IPv6-only networks (e.g. NAT64).
+func NewIPv4FirstDialer(lookups ...Lookup) *Dialer {
+	return &Dialer{lookup: firstLookup(lookups), preferIPv4: true}
 }
 
 func firstLookup(lookups []Lookup) Lookup {
@@ -125,7 +132,7 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 }
 
 func (d *Dialer) raceFamilies(ctx context.Context, address, port string, v6, v4 []net.IP) (net.Conn, error) {
-	first, second, firstIsV6 := orderFamilies(v6, v4)
+	first, second, firstIsV6 := orderFamiliesFor(v6, v4, d.preferIPv4)
 
 	dialCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -192,6 +199,16 @@ func closeLate(results chan familyResult, count int) {
 // It returns the family to try first, the family to fall back to, and whether
 // the first one is IPv6.
 func orderFamilies(v6, v4 []net.IP) ([]net.IP, []net.IP, bool) {
+	return orderFamiliesFor(v6, v4, false)
+}
+
+func orderFamiliesFor(v6, v4 []net.IP, preferIPv4 bool) ([]net.IP, []net.IP, bool) {
+	if preferIPv4 {
+		if hasRoute(v4[0]) || !hasRoute(v6[0]) {
+			return v4, v6, false
+		}
+		return v6, v4, true
+	}
 	if !hasRoute(v6[0]) && hasRoute(v4[0]) {
 		return v4, v6, false
 	}
