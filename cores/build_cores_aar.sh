@@ -3,12 +3,16 @@ set -e
 
 export ANDROID_HOME="/mnt/c/Users/Stanislav/AppData/Local/Android/sdk"
 export ANDROID_NDK_HOME="/mnt/c/Users/Stanislav/AppData/Local/Android/sdk/ndk/28.2.13676358"
-export PATH="$PATH:/home/ard/go/bin"
+export GOROOT="/home/ard/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.0.linux-amd64"
+export PATH="$GOROOT/bin:/home/ard/go/bin:$PATH"
+export GOMODCACHE="/mnt/c/Users/Stanislav/go/pkg/mod"
+export GOTOOLCHAIN=local
+export GOPROXY=off
 
 cd /mnt/d/yptun/cores
 
 TAGS="with_gvisor,with_dhcp,with_wireguard,with_utls,with_clash_api,with_quic,with_naive_outbound,with_openvpn"
-VERSION="1.14.4"
+VERSION="1.14.9"
 LDFLAGS="-X github.com/sagernet/sing-box/constant.Version=${VERSION} -s -w -checklinkname=0"
 OUTPUT="/mnt/d/yptun/YPtun/sharedUI/build/generated/cores/cores.aar"
 
