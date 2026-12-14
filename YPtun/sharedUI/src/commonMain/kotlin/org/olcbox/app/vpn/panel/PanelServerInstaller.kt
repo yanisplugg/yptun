@@ -9,6 +9,8 @@ data class PanelInstallOptions(
     val sshUser: String = "root",
     val sshPassword: String = "",
     val sshPrivateKey: String = "",
+    val panelPort: Int = 8081,
+    val exposePublicly: Boolean = false,
     val panelUrl: String = "",
     val adminUser: String = "admin",
     val adminPassword: String = "",
@@ -40,6 +42,9 @@ internal fun buildPanelInstallScript(options: PanelInstallOptions): String {
     require(SAFE_USER.matches(sshUser)) { "Некорректный SSH-пользователь" }
     val adminUser = options.adminUser.trim().ifEmpty { "admin" }
     require(SAFE_USER.matches(adminUser)) { "Некорректное имя администратора" }
+    val panelPort = options.panelPort
+    require(panelPort in 1..65535) { "Некорректный порт панели" }
+    val bind = if (options.exposePublicly) "0.0.0.0" else "127.0.0.1"
     val rawUrl = options.panelUrl.trim().trimEnd('/')
     if (rawUrl.isNotEmpty()) {
         require(SAFE_URL.matches(rawUrl)) { "Некорректный URL панели (ожидается http(s)://host[:port])" }
@@ -48,7 +53,11 @@ internal fun buildPanelInstallScript(options: PanelInstallOptions): String {
     require(SAFE_VERSION.matches(ver)) { "Некорректная версия клиента" }
     val tag = if (ver.startsWith("v")) ver else "v$ver"
     val d = "$"
-    val urlArg = if (rawUrl.isNotEmpty()) rawUrl else "http://127.0.0.1:8081"
+    val urlArg = when {
+        rawUrl.isNotEmpty() -> rawUrl
+        options.exposePublicly -> if (panelPort == 80) "http://$host" else "http://$host:$panelPort"
+        else -> "http://127.0.0.1:$panelPort"
+    }
     val passB64 = kotlin.io.encoding.Base64.encode(options.adminPassword.encodeToByteArray())
 
     return """
@@ -75,7 +84,7 @@ internal fun buildPanelInstallScript(options: PanelInstallOptions): String {
           echo "Обновляю существующий контейнер yptun-panel-standalone…"
           docker rm -f yptun-panel-standalone
         fi
-        bash /opt/yptun-panel-standalone/install.sh "$urlArg"
+        PANEL_PORT="$panelPort" PANEL_BIND="$bind" bash /opt/yptun-panel-standalone/install.sh "$urlArg"
         pw_b64="$passB64"
         if [ -n "${d}pw_b64" ]; then
           pw=${d}(printf '%s' "${d}pw_b64" | base64 -d)
@@ -87,6 +96,6 @@ core.create_admin(conn, os.environ["YP_ADMIN_USER"], os.environ["YP_ADMIN_PASS"]
 print("Admin ready:", os.environ["YP_ADMIN_USER"])
 '
         fi
-        echo "RESULT::$urlArg/admin/|ssh -L 8081:127.0.0.1:8081 $sshUser@$host|${d}ref"
+        echo "RESULT::$urlArg/admin/|ssh -L $panelPort:127.0.0.1:$panelPort $sshUser@$host|${d}ref"
     """.trimIndent()
 }
