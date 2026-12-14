@@ -167,6 +167,9 @@ data class VkTurnConfig(
      */
     @SerialName("extra_freeturn_uris")
     val extraFreeturnUris: List<String> = emptyList(),
+    /** Auto-create a VK call when the user is signed into VK and [vkLink] is blank (default true). */
+    @SerialName("vk_auto_create_call")
+    val vkAutoCreateCall: Boolean = true,
 ) {
     /**
      * All freeturn servers to front at once: the primary [uri] first, then the valid [extraFreeturnUris]
@@ -217,10 +220,19 @@ data class VkTurnConfig(
         return if (bare.contains(':')) "[$bare]:$port" else "$bare:$port"
     }
 
-    fun isComplete(): Boolean =
+    fun canAutoCreateVkCall(vkAuthorized: Boolean): Boolean =
+        vkAuthorized &&
+            vkAutoCreateCall &&
+            !usesTurnable() &&
+            !usesCsqtt() &&
+            !uri.startsWith("freeturn://workspace", ignoreCase = true) &&
+            (!usesWdtt() || wdttPlus.authMode.trim().lowercase() in setOf("", "account"))
+
+    fun isComplete(vkAuthorized: Boolean = false): Boolean =
         isStorable() && (
             usesTurnable() ||
-                (usesWdtt() && wdttPlus.authMode.trim().lowercase() in setOf("", "teams")) ||
+                (usesWdtt() && wdttPlus.authMode.trim().lowercase() == "teams") ||
+                canAutoCreateVkCall(vkAuthorized) ||
                 vkLink.isNotBlank()
             )
 
@@ -306,7 +318,7 @@ data class VkTurnConfig(
             val explicitAuth = p.authMode.trim().lowercase()
             val effectiveAuth = when (explicitAuth) {
                 "teams", "anonymous", "account" -> explicitAuth
-                else -> if (vkCookies.isNotBlank()) "account" else "teams"
+                else -> if (vkCookies.isNotBlank() && (vkAutoCreateCall || vkLink.isNotBlank())) "account" else "teams"
             }
             put("vk_auth_mode", effectiveAuth)
             if (effectiveAuth == "account" && vkCookies.isNotBlank()) {
@@ -1480,8 +1492,13 @@ data class LocationConfig(
      * "Proxy (tcp) + bonding" VK-TURN location fail isStorable and VANISH on save.
      */
     /** A VK-TURN location that lacks nothing but the user's VK call link (the panel may leave it out): connecting asks for it. */
-    fun needsVkLink(): Boolean = engine == EngineType.VkTurn &&
-        vkturn?.let { it.isStorable() && !it.usesTurnable() && it.vkLink.isBlank() } == true && vkTurnExitPresent()
+    fun needsVkLink(vkAuthorized: Boolean = false): Boolean = engine == EngineType.VkTurn &&
+        vkturn?.let {
+            it.isStorable() &&
+                !it.usesTurnable() &&
+                !it.canAutoCreateVkCall(vkAuthorized) &&
+                it.vkLink.isBlank()
+        } == true && vkTurnExitPresent()
 
     private fun vkTurnExitPresent(): Boolean = when {
         // WDTT connects purely by the wdtt-server IP[:port]; the WireGuard config is fetched FROM the
@@ -1502,15 +1519,15 @@ data class LocationConfig(
     }
 
     /** True when this config has everything its [engine] needs to connect. */
-    fun isComplete(): Boolean = when (engine) {
+    fun isComplete(vkAuthorized: Boolean = false): Boolean = when (engine) {
         // olcRTC needs a room id + key.
         EngineType.Stealth -> id.isNotBlank() && key.isNotBlank()
         // sing-box needs a valid main proxy server (always the primary outbound). [proxy2] is optional.
         EngineType.Standard -> proxy?.isComplete() == true
         // Chain needs the olcRTC stealth tunnel plus a valid main proxy. [proxy2] is optional.
         EngineType.Chain -> proxy?.isComplete() == true && id.isNotBlank() && key.isNotBlank()
-        // VK-TURN needs the freeturn link, the per-client VK call link and the chosen exit artifact.
-        EngineType.VkTurn -> vkturn?.isComplete() == true && vkTurnExitPresent()
+        // VK-TURN needs the freeturn link, the per-client VK call link (unless auto-created) and the chosen exit artifact.
+        EngineType.VkTurn -> vkturn?.isComplete(vkAuthorized) == true && vkTurnExitPresent()
         // MasterDNS needs the tunnel domain(s), the shared encryption key and at least one resolver.
         EngineType.MasterDns -> masterDns?.isComplete() == true
         // OpenFlux needs the carrier's coordinates: the Yandex Docs URL, or the MAX token + callee id.
@@ -1949,7 +1966,9 @@ data class SubscriptionMetadata(
      * servers from the panel, which knows nothing about it.
      */
     @SerialName("cascade_link")
-    val cascadeLink: String? = null
+    val cascadeLink: String? = null,
+    @SerialName("manual_order")
+    val manualOrder: Boolean = false
 ) {
     fun normalized(): SubscriptionMetadata {
         return copy(
@@ -1992,13 +2011,53 @@ data class SubscriptionMetadata(
                 iconUrl.isNullOrBlank() &&
                 announce.isNullOrBlank() &&
                 providerId.isNullOrBlank() &&
-                cascadeLink.isNullOrBlank()
+                cascadeLink.isNullOrBlank() &&
+                !manualOrder
     }
 
     companion object {
         const val DEFAULT_UPDATE_INTERVAL_HOURS = 24
         const val MIN_UPDATE_INTERVAL_HOURS = 1
         const val MAX_UPDATE_INTERVAL_HOURS = 720
+    }
+}
+
+@Serializable
+data class LockedVkSettingsOverride(
+    @SerialName("vk_auto_create_call")
+    val vkAutoCreateCall: Boolean? = null,
+    @SerialName("wdtt_auth_mode")
+    val wdttAuthMode: String? = null,
+    @SerialName("wdtt_raw_mode")
+    val wdttRawMode: Boolean? = null,
+    @SerialName("wdtt_obfs_video")
+    val wdttObfsVideo: Boolean? = null,
+    @SerialName("wdtt_turn_tcp")
+    val wdttTurnTcp: Boolean? = null,
+    @SerialName("auto_captcha")
+    val autoCaptcha: Boolean? = null,
+    val streams: Int? = null,
+) {
+    fun applyTo(vk: VkTurnConfig): VkTurnConfig {
+        val nextWdtt = vk.wdttPlus.let { p ->
+            var updated = p
+            wdttAuthMode?.let { updated = updated.copy(authMode = it) }
+            wdttRawMode?.let { updated = updated.copy(rawMode = it) }
+            wdttObfsVideo?.let {
+                updated = updated.copy(
+                    obfsVideo = it,
+                    obfsMode = if (it) "video" else "audio"
+                )
+            }
+            wdttTurnTcp?.let { updated = updated.copy(rtNetworkMode = it) }
+            updated
+        }
+        return vk.copy(
+            vkAutoCreateCall = vkAutoCreateCall ?: vk.vkAutoCreateCall,
+            autoCaptcha = autoCaptcha ?: vk.autoCaptcha,
+            streams = streams ?: vk.streams,
+            wdttPlus = nextWdtt,
+        )
     }
 }
 
@@ -2019,7 +2078,10 @@ data class LocationMetadata(
     val locked: Boolean = false,
     /** VK call links the user typed for a locked VK-TURN location; kept over subscription refreshes. */
     @SerialName("vk_link_override")
-    val vkLinkOverride: String? = null
+    val vkLinkOverride: String? = null,
+    /** Client-side VK-TURN toggles (auto-call, VK Teams mode, raw mode, etc.) for a locked location. */
+    @SerialName("vk_settings_override")
+    val vkSettingsOverride: LockedVkSettingsOverride? = null
 ) {
     fun normalized(): LocationMetadata {
         val normalizedSubscription = subscription
@@ -2051,6 +2113,7 @@ data class LocationMetadata(
                 !pinned &&
                 !locked &&
                 vkLinkOverride.isNullOrBlank() &&
+                vkSettingsOverride == null &&
                 (subscription == null || subscription.isEmpty())
     }
 }

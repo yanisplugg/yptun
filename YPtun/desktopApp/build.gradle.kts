@@ -1077,7 +1077,7 @@ compose.desktop {
         }
 
         nativeDistributions {
-            modules("jdk.httpserver")
+            modules("jdk.httpserver", "java.net.http")
             targetFormats(*currentBuildTargetFormats)
             packageName = desktopPackageName
             packageVersion = desktopPackageVersion

@@ -196,6 +196,10 @@ fun LocationSettingsScreen(
             onBack = onBack,
             vkLink = if (config.engine == EngineType.VkTurn) config.vkturn?.vkLink.orEmpty() else null,
             onSaveVkLink = { link -> id?.let { viewModel.setLocationVkLink(it, link) } },
+            vkturn = if (config.engine == EngineType.VkTurn) config.vkturn else null,
+            onSaveVkSettings = { link, override ->
+                id?.let { viewModel.setLocationVkSettings(it, link, override) }
+            },
         )
         return
     }
@@ -1396,17 +1400,30 @@ private fun LazyListScope.vkTurnSection(
             draft.provider.equals("workspace", ignoreCase = true)
         val isWdttTeams = draft.core == VkTurnConfig.CORE_WDTT &&
             draft.wdttPlus.authMode.trim().lowercase() in setOf("", "teams")
+        val canAutoCall = draft.core in setOf("", VkTurnConfig.CORE_FREETURN, VkTurnConfig.CORE_WDTT) &&
+            !isWorkspace &&
+            (draft.core != VkTurnConfig.CORE_WDTT || draft.wdttPlus.authMode.trim().lowercase() in setOf("", "account"))
         VkTurnLinksField(
             value = draft.vkLink,
             enabled = enabled,
             placeholderOverride = if (isWorkspace) "https://calls.myteam.mail.ru/join/…" else null,
             subtitleOverride = when {
+                canAutoCall && draft.vkAutoCreateCall -> "Если выполнен вход в VK, звонок создастся автоматически (поле можно оставить пустым)."
                 isWdttTeams -> "Необязательно для VK Teams (оставьте пустым или укажите ссылку для резервного режима)."
                 isWorkspace -> "Вставьте гостевую инвайт-ссылку VK WorkSpace (аккаунт VK не требуется)."
                 else -> null
             },
             onChange = { v -> onChange { it.copy(vkLink = v) } }
         )
+        if (canAutoCall) {
+            Spacer(Modifier.height(8.dp))
+            VkTurnSwitchRow(
+                label = "Автосоздание звонка VK (при авторизации)",
+                checked = draft.vkAutoCreateCall,
+                enabled = enabled,
+                onCheckedChange = { checked -> onChange { it.copy(vkAutoCreateCall = checked) } }
+            )
+        }
     }
 
     // VK-TURN transport core: freeturn (default) vs WDTT. WDTT aggregates a single WG flow across the

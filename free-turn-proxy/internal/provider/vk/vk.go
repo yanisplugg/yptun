@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/samosvalishe/free-turn-proxy/internal/logx"
@@ -95,9 +96,6 @@ type Provider struct {
 }
 
 func New(cfg Config) (*Provider, error) {
-	if cfg.Link == "" {
-		return nil, fmt.Errorf("vk: empty Link")
-	}
 	if cfg.Account == nil || cfg.Account.inner == nil {
 		return nil, fmt.Errorf("vk: nil Account")
 	}
@@ -105,8 +103,12 @@ func New(cfg Config) (*Provider, error) {
 	if log == nil {
 		log = logx.Nop()
 	}
+	link := strings.TrimSpace(cfg.Link)
+	if strings.EqualFold(link, "auto") {
+		link = ""
+	}
 	return &Provider{
-		link:    cfg.Link,
+		link:    link,
 		account: cfg.Account.inner,
 		store:   vkauth.NewStore(cfg.StreamsPerCache),
 		log:     log,

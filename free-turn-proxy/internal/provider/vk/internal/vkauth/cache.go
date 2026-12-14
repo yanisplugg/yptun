@@ -19,7 +19,7 @@ type StreamCredentialsCache struct {
 func (c *StreamCredentialsCache) Lookup(link string, streamID int) (TurnCredentials, []string, bool) {
 	c.mutex.RLock()
 	defer c.mutex.RUnlock()
-	if c.creds.Link != link || !time.Now().Before(c.creds.ExpiresAt) || len(c.creds.ServerAddrs) == 0 {
+	if (link != "" && c.creds.Link != link) || c.creds.Link == "" || !time.Now().Before(c.creds.ExpiresAt) || len(c.creds.ServerAddrs) == 0 {
 		return TurnCredentials{}, nil, false
 	}
 	return c.creds, OrderAddrs(c.creds.ServerAddrs, streamID), true

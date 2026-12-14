@@ -134,12 +134,14 @@ class HomeScreenViewModel(
             metadata = active.metadata
         )
 
+        val vkAuth = vpnManager.vkAccountAuthorized
         _state.update {
             it.copy(
                 configData = normalized,
                 selectedLocation = locationItem,
-                canStartVpn = normalized.isComplete(),
-                startBlockedReason = if (normalized.isComplete()) null else "Complete active location first"
+                vkAccountAuthorized = vkAuth,
+                canStartVpn = normalized.isComplete(vkAuth),
+                startBlockedReason = if (normalized.isComplete(vkAuth)) null else "Complete active location first"
             )
         }
     }
@@ -195,7 +197,7 @@ class HomeScreenViewModel(
                     vpnManager.stopVpn()
                 } else {
                     val active = locationsRepository.getActiveLocation()
-                    if (active == null || !active.location.isComplete()) {
+                    if (active == null || !active.location.isComplete(vpnManager.vkAccountAuthorized)) {
                         _state.update {
                             it.copy(
                                 isVpnLoading = false,
@@ -242,7 +244,7 @@ class HomeScreenViewModel(
             var connectedName: String? = null
             for (id in orderedStorageIds.take(AUTO_CONNECT_MAX_ATTEMPTS)) {
                 val config = locationsRepository.loadLocation(id) ?: continue
-                if (!config.isComplete()) continue
+                if (!config.isComplete(vpnManager.vkAccountAuthorized)) continue
                 locationsRepository.setActiveLocationId(id)
                 loadCurrentConfigNow()
                 vpnManager.startVpn()
@@ -986,10 +988,12 @@ class HomeScreenViewModel(
     private suspend fun maybePromptForVkTurnLink() {
         val active = locationsRepository.getActiveLocation() ?: return
         val config = active.location
+        val vkAuth = vpnManager.vkAccountAuthorized
         val needsLink = config.engine == EngineType.VkTurn &&
             config.vkturn?.let { vk ->
                 !vk.usesTurnable() &&
                     !(vk.usesWdtt() && vk.wdttPlus.authMode.trim().lowercase() in setOf("", "teams")) &&
+                    !vk.canAutoCreateVkCall(vkAuth) &&
                     vk.vkLink.isBlank()
             } == true
         if (needsLink) {
@@ -1191,6 +1195,7 @@ data class HomeScreenState(
     val shouldShowConfigInvalidReminder: Boolean,
     val canStartVpn: Boolean,
     val startBlockedReason: String?,
+    val vkAccountAuthorized: Boolean = false,
     /**
      * Why the last connect failed ([VpnStatus.Error]), for a one-off snackbar on Home. Separate from
      * [startBlockedReason], which holds standing states ("Add a location first") that must not pop up.

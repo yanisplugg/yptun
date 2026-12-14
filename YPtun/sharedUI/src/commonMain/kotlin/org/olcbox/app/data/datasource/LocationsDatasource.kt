@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.CurrentAppInfo
+import org.olcbox.app.data.model.LockedVkSettingsOverride
 import org.olcbox.app.data.importer.AmneziaWgParser
 import org.olcbox.app.data.importer.FreeturnUriParser
 import org.olcbox.app.data.importer.CsqttUriParser
@@ -432,6 +433,10 @@ class LocationsRepositoryImpl(
             val previousCustomName = previousEntries.firstNotNullOfOrNull { it.metadata?.subscription?.customName }
             // The cascade the user set for the whole subscription: the panel knows nothing about it.
             val previousCascadeLink = previousEntries.firstNotNullOfOrNull { it.metadata?.subscription?.cascadeLink }
+            val previousManualOrder = previousEntries.any { it.metadata?.subscription?.manualOrder == true }
+            val previousOrder = if (previousManualOrder) {
+                bundle.locations.withIndex().associate { (idx, entry) -> entry.storageId to idx }
+            } else emptyMap()
             val previousCascade = previousCascadeLink?.let { ShareLinkParser.parse(it) }?.takeIf { it.isComplete() }
             val resolved = resolveParsedImport(
                 text = url,
@@ -498,17 +503,12 @@ class LocationsRepositoryImpl(
                         lastAttemptAtEpochMs = attemptTimestamp,
                         autoUpdateEnabled = previousAutoUpdate,
                         customName = previousCustomName,
-                        cascadeLink = previousCascadeLink
+                        cascadeLink = previousCascadeLink,
+                        manualOrder = previousManualOrder
                     )
                 ).let { if (previousCascade != null) it.withCascade(previousCascade) else it }
-                    .withVkLinkOverride(
-                        reusedEntry?.metadata?.vkLinkOverride?.takeIf { it.isNotBlank() }
-                            ?: reusedEntry?.vkturn?.vkLink?.takeIf { it.isNotBlank() && entry.vkturn?.vkLink.isNullOrBlank() }
-                            ?: previousEntries.firstNotNullOfOrNull { prev ->
-                                prev.metadata?.vkLinkOverride?.takeIf { it.isNotBlank() }
-                                    ?: prev.vkturn?.vkLink?.takeIf { it.isNotBlank() }
-                            }?.takeIf { entry.vkturn != null && entry.vkturn.vkLink.isBlank() }
-                    )
+                    .withVkLinkOverride(reusedEntry?.metadata?.vkLinkOverride)
+                    .withVkSettingsOverride(reusedEntry?.metadata?.vkSettingsOverride)
                     .normalized()
             }
 
@@ -518,7 +518,12 @@ class LocationsRepositoryImpl(
             if (activeInThisGroup && !activeReusedHere) {
                 activeAfter = reassigned.firstOrNull()?.storageId
             }
-            refreshedLocations += reassigned
+            val orderedReassigned = if (previousManualOrder) {
+                reassigned.withIndex()
+                    .sortedWith(compareBy({ previousOrder[it.value.storageId] ?: Int.MAX_VALUE }, { it.index }))
+                    .map { it.value }
+            } else reassigned
+            refreshedLocations += orderedReassigned
             successfulRefreshes += 1
         }
 
@@ -760,6 +765,32 @@ class LocationsRepositoryImpl(
         }
     }
 
+    override suspend fun reorderLocations(orderedIds: List<String>) {
+        if (orderedIds.size < 2) return
+        mutationMutex.withLock {
+            val bundle = getBundleUnlocked()
+            val byId = bundle.locations.associateBy { it.storageId }
+            val reorderedSubset = orderedIds.mapNotNull { byId[it] }
+            if (reorderedSubset.size != orderedIds.distinct().size) return@withLock
+            val subsetSet = orderedIds.toSet()
+            val iter = reorderedSubset.iterator()
+            val updated = bundle.locations.map { entry ->
+                if (entry.storageId in subsetSet && iter.hasNext()) {
+                    val next = iter.next()
+                    if (next.subscriptionUrl != null) {
+                        val subMeta = (next.metadata?.subscription ?: SubscriptionMetadata()).copy(manualOrder = true)
+                        next.copy(metadata = (next.metadata ?: LocationMetadata()).copy(subscription = subMeta)).normalized()
+                    } else next
+                } else entry
+            }
+            if (updated.map { it.storageId } != bundle.locations.map { it.storageId } ||
+                updated.any { it.storageId in subsetSet && it.subscriptionUrl != null && it.metadata?.subscription?.manualOrder != true }
+            ) {
+                saveBundleUnlocked(bundle.copy(locations = updated))
+            }
+        }
+    }
+
     /** [cascade] as the second proxy of this server; only Standard/Chain servers with a main proxy take one, and never their own node. */
     private fun LocationEntry.withCascade(cascade: ProxyProfile?): LocationEntry {
         val main = proxy ?: return this
@@ -801,6 +832,38 @@ class LocationsRepositoryImpl(
         return copy(vkturn = vk.copy(vkLink = link), metadata = (metadata ?: LocationMetadata()).copy(vkLinkOverride = link))
     }
 
+    override suspend fun setLocationVkSettings(
+        storageId: String,
+        link: String,
+        override: LockedVkSettingsOverride,
+    ) {
+        mutationMutex.withLock {
+            val bundle = getBundleUnlocked()
+            if (bundle.locations.none { it.storageId == storageId }) return@withLock
+            val trimmedLink = link.trim()
+            val updated = bundle.locations.map { entry ->
+                if (entry.storageId != storageId || entry.vkturn == null) entry
+                else entry.copy(
+                    vkturn = override.applyTo(entry.vkturn.copy(vkLink = trimmedLink)),
+                    metadata = (entry.metadata ?: LocationMetadata()).copy(
+                        vkLinkOverride = trimmedLink.ifBlank { null },
+                        vkSettingsOverride = override,
+                    ),
+                ).normalized()
+            }
+            saveBundleUnlocked(bundle.copy(locations = updated))
+        }
+    }
+
+    private fun LocationEntry.withVkSettingsOverride(override: LockedVkSettingsOverride?): LocationEntry {
+        val vk = vkturn
+        if (override == null || vk == null) return this
+        return copy(
+            vkturn = override.applyTo(vk),
+            metadata = (metadata ?: LocationMetadata()).copy(vkSettingsOverride = override),
+        )
+    }
+
     override suspend fun changeSubscriptionUrl(oldUrl: String, newUrl: String): Boolean {
         val old = oldUrl.trim()
         val new = newUrl.trim()
@@ -824,20 +887,11 @@ class LocationsRepositoryImpl(
             val normalizedId = storageId.ifBlank { location.storageSlug() }
             val bundle = getBundleUnlocked()
             val current = bundle.locations.firstOrNull { it.storageId == normalizedId }
-            val savedVkLink = location.vkturn?.vkLink?.trim()
-            val updatedMetadata = when {
-                savedVkLink == null -> current?.metadata
-                savedVkLink.isNotBlank() && (current?.subscriptionUrl != null || savedVkLink != current?.vkturn?.vkLink?.trim()) ->
-                    (current?.metadata ?: LocationMetadata()).copy(vkLinkOverride = savedVkLink)
-                savedVkLink.isBlank() && !current?.metadata?.vkLinkOverride.isNullOrBlank() ->
-                    current?.metadata?.copy(vkLinkOverride = null)
-                else -> current?.metadata
-            }
             val entry = LocationEntry.from(
                 storageId = normalizedId,
                 location = location,
                 subscriptionUrl = current?.subscriptionUrl,
-                metadata = updatedMetadata
+                metadata = current?.metadata
             )
             // Replace in place to preserve list order; append only when it's a new entry.
             // (Editing an existing location — e.g. switching its core — must not reorder it.)
@@ -3228,7 +3282,8 @@ class LocationsRepositoryImpl(
         lastAttemptAtEpochMs: Long? = lastRefreshAtEpochMs,
         autoUpdateEnabled: Boolean = this?.subscription?.autoUpdateEnabled ?: true,
         customName: String? = this?.subscription?.customName,
-        cascadeLink: String? = this?.subscription?.cascadeLink
+        cascadeLink: String? = this?.subscription?.cascadeLink,
+        manualOrder: Boolean = this?.subscription?.manualOrder ?: false
     ): LocationMetadata {
         val subscription = this?.subscription ?: SubscriptionMetadata()
         return (this ?: LocationMetadata()).copy(
@@ -3238,7 +3293,8 @@ class LocationsRepositoryImpl(
                 lastAttemptAtEpochMs = lastAttemptAtEpochMs,
                 autoUpdateEnabled = autoUpdateEnabled,
                 customName = customName,
-                cascadeLink = cascadeLink
+                cascadeLink = cascadeLink,
+                manualOrder = manualOrder
             )
         ).normalized()
     }

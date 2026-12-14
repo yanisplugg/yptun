@@ -1393,12 +1393,12 @@ internal class DesktopEngineController(
                 profile.server.isNotBlank() && profile.serverPort in 1..65535
             else -> !profile?.rawOutbound.isNullOrBlank()
         }
-        check(vk != null && vk.isComplete() && outboundConfigured) { "VK-TURN not configured" }
+        val vkBehavior = JvmVpnSettings.loadAppBehavior()
+        check(vk != null && vk.isComplete(vkBehavior.hasVkAccountSession()) && outboundConfigured) { "VK-TURN not configured" }
 
         requirePortFree(listenPort) { "SOCKS port $listenPort is still in use" }
 
         val listenAddr = "127.0.0.1:${vk.listenPort}"
-        val vkBehavior = JvmVpnSettings.loadAppBehavior()
         if (usesCsqtt) {
             // csqtt core: the Rust client behind the Go bridge, which serves the tunnel as a SOCKS5 on
             // the AmneziaWG exit's port. Awaited at the gate below, after the settings preparation.

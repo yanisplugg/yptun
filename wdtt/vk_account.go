@@ -225,5 +225,8 @@ func fetchAccountVkCreds(ctx context.Context, link string, streamID int) (string
 		log.Printf("[STREAM %d] [VK Auth] Креды аккаунта: TURN %s", streamID, strings.Join(urls, ", "))
 		return u, p, urls, nil
 	}
+	if hasVkAccountSession() {
+		return fetchAccountVkSessionCreds(ctx, link, streamID)
+	}
 	return requestAccountTurnCreds(ctx, link, streamID)
 }
