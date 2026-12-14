@@ -246,6 +246,8 @@ class DesktopVpnManager private constructor(
         get() = org.olcbox.app.vpn.desktop.JvmVpnSettings.loadAppBehavior().effectivePingPrecision()
     override val freeServersFromPages: Boolean
         get() = org.olcbox.app.vpn.desktop.JvmVpnSettings.loadAppBehavior().freeServersFromPages
+    override val vkAccountAuthorized: Boolean
+        get() = org.olcbox.app.vpn.desktop.JvmVpnSettings.loadAppBehavior().hasVkAccountSession()
 
     override suspend fun ping(locationConfig: LocationConfig): Long? = pingInternal(locationConfig)
 
@@ -942,7 +944,7 @@ class DesktopVpnManager private constructor(
         val active = locationsRepository.getActiveLocation()
         val location = active?.location?.normalized()
 
-        if (location == null || !location.isComplete()) {
+        if (location == null || !location.isComplete(vkAccountAuthorized)) {
             setStatus(VpnStatus.Error("No active location"))
             addLog("Add a valid location before starting desktop proxy")
             return

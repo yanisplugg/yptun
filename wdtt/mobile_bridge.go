@@ -85,8 +85,10 @@ func requestCaptchaFromHost(mode, redirectURI, sessionToken string) bool {
 	return true
 }
 
-// PushCaptchaResult feeds a solved captcha token (or "error:…") to the waiting request.
-func SetVkSession(cookies, ua string) {}
+// SetVkSession stores the VK web-session cookies and User-Agent for account-mode TURN & auto-call.
+func SetVkSession(cookies, ua string) {
+	setVkAccountSession(cookies, ua)
+}
 
 func PushCaptchaResult(token string) {
 	drainCaptchaResult()
@@ -283,6 +285,8 @@ func Run(parent context.Context, cfg Config) error {
 	if len(hashes) == 0 {
 		if activeVkAuthMode == vkAuthModeTeams {
 			hashes = []string{teamsLinkPlaceholder}
+		} else if activeVkAuthMode == "account" && hasVkAccountSession() {
+			hashes = []string{accountAutoCallPlaceholder}
 		} else {
 			return fmt.Errorf("wdtt: VKHashes are required for mode %s", activeVkAuthMode)
 		}

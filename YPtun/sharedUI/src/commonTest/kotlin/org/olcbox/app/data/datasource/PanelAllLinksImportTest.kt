@@ -174,6 +174,22 @@ class PanelAllLinksImportTest {
         assertEquals("https://vk.com/call/join/abc", after.location.vkturn?.vkLink)
         assertEquals("https://vk.com/call/join/abc", after.metadata?.vkLinkOverride)
         assertEquals(true, after.metadata?.locked)
+
+        repo.setLocationVkSettings(
+            entry.storageId,
+            "",
+            org.olcbox.app.data.model.LockedVkSettingsOverride(
+                vkAutoCreateCall = true,
+                autoCaptcha = false,
+                streams = 8,
+            ),
+        )
+        val afterSettings = assertNotNull(source.stored).locations.single()
+        assertEquals("", afterSettings.location.vkturn?.vkLink)
+        assertEquals(true, afterSettings.location.vkturn?.vkAutoCreateCall)
+        assertEquals(false, afterSettings.location.vkturn?.autoCaptcha)
+        assertEquals(8, afterSettings.location.vkturn?.streams)
+        assertEquals(true, afterSettings.metadata?.locked)
     }
 
     /** The panel may hand out qWDTT/VK-TURN without a VK call link: the location is usable once the user adds one (the app asks at connect). */
@@ -189,6 +205,22 @@ class PanelAllLinksImportTest {
         val after = assertNotNull(source.stored).locations.single().location
         assertEquals(false, after.needsVkLink())
         assertEquals(true, after.isComplete())
+    }
+
+    @Test
+    fun vkAuthorizedAutoCreatesCallForFreeturnAndQwdtt() = runTest {
+        val source = FakeSource()
+        val repo = LocationsRepositoryImpl(source)
+        repo.importText("qwdtt://config?name=AutoQwdtt&peer=203.0.113.5&workers=9&port=9000&pass=pw")
+        val qwdttLoc = assertNotNull(source.stored).locations.single().location
+        assertEquals(true, qwdttLoc.vkturn?.vkAutoCreateCall)
+        assertEquals(false, qwdttLoc.needsVkLink(vkAuthorized = true))
+        assertEquals(true, qwdttLoc.isComplete(vkAuthorized = true))
+        assertEquals(true, qwdttLoc.needsVkLink(vkAuthorized = false))
+
+        val disabled = qwdttLoc.copy(vkturn = qwdttLoc.vkturn!!.copy(vkAutoCreateCall = false))
+        assertEquals(true, disabled.needsVkLink(vkAuthorized = true))
+        assertEquals(false, disabled.isComplete(vkAuthorized = true))
     }
 
     @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)

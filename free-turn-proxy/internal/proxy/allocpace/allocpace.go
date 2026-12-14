@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const DefaultInterval = 200 * time.Millisecond
+const DefaultInterval = 50 * time.Millisecond
 
 type Pacer struct {
 	mu   sync.Mutex

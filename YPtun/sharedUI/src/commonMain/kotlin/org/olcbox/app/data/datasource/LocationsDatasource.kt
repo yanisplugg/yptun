@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.olcbox.app.CurrentAppInfo
+import org.olcbox.app.data.model.LockedVkSettingsOverride
 import org.olcbox.app.data.importer.AmneziaWgParser
 import org.olcbox.app.data.importer.FreeturnUriParser
 import org.olcbox.app.data.importer.CsqttUriParser
@@ -502,6 +503,7 @@ class LocationsRepositoryImpl(
                     )
                 ).let { if (previousCascade != null) it.withCascade(previousCascade) else it }
                     .withVkLinkOverride(reusedEntry?.metadata?.vkLinkOverride)
+                    .withVkSettingsOverride(reusedEntry?.metadata?.vkSettingsOverride)
                     .normalized()
             }
 
@@ -753,6 +755,24 @@ class LocationsRepositoryImpl(
         }
     }
 
+    override suspend fun reorderLocations(orderedIds: List<String>) {
+        if (orderedIds.size < 2) return
+        mutationMutex.withLock {
+            val bundle = getBundleUnlocked()
+            val byId = bundle.locations.associateBy { it.storageId }
+            val reorderedSubset = orderedIds.mapNotNull { byId[it] }
+            if (reorderedSubset.size != orderedIds.distinct().size) return@withLock
+            val subsetSet = orderedIds.toSet()
+            val iter = reorderedSubset.iterator()
+            val updated = bundle.locations.map { entry ->
+                if (entry.storageId in subsetSet && iter.hasNext()) iter.next() else entry
+            }
+            if (updated.map { it.storageId } != bundle.locations.map { it.storageId }) {
+                saveBundleUnlocked(bundle.copy(locations = updated))
+            }
+        }
+    }
+
     /** [cascade] as the second proxy of this server; only Standard/Chain servers with a main proxy take one, and never their own node. */
     private fun LocationEntry.withCascade(cascade: ProxyProfile?): LocationEntry {
         val main = proxy ?: return this
@@ -792,6 +812,38 @@ class LocationsRepositoryImpl(
         val vk = vkturn
         if (link.isNullOrBlank() || vk == null) return this
         return copy(vkturn = vk.copy(vkLink = link), metadata = (metadata ?: LocationMetadata()).copy(vkLinkOverride = link))
+    }
+
+    override suspend fun setLocationVkSettings(
+        storageId: String,
+        link: String,
+        override: LockedVkSettingsOverride,
+    ) {
+        mutationMutex.withLock {
+            val bundle = getBundleUnlocked()
+            if (bundle.locations.none { it.storageId == storageId }) return@withLock
+            val trimmedLink = link.trim()
+            val updated = bundle.locations.map { entry ->
+                if (entry.storageId != storageId || entry.vkturn == null) entry
+                else entry.copy(
+                    vkturn = override.applyTo(entry.vkturn.copy(vkLink = trimmedLink)),
+                    metadata = (entry.metadata ?: LocationMetadata()).copy(
+                        vkLinkOverride = trimmedLink.ifBlank { null },
+                        vkSettingsOverride = override,
+                    ),
+                ).normalized()
+            }
+            saveBundleUnlocked(bundle.copy(locations = updated))
+        }
+    }
+
+    private fun LocationEntry.withVkSettingsOverride(override: LockedVkSettingsOverride?): LocationEntry {
+        val vk = vkturn
+        if (override == null || vk == null) return this
+        return copy(
+            vkturn = override.applyTo(vk),
+            metadata = (metadata ?: LocationMetadata()).copy(vkSettingsOverride = override),
+        )
     }
 
     override suspend fun changeSubscriptionUrl(oldUrl: String, newUrl: String): Boolean {

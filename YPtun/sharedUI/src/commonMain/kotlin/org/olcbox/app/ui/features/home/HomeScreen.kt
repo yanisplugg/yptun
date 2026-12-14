@@ -258,6 +258,10 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(appBehavior?.vkAccountCookies) {
+        viewModel.loadCurrentConfig()
+    }
+
     LaunchedEffect(state.connectError) {
         val error = state.connectError
         if (!error.isNullOrBlank()) {
@@ -289,9 +293,13 @@ fun HomeScreen(
     // Drop selected ids that no longer exist (e.g. after a delete) so the count stays accurate.
     selectedIds.retainAll(locations.map { it.storageId }.toSet())
     val hasSubscriptions = locations.any { !it.subscriptionUrl.isNullOrBlank() }
+    val dragReorderState = org.olcbox.app.ui.features.home.components.rememberDragReorderState(
+        onPreviewOrder = { locationViewModel.previewReorderLocations(it) },
+        onCommitOrder = { locationViewModel.commitReorderLocations(it) }
+    )
 
     val needsVkLink = !state.canStartVpn && !state.isVpnConnected && !state.isVpnLoading &&
-        state.selectedLocation?.config?.needsVkLink() == true
+        state.selectedLocation?.config?.needsVkLink(state.vkAccountAuthorized) == true
     val requiresSetup = !state.canStartVpn && !state.isVpnConnected && !state.isVpnLoading && !needsVkLink
     var vkPromptOpen by remember { mutableStateOf(false) }
     if (vkPromptOpen) {
@@ -368,7 +376,7 @@ fun HomeScreen(
     fun autoConnectFastest(onlyIds: Collection<String>? = null) {
         if (autoRunning) return
         val candidates = locations.filter {
-            it.config?.isComplete() == true && (onlyIds == null || it.storageId in onlyIds)
+            it.config?.isComplete(state.vkAccountAuthorized) == true && (onlyIds == null || it.storageId in onlyIds)
         }
         if (candidates.isEmpty()) {
             scope.launch { snackbarHostState.showSnackbar(s.autoConnectNoServers) }
@@ -412,7 +420,7 @@ fun HomeScreen(
     // location is loaded so a cold start (app launched by the tap) doesn't see an empty list.
     val autoSignalPending by org.olcbox.app.widget.WidgetAutoSignal.pending.collectAsState()
     LaunchedEffect(autoSignalPending, locations.size) {
-        if (autoSignalPending && locations.any { it.config?.isComplete() == true }) {
+        if (autoSignalPending && locations.any { it.config?.isComplete(state.vkAccountAuthorized) == true }) {
             org.olcbox.app.widget.WidgetAutoSignal.consume()
             autoConnectFastest()
         }
@@ -524,7 +532,7 @@ fun HomeScreen(
                 // The main connect button, with a small round "Авто" satellite to its right that
                 // proxy-pings every server and (re)connects to the fastest. Always available while there
                 // are usable servers — tapping it while connected re-rolls onto the new fastest node.
-                val canAutoConnect = showAutoButton && locations.any { it.config?.isComplete() == true }
+                val canAutoConnect = showAutoButton && locations.any { it.config?.isComplete(state.vkAccountAuthorized) == true }
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     StartButton(
                         isActive = state.isVpnConnected,
@@ -735,7 +743,8 @@ fun HomeScreen(
                 onToggleFolderPinned = onToggleFolderPinned,
                 onRenameFolder = { folder -> folderDialog = FolderDialog.Rename(folder.id, folder.name) },
                 onDeleteFolder = { id -> pendingFolderDelete = id },
-                onRequestMoveToFolder = { keys -> chooseFolderForMembers = keys }
+                onRequestMoveToFolder = { keys -> chooseFolderForMembers = keys },
+                dragReorderState = dragReorderState
             )
 
             item(key = "bottom-spacer") {

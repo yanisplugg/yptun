@@ -915,9 +915,10 @@ class OlcboxVpnService : VpnService() {
         updateNotification(ns.autoConnectSearching)
         autoConnectJob = scope.launch {
             val bundle = runCatching { repository.getBundle() }.getOrNull()
+            val vkAuthorized = loadAppBehavior().hasVkAccountSession()
             val candidates = bundle?.locations
                 ?.map { it.storageId to it.location.normalized() }
-                ?.filter { it.second.isComplete() }
+                ?.filter { it.second.isComplete(vkAuthorized) }
                 .orEmpty()
             if (candidates.isEmpty()) {
                 addLog("Auto-connect: no ready locations")
@@ -1010,7 +1011,8 @@ class OlcboxVpnService : VpnService() {
 
                     val active = repository.getActiveLocation()
                     val location = active?.location?.normalized()
-                    if (location == null || !location.isComplete()) {
+                    val vkAuthorized = loadAppBehavior().hasVkAccountSession()
+                    if (location == null || !location.isComplete(vkAuthorized)) {
                         setStatus(VpnStatus.Error("No active location"))
                         updateNotification(ns.notifAddLocation)
                         stopTransportProcesses(closeTun = true, waitForSocksPort = false)
@@ -2555,7 +2557,8 @@ class OlcboxVpnService : VpnService() {
                 profile.server.isNotBlank() && profile.serverPort in 1..65535
             else -> !profile?.rawOutbound.isNullOrBlank()
         }
-        if (vk == null || !vk.isComplete() || !outboundConfigured) {
+        val vkBehavior = loadAppBehavior()
+        if (vk == null || !vk.isComplete(vkBehavior.hasVkAccountSession()) || !outboundConfigured) {
             if (setErrorOnFailure) {
                 setStatus(VpnStatus.Error("VK-TURN not configured"))
                 updateNotification(ns.notifAddVkLink)
@@ -2601,7 +2604,6 @@ class OlcboxVpnService : VpnService() {
             var wdttConfigSignal: CompletableDeferred<String>? = null
             var csqttStarted = false
 
-            val vkBehavior = loadAppBehavior()
             if (usesTurnable) {
                 addLog("Starting Turnable client on 127.0.0.1:${vk.listenPort}")
                 turnableProcess.start(
