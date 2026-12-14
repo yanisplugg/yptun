@@ -21,16 +21,17 @@ YPtun on iOS shares business logic and UI with Android/Desktop via **Kotlin Mult
 Apple enforces a strict **50 MiB** memory ceiling on `NEPacketTunnelProvider` extensions:
 - **Extension-scoped Go memory limit:** `cores/coreapi/coreapi.go` detects `.appex` processes and sets a tight `GOMEMLIMIT` + low `GOGC` inside `PacketTunnelProvider`, while lifting the cap in the main `iOSApp` process (so batch free-server verification runs at full speed without Jetsam throttling).
 - **Active memory trimming:** Periodic `FreeOSMemory()` trimmer keeps long-running XHTTP / VLESS sessions stable under sustained traffic.
-- **Bounded auxiliary concurrency:** qWDTT workers and FreeTurn streams are capped on iOS to stay safely below the 50 MiB ceiling.
-- **Fast reload & network transitions:** `NWPathMonitor` detects Wi-Fi ↔ LTE interface switches and refreshes AmneziaWG / FreeTurn / Turnable / qWDTT sessions without leaving stale sockets.
+- **Bounded auxiliary concurrency:** qWDTT workers (capped at 9, 64 KiB buffers), FreeTurn streams (`smux` 512 KiB / 128 KiB), and MasterDNS Smart Pool (`want = 4` resolvers) are bounded on iOS to stay safely below the 50 MiB ceiling.
+- **Fast reload & network transitions:** `NWPathMonitor(prohibitedInterfaceTypes: [.other])` plus a 25 s wall-clock sleep-wake detector handle Wi-Fi ↔ LTE interface switches and deep-sleep resumes without stale sockets.
+- **APNs & system traffic (allow-list networks):** Optional routing toggle sets `includeAllNetworks` and `excludeAPNs = false` (while keeping `excludeCellularServices = true`) on `NETunnelProviderProtocol` so Apple Push Notifications work in allow-list networks.
 
 ---
 
 ## 3. Supported Engines on iOS
 - **Xray-core:** VLESS, Reality, XHTTP, VMess, Trojan, Shadowsocks (with `geosite:`/`geoip:` selector sanitization).
 - **sing-box 1.14.4:** OpenVPN, Hysteria2, WireGuard, AmneziaWG (including 1.5/2.0 `.conf` import).
-- **TURN / Relay engines:** qWDTT (WireGuard & Raw SOCKS5 bridge, VK Teams mode), FreeTurn (VK Workspace guest mode), Turnable, plus optional local session auth via system `SFSafariViewController` or manual token/cookie input.
-- **Other engines:** Mieru, TrustTunnel, MasterDNS.
+- **TURN / Relay engines:** qWDTT 1.5.1 (WireGuard & Raw SOCKS5 bridge, `VK Teams / VK Calls` provider selector, `Voice + video (unified)` RTP camouflage), FreeTurn 5.1.0 (VK Workspace guest mode), Turnable 0.9.0, plus optional local session auth via system `SFSafariViewController` or manual token/cookie input.
+- **Other engines:** Mieru, TrustTunnel, MasterDNS (Smart Pool), olcRTC v0.17.0 (including DION and Kontur Talk).
 - *(Note: Kernel/raw-socket DPI tools such as Zapret 2 are Android/Desktop-only due to iOS `NetworkExtension` sandbox restrictions.)*
 
 ---
