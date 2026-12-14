@@ -1245,6 +1245,22 @@ class LocationsRepositoryImplTest {
         }
     }
 
+    @Test
+    fun reorderLocationsPermutesOnlyTargetSubset() = runTest {
+        val loc1 = LocationEntry.from("a", LocationConfig(name = "A", id = "1", key = "a".repeat(64)))
+        val sub = LocationEntry.from("sub1", LocationConfig(name = "S", id = "2", key = "b".repeat(64)), subscriptionUrl = "https://example.com/sub")
+        val loc2 = LocationEntry.from("b", LocationConfig(name = "B", id = "3", key = "c".repeat(64)))
+        val loc3 = LocationEntry.from("c", LocationConfig(name = "C", id = "4", key = "d".repeat(64)))
+        val source = FakeLocationsDataSource(
+            LocationBundleV4(activeLocationId = "a", locations = listOf(loc1, sub, loc2, loc3))
+        )
+        val repo = LocationsRepositoryImpl(source)
+
+        repo.reorderLocations(listOf("c", "a", "b"))
+
+        assertEquals(listOf("c", "sub1", "a", "b"), source.stored!!.locations.map { it.storageId })
+    }
+
     private class FakeLocationsDataSource(
         var stored: LocationBundleV4? = null,
         private val legacy: List<Pair<String, String>> = emptyList(),

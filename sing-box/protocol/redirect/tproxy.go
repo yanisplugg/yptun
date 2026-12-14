@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -16,7 +18,9 @@ import (
 	"github.com/sagernet/sing-tun"
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/buf"
+	"github.com/sagernet/sing/common/bufio"
 	"github.com/sagernet/sing/common/control"
+	E "github.com/sagernet/sing/common/exceptions"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/service"
@@ -129,7 +133,7 @@ func (t *TProxy) preparePacketConnection(source M.Socksaddr, destination M.Socks
 		destination: destination,
 	}
 	return true, ctx, writer, func(it error) {
-		common.Close(common.PtrOrNil(writer.conn))
+		writer.close()
 	}
 }
 
@@ -138,31 +142,131 @@ type tproxyPacketWriter struct {
 	listener    *listener.Listener
 	source      netip.AddrPort
 	destination M.Socksaddr
+	access      sync.Mutex
 	conn        *net.UDPConn
+	batchWriter N.PacketBatchWriter
+	closed      bool
 }
 
 func (w *tproxyPacketWriter) WritePacket(buffer *buf.Buffer, destination M.Socksaddr) error {
 	defer buffer.Release()
-	conn := w.conn
-	if w.destination == destination && conn != nil {
-		_, err := conn.WriteToUDPAddrPort(buffer.Bytes(), w.source)
+	if destination != w.destination {
+		conn, err := w.listenPacket(destination)
 		if err != nil {
-			w.conn = nil
+			return err
+		}
+		defer conn.Close()
+		return common.Error(conn.WriteToUDPAddrPort(buffer.Bytes(), w.source))
+	}
+	conn, err := w.cachedConn()
+	if err != nil {
+		return err
+	}
+	return common.Error(conn.WriteToUDPAddrPort(buffer.Bytes(), w.source))
+}
+
+func (w *tproxyPacketWriter) CreatePacketBatchWriter() (N.PacketBatchWriter, bool) {
+	if !C.IsLinux && !C.IsDarwin {
+		return nil, false
+	}
+	return &tproxyPacketBatchWriter{
+		tproxyPacketWriter: w,
+		sourceAddr:         M.SocksaddrFromNetIP(w.source),
+	}, true
+}
+
+type tproxyPacketBatchWriter struct {
+	*tproxyPacketWriter
+	sourceAddr M.Socksaddr
+}
+
+func (w *tproxyPacketBatchWriter) WritePacketBatch(buffers []*buf.Buffer, destinations []M.Socksaddr) error {
+	if len(buffers) == 0 || len(buffers) != len(destinations) {
+		buf.ReleaseMulti(buffers)
+		return os.ErrInvalid
+	}
+	var (
+		err        error
+		batchCount int
+	)
+	for index, buffer := range buffers {
+		destination := destinations[index]
+		if destination != w.destination {
+			err = E.Errors(err, w.WritePacket(buffer, destination))
+			continue
+		}
+		buffers[batchCount] = buffer
+		destinations[batchCount] = w.sourceAddr
+		batchCount++
+	}
+	if batchCount == 0 {
+		return err
+	}
+	batchWriter, batchErr := w.cachedBatchWriter()
+	if batchErr != nil {
+		buf.ReleaseMulti(buffers[:batchCount])
+		return E.Errors(err, batchErr)
+	}
+	if batchWriter == nil {
+		for index := range batchCount {
+			err = E.Errors(err, w.WritePacket(buffers[index], w.destination))
 		}
 		return err
 	}
+	return E.Errors(err, batchWriter.WritePacketBatch(buffers[:batchCount], destinations[:batchCount]))
+}
+
+func (w *tproxyPacketWriter) cachedConn() (*net.UDPConn, error) {
+	w.access.Lock()
+	defer w.access.Unlock()
+	return w.cachedConnLocked()
+}
+
+func (w *tproxyPacketWriter) cachedConnLocked() (*net.UDPConn, error) {
+	if w.closed {
+		return nil, net.ErrClosed
+	}
+	if w.conn == nil {
+		conn, err := w.listenPacket(w.destination)
+		if err != nil {
+			return nil, err
+		}
+		w.conn = conn
+	}
+	return w.conn, nil
+}
+
+func (w *tproxyPacketWriter) cachedBatchWriter() (N.PacketBatchWriter, error) {
+	w.access.Lock()
+	defer w.access.Unlock()
+	if w.batchWriter != nil {
+		return w.batchWriter, nil
+	}
+	conn, err := w.cachedConnLocked()
+	if err != nil {
+		return nil, err
+	}
+	writer, created := bufio.CreatePacketBatchWriter(bufio.NewPacketConn(conn))
+	if created {
+		w.batchWriter = writer
+	}
+	return writer, nil
+}
+
+func (w *tproxyPacketWriter) listenPacket(destination M.Socksaddr) (*net.UDPConn, error) {
 	var listenConfig net.ListenConfig
 	listenConfig.Control = control.Append(listenConfig.Control, control.ReuseAddr())
 	listenConfig.Control = control.Append(listenConfig.Control, redir.TProxyWriteBack())
 	packetConn, err := w.listener.ListenPacket(listenConfig, w.ctx, "udp", destination.String())
 	if err != nil {
-		return err
+		return nil, err
 	}
-	udpConn := packetConn.(*net.UDPConn)
-	if w.destination == destination {
-		w.conn = udpConn
-	} else {
-		defer udpConn.Close()
-	}
-	return common.Error(udpConn.WriteToUDPAddrPort(buffer.Bytes(), w.source))
+	return packetConn.(*net.UDPConn), nil
+}
+
+func (w *tproxyPacketWriter) close() {
+	w.access.Lock()
+	defer w.access.Unlock()
+	w.closed = true
+	common.Close(common.PtrOrNil(w.conn))
 }

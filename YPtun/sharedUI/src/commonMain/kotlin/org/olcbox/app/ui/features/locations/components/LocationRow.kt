@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -154,6 +155,8 @@ fun LocationRow(
     isPinned: Boolean = false,
     // When non-null, a pin toggle is shown (used for "own" custom locations).
     onTogglePinned: (() -> Unit)? = null,
+    dragHandleModifier: Modifier? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val bgColor by animateColorAsState(
@@ -194,7 +197,7 @@ fun LocationRow(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
             .clip(RoundedCornerShape(24.dp))
@@ -211,6 +214,16 @@ fun LocationRow(
             )
             .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
+        if (dragHandleModifier != null) {
+            Icon(
+                imageVector = Icons.Rounded.DragHandle,
+                contentDescription = "Reorder",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = dragHandleModifier
+                    .padding(end = 8.dp)
+                    .size(20.dp)
+            )
+        }
         if (emoji.isNotEmpty()) {
             Text(text = emoji, fontSize = 20.sp, fontFamily = org.olcbox.app.ui.theme.emojiFontFamily())
             Spacer(modifier = Modifier.width(8.dp))
@@ -500,6 +513,7 @@ fun LocationGridCell(
     onLongClick: (() -> Unit)? = null,
     isPinned: Boolean = false,
     onTogglePinned: (() -> Unit)? = null,
+    dragHandleModifier: Modifier? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -559,6 +573,16 @@ fun LocationGridCell(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.Top) {
+                if (dragHandleModifier != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.DragHandle,
+                        contentDescription = "Reorder",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = dragHandleModifier
+                            .padding(end = 4.dp, top = 1.dp)
+                            .size(18.dp)
+                    )
+                }
                 if (emoji.isNotEmpty()) {
                     Text(text = emoji, fontSize = 18.sp)
                     Spacer(modifier = Modifier.width(6.dp))

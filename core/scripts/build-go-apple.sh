@@ -11,6 +11,7 @@ IOS_VERSION="${IPHONEOS_DEPLOYMENT_TARGET:-16.0}"
 MACOS_VERSION="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 
 cd "$CORES"
+go mod tidy
 go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
 GOMOBILE="$(go env GOPATH)/bin/gomobile"
 "$GOMOBILE" init

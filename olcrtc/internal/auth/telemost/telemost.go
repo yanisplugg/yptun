@@ -43,7 +43,7 @@ func (p Provider) Issue(ctx context.Context, cfg auth.Config) (auth.Credentials,
 	if resolver == nil {
 		resolver = protect.NewResolver(cfg.DNSServer)
 	}
-	info, err := p.connectionInfo(ctx, protect.NewHTTPClient(resolver), roomURL, cfg.Name)
+	info, err := p.connectionInfo(ctx, protect.NewHTTPClientIPv4First(resolver), roomURL, cfg.Name)
 	if err != nil {
 		return auth.Credentials{}, fmt.Errorf("get connection info: %w", err)
 	}

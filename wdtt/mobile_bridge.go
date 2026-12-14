@@ -86,11 +86,12 @@ func requestCaptchaFromHost(mode, redirectURI, sessionToken string) bool {
 	return true
 }
 
-// PushCaptchaResult feeds a solved captcha token (or "error:…") to the waiting request.
+// SetVkSession stores the VK web-session cookies and User-Agent for account-mode TURN & auto-call.
 func SetVkSession(cookies, ua string) {
 	if strings.TrimSpace(cookies) != "" {
 		setVkUserAuthInput(cookies)
 	}
+	setVkAccountSession(cookies, ua)
 }
 
 func PushCaptchaResult(token string) {
@@ -271,6 +272,9 @@ func Run(parent context.Context, cfg Config) error {
 	}
 	activeVkAuthMode := setVkAuthMode(vkAuth)
 	setVkUserAuthInput(cfg.VKAuthToken)
+	if strings.Contains(cfg.VKAuthToken, "=") {
+		setVkAccountSession(cfg.VKAuthToken, "")
+	}
 	anonPath := strings.TrimSpace(cfg.VKAnonPath)
 	if anonPath == "" {
 		anonPath = "vkcalls"
@@ -280,15 +284,21 @@ func Run(parent context.Context, cfg Config) error {
 		return fmt.Errorf("wdtt: vk-creds-file: %w", err)
 	}
 
-	if strings.TrimSpace(cfg.Peer) == "" || strings.TrimSpace(cfg.VKHashes) == "" {
-		return fmt.Errorf("wdtt: Peer and VKHashes are required")
+	if strings.TrimSpace(cfg.Peer) == "" {
+		return fmt.Errorf("wdtt: Peer is required")
 	}
 	if cfg.Password == "" {
 		return fmt.Errorf("wdtt: Password is required (the WRAP key derives from it)")
 	}
 	hashes := ParseHashes(cfg.VKHashes)
 	if len(hashes) == 0 {
-		return fmt.Errorf("wdtt: no usable VK hashes")
+		if activeVkAuthMode == vkAuthModeTeams {
+			hashes = []string{teamsLinkPlaceholder}
+		} else if activeVkAuthMode == "account" && hasVkAccountSession() {
+			hashes = []string{accountAutoCallPlaceholder}
+		} else {
+			return fmt.Errorf("wdtt: VKHashes are required for mode %s", activeVkAuthMode)
+		}
 	}
 
 	// Resolve the VPS peer, retrying briefly (DNS may not be ready right at start).

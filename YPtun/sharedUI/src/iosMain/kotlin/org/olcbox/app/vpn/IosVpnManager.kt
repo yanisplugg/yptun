@@ -470,6 +470,12 @@ class IosVpnManager(
     override val freeServersFromPages: Boolean
         get() = IosSharedStore.loadAppBehavior().freeServersFromPages
 
+    override val vkAccountAuthorized: Boolean
+        get() = runCatching {
+            val b = IosSharedStore.loadAppBehavior()
+            b.vkAuthEnabled && b.vkAuthToken.isNotBlank()
+        }.getOrDefault(false)
+
     override suspend fun ping(locationConfig: LocationConfig): Long? {
         var best: Long? = null
         repeat(pingRounds) {

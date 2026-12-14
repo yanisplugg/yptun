@@ -158,7 +158,8 @@ fun LazyListScope.locationSelectorContent(
     onRenameFolder: (CustomGroup) -> Unit = {},
     onDeleteFolder: (String) -> Unit = {},
     // Open the "choose folder" picker for the given member keys (move/remove a whole subscription).
-    onRequestMoveToFolder: (List<String>) -> Unit = {}
+    onRequestMoveToFolder: (List<String>) -> Unit = {},
+    dragReorderState: DragReorderState? = null
 ) {
     if (locations.isEmpty()) {
         // Don't flash the "add your first config" card during the initial async load — only show
@@ -449,6 +450,7 @@ fun LazyListScope.locationSelectorContent(
                             }
                         }
 
+                        val reorderIds = if (!isPingSorted && !isFree) orderedGroup.map { it.storageId } else emptyList()
                         LocationCardsColumn(orderedGroup, twoColumns) { location, cellModifier ->
                             val serverPinned = isFree && location.metadata?.pinned == true
                             LocationSelectorRow(
@@ -464,6 +466,8 @@ fun LazyListScope.locationSelectorContent(
                                 onToggleSelect = onToggleSelect,
                                 onStartSelection = onStartSelection,
                                 twoColumns = twoColumns,
+                                dragReorderState = dragReorderState,
+                                sectionIds = reorderIds,
                                 modifier = cellModifier
                             )
                         }
@@ -645,6 +649,7 @@ fun LazyListScope.locationSelectorContent(
                                 val pinIndex = pinnedCustomLocations.indexOf(loc.storageId)
                                 if (pinIndex >= 0) pinIndex else Int.MAX_VALUE
                             }
+                            val memberReorderIds = orderedMemberCustom.map { it.storageId }
                             LocationCardsColumn(orderedMemberCustom, twoColumns) { location, cellModifier ->
                                 LocationSelectorRow(
                                     location = location,
@@ -659,6 +664,8 @@ fun LazyListScope.locationSelectorContent(
                                     onToggleSelect = onToggleSelect,
                                     onStartSelection = onStartSelection,
                                     twoColumns = twoColumns,
+                                    dragReorderState = dragReorderState,
+                                    sectionIds = memberReorderIds,
                                     modifier = cellModifier
                                 )
                             }
@@ -731,6 +738,7 @@ fun LazyListScope.locationSelectorContent(
             }
         }
 
+        val customReorderIds = if (!customLocationsPingSorted) orderedCustom.map { it.storageId } else emptyList()
         locationCards(orderedCustom, twoColumns, keyPrefix = "custom-row") { location, cellModifier ->
             LocationSelectorRow(
                 location = location,
@@ -745,6 +753,8 @@ fun LazyListScope.locationSelectorContent(
                 onToggleSelect = onToggleSelect,
                 onStartSelection = onStartSelection,
                 twoColumns = twoColumns,
+                dragReorderState = dragReorderState,
+                sectionIds = customReorderIds,
                 modifier = cellModifier
             )
         }
@@ -2084,6 +2094,8 @@ private fun LocationSelectorRow(
     onToggleSelect: (String) -> Unit = {},
     onStartSelection: (String) -> Unit = {},
     twoColumns: Boolean = false,
+    dragReorderState: DragReorderState? = null,
+    sectionIds: List<String> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val pingMs = pingsState.pingFor(location.storageId)
@@ -2108,6 +2120,14 @@ private fun LocationSelectorRow(
         { if (selectionMode) latestToggle(location.storageId) else latestStart(location.storageId) }
     }
 
+    val canReorder = dragReorderState != null && sectionIds.size > 1 && !selectionMode
+    val itemModifier = if (canReorder) {
+        modifier.dragReorderItem(dragReorderState!!, location.storageId, sectionIds, twoColumns, enabled = true)
+    } else modifier
+    val handleModifier = if (canReorder) {
+        Modifier.dragReorderHandle(dragReorderState!!, location.storageId, sectionIds, twoColumns, enabled = true)
+    } else null
+
     if (twoColumns) {
         org.olcbox.app.ui.features.locations.components.LocationGridCell(
             location = location,
@@ -2122,7 +2142,8 @@ private fun LocationSelectorRow(
             onClick = onClick,
             isPinned = isPinned,
             onTogglePinned = onTogglePinned,
-            modifier = modifier
+            dragHandleModifier = handleModifier,
+            modifier = itemModifier
         )
     } else {
         LocationRow(
@@ -2137,7 +2158,9 @@ private fun LocationSelectorRow(
             onLongClick = onLongPress,
             onClick = onClick,
             isPinned = isPinned,
-            onTogglePinned = onTogglePinned
+            onTogglePinned = onTogglePinned,
+            dragHandleModifier = handleModifier,
+            modifier = itemModifier
         )
     }
 }

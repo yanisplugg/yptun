@@ -942,7 +942,9 @@ internal class IosEngineController(
                 profile.server.isNotBlank() && profile.serverPort in 1..65535
             else -> !profile?.rawOutbound.isNullOrBlank()
         }
-        check(vk != null && vk.isComplete() && outboundConfigured) { "VK-TURN not configured" }
+        val behaviorForCheck = IosSharedStore.loadAppBehavior()
+        val vkAuthReady = behaviorForCheck.vkAuthEnabled && behaviorForCheck.vkAuthToken.isNotBlank()
+        check(vk != null && vk.isComplete(vkAuthReady) && outboundConfigured) { "VK-TURN not configured" }
 
         runCatching { core.ftStop() }
         runCatching { core.wdttStop() }

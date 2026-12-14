@@ -146,12 +146,14 @@ class HomeScreenViewModel(
             metadata = active.metadata
         )
 
+        val vkAuth = vpnManager.vkAccountAuthorized
         _state.update {
             it.copy(
                 configData = normalized,
                 selectedLocation = locationItem,
-                canStartVpn = normalized.isComplete(),
-                startBlockedReason = if (normalized.isComplete()) null else "Complete active location first"
+                vkAccountAuthorized = vkAuth,
+                canStartVpn = normalized.isComplete(vkAuth),
+                startBlockedReason = if (normalized.isComplete(vkAuth)) null else "Complete active location first"
             )
         }
     }
@@ -210,8 +212,9 @@ class HomeScreenViewModel(
                     vpnManager.stopVpn()
                 } else {
                     val active = locationsRepository.getActiveLocation()
-                    if (active == null || !active.location.isComplete()) {
-                        val isVkTurnWithoutLink = active?.location?.needsVkLink() == true
+                    val vkAuth = vpnManager.vkAccountAuthorized
+                    if (active == null || !active.location.isComplete(vkAuth)) {
+                        val isVkTurnWithoutLink = active?.location?.needsVkLink(vkAuth) == true
                         if (isVkTurnWithoutLink && active != null) {
                             _state.update {
                                 it.copy(
@@ -1058,7 +1061,7 @@ class HomeScreenViewModel(
     private suspend fun maybePromptForVkTurnLink() {
         val active = locationsRepository.getActiveLocation() ?: return
         val config = active.location
-        val needsLink = config.needsVkLink()
+        val needsLink = config.needsVkLink(vpnManager.vkAccountAuthorized)
         if (needsLink) {
             _state.update {
                 it.copy(
@@ -1275,6 +1278,7 @@ data class HomeScreenState(
     val shouldShowConfigInvalidReminder: Boolean,
     val canStartVpn: Boolean,
     val startBlockedReason: String?,
+    val vkAccountAuthorized: Boolean = false,
     /**
      * Why the last connect failed ([VpnStatus.Error]), for a one-off snackbar on Home. Separate from
      * [startBlockedReason], which holds standing states ("Add a location first") that must not pop up.

@@ -145,6 +145,8 @@ pub struct VkTurnConfig {
     pub freeturn_multi_server: bool,
     #[serde(rename = "extra_freeturn_uris")]
     pub extra_freeturn_uris: Vec<String>,
+    #[serde(rename = "vk_auto_create_call", default = "default_true")]
+    pub vk_auto_create_call: bool,
 }
 
 impl Default for VkTurnConfig {
@@ -173,6 +175,7 @@ impl Default for VkTurnConfig {
             csqtt: CsqttOptions::default(),
             freeturn_multi_server: false,
             extra_freeturn_uris: Vec::new(),
+            vk_auto_create_call: true,
         }
     }
 }
@@ -331,7 +334,7 @@ impl VkTurnConfig {
             "account" => "account",
             "anonymous" => "anonymous",
             _ => {
-                if !clean_token.is_empty() && not_blank(&self.vk_link) {
+                if !clean_token.is_empty() && (self.vk_auto_create_call || not_blank(&self.vk_link)) {
                     "account"
                 } else {
                     "teams"
