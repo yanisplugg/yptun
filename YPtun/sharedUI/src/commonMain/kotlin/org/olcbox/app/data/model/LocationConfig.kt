@@ -2020,6 +2020,45 @@ data class SubscriptionMetadata(
 }
 
 @Serializable
+data class LockedVkSettingsOverride(
+    @SerialName("vk_auto_create_call")
+    val vkAutoCreateCall: Boolean? = null,
+    @SerialName("wdtt_auth_mode")
+    val wdttAuthMode: String? = null,
+    @SerialName("wdtt_raw_mode")
+    val wdttRawMode: Boolean? = null,
+    @SerialName("wdtt_obfs_video")
+    val wdttObfsVideo: Boolean? = null,
+    @SerialName("wdtt_turn_tcp")
+    val wdttTurnTcp: Boolean? = null,
+    @SerialName("auto_captcha")
+    val autoCaptcha: Boolean? = null,
+    val streams: Int? = null,
+) {
+    fun applyTo(vk: VkTurnConfig): VkTurnConfig {
+        val nextWdtt = vk.wdttPlus.let { p ->
+            var updated = p
+            wdttAuthMode?.let { updated = updated.copy(authMode = it) }
+            wdttRawMode?.let { updated = updated.copy(rawMode = it) }
+            wdttObfsVideo?.let {
+                updated = updated.copy(
+                    obfsVideo = it,
+                    obfsMode = if (it) "video" else "audio"
+                )
+            }
+            wdttTurnTcp?.let { updated = updated.copy(rtNetworkMode = it) }
+            updated
+        }
+        return vk.copy(
+            vkAutoCreateCall = vkAutoCreateCall ?: vk.vkAutoCreateCall,
+            autoCaptcha = autoCaptcha ?: vk.autoCaptcha,
+            streams = streams ?: vk.streams,
+            wdttPlus = nextWdtt,
+        )
+    }
+}
+
+@Serializable
 data class LocationMetadata(
     val name: String? = null,
     val color: String? = null,
@@ -2036,7 +2075,10 @@ data class LocationMetadata(
     val locked: Boolean = false,
     /** VK call links the user typed for a locked VK-TURN location; kept over subscription refreshes. */
     @SerialName("vk_link_override")
-    val vkLinkOverride: String? = null
+    val vkLinkOverride: String? = null,
+    /** Client-side VK-TURN toggles (auto-call, VK Teams mode, raw mode, etc.) for a locked location. */
+    @SerialName("vk_settings_override")
+    val vkSettingsOverride: LockedVkSettingsOverride? = null
 ) {
     fun normalized(): LocationMetadata {
         val normalizedSubscription = subscription
@@ -2068,6 +2110,7 @@ data class LocationMetadata(
                 !pinned &&
                 !locked &&
                 vkLinkOverride.isNullOrBlank() &&
+                vkSettingsOverride == null &&
                 (subscription == null || subscription.isEmpty())
     }
 }

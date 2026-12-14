@@ -1482,6 +1482,20 @@ class LocationViewModel(
         }
     }
 
+    /** Client-side VK-TURN settings for a locked location; survives subscription refreshes. */
+    fun setLocationVkSettings(
+        storageId: String,
+        link: String,
+        override: org.olcbox.app.data.model.LockedVkSettingsOverride,
+        onDone: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            locationsRepository.setLocationVkSettings(storageId, link, override)
+            loadLocations()
+            onDone()
+        }
+    }
+
     /** Pins / unpins a location, then reloads the list. */
     fun setLocationPinned(storageId: String, pinned: Boolean) {
         viewModelScope.launch {

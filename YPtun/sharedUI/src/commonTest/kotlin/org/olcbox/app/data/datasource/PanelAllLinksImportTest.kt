@@ -174,6 +174,22 @@ class PanelAllLinksImportTest {
         assertEquals("https://vk.com/call/join/abc", after.location.vkturn?.vkLink)
         assertEquals("https://vk.com/call/join/abc", after.metadata?.vkLinkOverride)
         assertEquals(true, after.metadata?.locked)
+
+        repo.setLocationVkSettings(
+            entry.storageId,
+            "",
+            org.olcbox.app.data.model.LockedVkSettingsOverride(
+                vkAutoCreateCall = true,
+                autoCaptcha = false,
+                streams = 8,
+            ),
+        )
+        val afterSettings = assertNotNull(source.stored).locations.single()
+        assertEquals("", afterSettings.location.vkturn?.vkLink)
+        assertEquals(true, afterSettings.location.vkturn?.vkAutoCreateCall)
+        assertEquals(false, afterSettings.location.vkturn?.autoCaptcha)
+        assertEquals(8, afterSettings.location.vkturn?.streams)
+        assertEquals(true, afterSettings.metadata?.locked)
     }
 
     /** The panel may hand out qWDTT/VK-TURN without a VK call link: the location is usable once the user adds one (the app asks at connect). */

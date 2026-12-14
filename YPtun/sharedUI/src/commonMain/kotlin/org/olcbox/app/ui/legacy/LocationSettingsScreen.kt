@@ -196,6 +196,10 @@ fun LocationSettingsScreen(
             onBack = onBack,
             vkLink = if (config.engine == EngineType.VkTurn) config.vkturn?.vkLink.orEmpty() else null,
             onSaveVkLink = { link -> id?.let { viewModel.setLocationVkLink(it, link) } },
+            vkturn = if (config.engine == EngineType.VkTurn) config.vkturn else null,
+            onSaveVkSettings = { link, override ->
+                id?.let { viewModel.setLocationVkSettings(it, link, override) }
+            },
         )
         return
     }

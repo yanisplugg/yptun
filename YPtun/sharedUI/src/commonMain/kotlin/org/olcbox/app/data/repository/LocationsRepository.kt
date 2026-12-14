@@ -64,6 +64,12 @@ interface LocationsRepository {
     suspend fun setLocationPinned(storageId: String, pinned: Boolean)
     /** Own VK call link(s) for a VK-TURN location (blank = back to the subscription's); survives subscription refreshes. */
     suspend fun setLocationVkLink(storageId: String, link: String)
+    /** Client-side VK-TURN settings (link + auto-call + qWDTT/freeturn toggles) for a locked location. */
+    suspend fun setLocationVkSettings(
+        storageId: String,
+        link: String,
+        override: org.olcbox.app.data.model.LockedVkSettingsOverride,
+    ) = setLocationVkLink(storageId, link)
     /**
      * Points a subscription (all its servers) at another URL — a moved panel, a re-issued link, a typo. Servers,
      * names and settings stay as they are; the next refresh downloads from the new URL. False (nothing changed)
