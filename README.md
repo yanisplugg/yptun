@@ -324,6 +324,9 @@ PR и issue приветствуются. Перед началом заглян
 
 ## Политика подписи кода
 
+> [!NOTE]
+> Подключение к SignPath Foundation находится в процессе финальной проверки и настройки CI; до выдачи production-сертификата Windows-сборки публикуются без Authenticode-подписи.
+
 Бесплатная подпись кода — [SignPath.io](https://about.signpath.io), сертификат — [SignPath Foundation](https://signpath.org).
 Подписываются Windows-установщик и portable, собранные в [GitHub Actions](.github/workflows/windows-desktop.yml) из этого репозитория.
 
