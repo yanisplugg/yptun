@@ -21,7 +21,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 ![Platform](https://img.shields.io/badge/platform-Android%206.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2B-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Linux%20.deb-fcc624?style=flat-square&logo=linux&logoColor=black)
-![Platform](https://img.shields.io/badge/platform-iOS%20beta-8e8e93?style=flat-square&logo=apple&logoColor=white)
+[![Platform](https://img.shields.io/badge/platform-iOS%20TestFlight-007aff?style=flat-square&logo=apple&logoColor=white)](https://testflight.apple.com/join/XqRGaz8p)
 ![Cores](https://img.shields.io/badge/cores-Xray%20%2B%20sing--box-blueviolet?style=flat-square)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)
 
@@ -114,7 +114,7 @@ Minimum is **Android 6.0** (API 23).
 
 ### iOS (TestFlight)
 
-The **iOS 16.0+** client is developed on the `feat/testflight-deploy` branch and distributed via **Apple TestFlight**. It runs a native `NEPacketTunnelProvider` (Swift + Rust FFI + unified `Coreapi.xcframework`) supporting Xray (VLESS / Reality / XHTTP), sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0), qWDTT (WireGuard & Raw, VK Teams / VK Calls), FreeTurn, Turnable, Mieru, TrustTunnel, and MasterDNS. See [docs/ios.md](docs/ios.md) for architecture and build details.
+The **iOS 16.0+** client is developed on the `feat/testflight-deploy` branch and available via **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)**. It runs a native `NEPacketTunnelProvider` (Swift + Rust FFI + unified `Coreapi.xcframework`) supporting Xray (VLESS / Reality / XHTTP), sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0), qWDTT (WireGuard & Raw, VK Teams / VK Calls), FreeTurn, Turnable, Mieru, TrustTunnel, and MasterDNS. See [docs/ios.md](docs/ios.md) for architecture and build details.
 
 ---
 

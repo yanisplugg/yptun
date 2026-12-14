@@ -24,7 +24,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 ![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-Android%206.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-Windows%2010%2B-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-Linux%20.deb-fcc624?style=flat-square&logo=linux&logoColor=black)
-![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-iOS%20%D0%B1%D0%B5%D1%82%D0%B0-8e8e93?style=flat-square&logo=apple&logoColor=white)
+[![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-iOS%20TestFlight-007aff?style=flat-square&logo=apple&logoColor=white)](https://testflight.apple.com/join/XqRGaz8p)
 ![Ядра](https://img.shields.io/badge/%D1%8F%D0%B4%D1%80%D0%B0-Xray%20%2B%20sing--box-blueviolet?style=flat-square)
 ![Лицензия](https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPL--3.0-blue?style=flat-square)
 
@@ -118,7 +118,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ### iOS (TestFlight)
 
-Клиент для **iOS 16.0+** развивается на ветке `feat/testflight-deploy` и распространяется через **Apple TestFlight**. Работает через нативный `NEPacketTunnelProvider` (Swift + Rust FFI + единый `Coreapi.xcframework`) с поддержкой Xray (VLESS / Reality / XHTTP), sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0), qWDTT (WireGuard и Raw, VK Teams / VK Calls), FreeTurn, Turnable, Mieru, TrustTunnel и MasterDNS. Подробности архитектуры и сборки — в [docs/ios.md](docs/ios.md).
+Клиент для **iOS 16.0+** развивается на ветке `feat/testflight-deploy` и доступен через **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)**. Работает через нативный `NEPacketTunnelProvider` (Swift + Rust FFI + единый `Coreapi.xcframework`) с поддержкой Xray (VLESS / Reality / XHTTP), sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0), qWDTT (WireGuard и Raw, VK Teams / VK Calls), FreeTurn, Turnable, Mieru, TrustTunnel и MasterDNS. Подробности архитектуры и сборки — в [docs/ios.md](docs/ios.md).
 
 ---
 
