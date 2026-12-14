@@ -1,25 +1,32 @@
 # Turnable &nbsp;·&nbsp; [🇷🇺 RU](README_RU.md)
-Turnable is a VPN core that tunnels TCP/UDP traffic through [TURN](https://en.wikipedia.org/wiki/Traversal_Using_Relays_around_NAT) relay servers or via [SFU](https://bloggeek.me/webrtcglossary/sfu/) provided by platforms like VKontakte. Traffic mimics legitimate WebRTC media and is encrypted, multiplexed, and spread across multiple peer connections. The entire codebase is modular and can be freely extended to add new features or support more platforms.
+Turnable is a VPN core that tunnels TCP/UDP traffic through [TURN](https://en.wikipedia.org/wiki/Traversal_Using_Relays_around_NAT) servers provided by platforms like VKontakte. Traffic is authenticated, multiplexed, and spread across multiple peer connections, with pluggable cloaks to mask and disguise it. An [SFU](https://bloggeek.me/webrtcglossary/sfu/) mode that would disguise traffic as a screencast is planned but not implemented yet. The entire codebase is modular and can be freely extended to add new features or support more platforms.
 
 > [!NOTE]
 > We recommend using [Frostbite](https://github.com/TheAirBlow/Frostbite) for managing the server.
 
 ## Features
-1. Future-proof modular architecture
+1. Modular architecture
 2. Full support for both TCP and UDP sockets
 3. Tunneling through multiple peer connections to bypass ratelimits
 4. Multiplexing to allow establishing multiple route connections
-5. End-to-end encryption - forced for handshake, optional for data
-6. Convenient user and route management with proper authentication
-7. Overall more stable and less hacky implementation than others
+5. Multipath transport that keeps tunneled traffic in order across slow and fast peers
+6. Authentication of every packet, with cloaks that mask the contents
+7. Convenient user and route management with proper authentication
+8. Overall more stable and less hacky implementation than others
+
+## Recommended setup
+For most deployments, use TURN mode with:
+- **VK Teams** if you do not want to use a VK account, or **VK** if you already have accounts.
+- **`srtp` cloak** on the server, so peers look like ordinary WebRTC video instead of a custom protocol.
+- **10-20 peers** per session. Set the count with `turn.peers`. VK allows 10 TURN connections per IP on each of its two TURN servers, so 20 is the ceiling, and more peers spread the 200 KB/s per-peer limit further.
 
 ## How it works
-There are two methods of establishing a tunnel with a remote server that Turnable supports. Both of them allow to establish multiple TCP/UDP connections via multiplexing, with traffic being spread through multiple peer connections to bypass platform ratelimits.
+A platform authorizes a session with a call and hands out peer connections on its TURN servers. Each peer is one TURN allocation, and every peer carries the same multiplexed session. The transport spreads traffic across them and keeps it in order, so a single platform ratelimit does not cap the tunnel.
 
 <details>
-<summary>Relay - tunnel via TURN with an intermediate</summary>
+<summary>TURN mode (<code>relay</code>) - tunnel through a Turnable server</summary>
 
-The client allocates a relay address on the platform's TURN server, connects to the Turnable server, and from there it forwards traffic to the configured destination. Simple and stable, but is usually heavily throttled and can be detected.
+The client joins a call on the platform, receives TURN credentials, and connects through the platform's TURN servers to the Turnable server's gateway. The server forwards traffic to the configured destination. This is the default connection type and the only one a server can run.
 
 ```mermaid
 sequenceDiagram
@@ -29,24 +36,24 @@ sequenceDiagram
     participant TS as Turnable Server
     participant Dest as Destination
 
-    TC->>TURN: Join call, allocate relay endpoint
+    TC->>TURN: Join call, receive TURN credentials, allocate peers
     Note over TC,TS: Dedicated tunnel established
 
     loop Traffic
         App->>TC: TCP/UDP data
-        TC->>TS: Relay
+        TC->>TS: Tunneled data
         TS->>Dest: Forwarded data
         Dest-->>TS: TCP/UDP data
-        TS->>TC: Relay
+        TS->>TC: Tunneled data
         TC-->>App: Forwarded data
     end
 ```
 </details>
 
 <details>
-<summary>Direct Relay - direct tunnel via TURN</summary>
+<summary>Direct mode (<code>direct</code>) - tunnel straight to a UDP destination</summary>
 
-The client allocates a relay address on the platform's TURN server and connects to the destination server directly. Does not require a Turnable server. **⚠️ Not recommended and is dangerous to use.**
+The client joins a call and allocates peers on the platform's TURN servers the same way, but connects straight to the destination instead of a Turnable server. No server or user authorization is involved, and only UDP routes are supported. **⚠️ Not recommended and dangerous to use.**
 
 ```mermaid
 sequenceDiagram
@@ -55,12 +62,12 @@ sequenceDiagram
     participant TURN as TURN Server
     participant Dest as Destination
 
-    TC->>TURN: Join call, allocate relay endpoint
+    TC->>TURN: Join call, receive TURN credentials, allocate peers
     Note over TC,Dest: Dedicated tunnel established
 
     loop Traffic
         App->>TC: TCP/UDP data
-        TC->>Dest: Forwarded data
+        TC->>Dest: Tunneled data
         Dest-->>TC: TCP/UDP data
         TC-->>App: Forwarded data
     end
@@ -69,9 +76,9 @@ sequenceDiagram
 </details>
 
 <details>
-<summary>P2P - fake screencast via SFU ⚠️ WIP</summary>
+<summary>SFU mode - not implemented yet</summary>
 
-The client and server communicate through the platform's SFU, disguising all traffic as a screencast stream.
+SFU mode would send the session through the platform's SFU, disguised as a screencast stream. The platform section accepts `"type": "sfu"`, but connecting fails until the mode is implemented. TURN mode is the only working option.
 
 ```mermaid
 sequenceDiagram
@@ -116,21 +123,20 @@ go build -o turnable ./cmd
 Check out the [ci.yml](https://github.com/TheAirBlow/Turnable/blob/main/.github/workflows/ci.yml) workflow for cross-compilation.
 
 ## Setup
-**Quick start:** Follow the [client](docs/client/SETUP.md), [server](docs/server/SETUP.md) or [service](docs/service/SETUP.md) setup guide. \
-**Android:** Use [Turnable App](https://github.com/TheAirBlow/TurnableApp), the official Android client, and follow the [Android setup guide](docs/client/ANDROID.md). \
-**Configuration:** Detailed reference for [client](docs/client/CONFIG.md) and [server](docs/server/CONFIG.md) config schemas.
+- Quick start: follow the [client](docs/client/SETUP.md), [server](docs/server/SETUP.md) or [service](docs/service/SETUP.md) setup guide.
+- Android: use [Turnable App](https://github.com/TheAirBlow/TurnableApp), the official Android client, and follow the [Android setup guide](docs/client/ANDROID.md).
+- Subscriptions: how [subscriptions](docs/SUBSCRIPTIONS.md) work in the client and service mode, and how a control panel should serve them.
+- Configuration: detailed reference for the [client](docs/client/CONFIG.md) and [server](docs/server/CONFIG.md) config schemas.
 
 > [!NOTE]
 > If something broke after an update, most likely the configuration format has changed.
 
 ## Missing features
-- Built-in WireGuard / SOCKS5 server and client
-- Traffic obfuscation (cloak) implementations
 - Database user and route management
-- P2P connection type (via SFU)
+- SFU connection type (fake screencast via SFU)
 
 ## Credits
 - [vk-turn-proxy](https://github.com/cacggghp/vk-turn-proxy) - original project, on which Turnable is partially based on.
 
 ## License
-[GNU General Public License v2.0](https://github.com/TheAirBlow/Turnable/blob/main/LICENCE)
+[PolyForm Noncommercial License 1.0.0](https://github.com/TheAirBlow/Turnable/blob/main/LICENSE). Personal and other noncommercial use is free. Commercial use needs my approval, so reach me out through [Telegram](https://t.me/theairblow) to discuss a partnership.

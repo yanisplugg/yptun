@@ -1,3 +1,4 @@
+// Package probe checks which services are reachable under whitelists.
 package probe
 
 import (
@@ -6,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -103,6 +105,8 @@ type Prober struct {
 	resolver *net.Resolver // IPv4 resolver
 	timeout  time.Duration // Per-request and per-lookup timeout
 	sem      chan struct{} // Limits requests in flight
+
+	Progress func(done, total int) // Called after every URL Run checks, never concurrently
 }
 
 // New creates a prober with the given timeout and request concurrency
@@ -137,7 +141,7 @@ func New(timeout time.Duration, parallel int) *Prober {
 	}
 }
 
-// ParseFile reads services from "<name> <url1> [url2...]" lines, where the name may be quoted and # starts a comment
+// ParseFile reads services from lines of a name followed by URLs
 func ParseFile(path string) ([]Service, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -145,8 +149,13 @@ func ParseFile(path string) ([]Service, error) {
 	}
 	defer f.Close()
 
+	return Parse(f)
+}
+
+// Parse reads services from lines of a name followed by URLs
+func Parse(r io.Reader) ([]Service, error) {
 	var services []Service
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for line := 1; scanner.Scan(); line++ {
 		text, _, _ := strings.Cut(scanner.Text(), "#")
@@ -191,13 +200,13 @@ func (p *Prober) probeAll(ctx context.Context, urls []string) []URLResult {
 	return results
 }
 
-// ProbeURL probes every IPv4 address of a target's host, with a GET request unless it has a turn: or sfu: prefix
+// ProbeURL probes every IPv4 address of a target's host
 func (p *Prober) ProbeURL(ctx context.Context, raw string) URLResult {
 	if target, ok := strings.CutPrefix(raw, turnPrefix); ok {
 		return p.probeSTUN(ctx, raw, target, turnDefaultPort, turnRequests)
 	}
-	if target, ok := strings.CutPrefix(raw, sfuPrefix); ok {
-		return p.probeSTUN(ctx, raw, target, "", sfuRequests)
+	if target, ok := strings.CutPrefix(raw, tcpPrefix); ok {
+		return p.probeTCP(ctx, raw, target)
 	}
 
 	res := URLResult{URL: raw}
@@ -337,4 +346,84 @@ func shortErr(err error) string {
 	}
 
 	return err.Error()
+}
+
+// DetectWhitelists fails unless only known whitelisted hosts are reachable
+func (p *Prober) DetectWhitelists(ctx context.Context) error {
+	check := p.CheckWhitelist(ctx)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+
+	switch {
+	case AnyUp(check.Other):
+		return errors.New("not under whitelists: non-whitelisted hosts are reachable, use force to probe anyway")
+	case !AnyUp(check.Whitelisted):
+		return errors.New("no connectivity: whitelisted hosts are unreachable, use force to probe anyway")
+	}
+
+	return nil
+}
+
+// Run probes every URL of every service with a pool of workers and calls done as each service completes
+func (p *Prober) Run(ctx context.Context, services []Service, workers int, done func(ServiceResult)) {
+	type task struct{ service, url int }
+	type pending struct {
+		results   []URLResult
+		remaining int
+	}
+
+	state := make([]pending, len(services))
+	total := 0
+	for i, svc := range services {
+		state[i] = pending{results: make([]URLResult, len(svc.URLs)), remaining: len(svc.URLs)}
+		total += len(svc.URLs)
+	}
+	workers = max(min(workers, total), 1)
+
+	var mu sync.Mutex
+	checked := 0
+	tasks := make(chan task)
+
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for t := range tasks {
+				res := p.ProbeURL(ctx, services[t.service].URLs[t.url])
+				if ctx.Err() != nil {
+					continue
+				}
+
+				mu.Lock()
+				st := &state[t.service]
+				st.results[t.url] = res
+				st.remaining--
+				finished := st.remaining == 0
+				checked++
+				if p.Progress != nil {
+					p.Progress(checked, total)
+				}
+				mu.Unlock()
+
+				if finished {
+					done(ServiceResult{Name: services[t.service].Name, Reachable: AnyUp(st.results), URLs: st.results})
+				}
+			}
+		}()
+	}
+
+feed:
+	for s, svc := range services {
+		for u := range svc.URLs {
+			select {
+			case tasks <- task{s, u}:
+			case <-ctx.Done():
+				break feed
+			}
+		}
+	}
+	close(tasks)
+	wg.Wait()
 }

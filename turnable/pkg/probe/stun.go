@@ -12,13 +12,12 @@ import (
 
 const (
 	turnPrefix       = "turn:" // URL prefix selecting a TURN server probe
-	sfuPrefix        = "sfu:"  // URL prefix selecting an SFU server probe
 	turnDefaultPort  = "3478"  // Port used when a TURN target has none
 	stunAttempts     = 3       // Times the requests are sent before giving up
 	udpTransportCode = 17      // REQUESTED-TRANSPORT protocol number for UDP
 )
 
-// probeSTUN sends STUN requests to every IPv4 address of a target, which needs a port if defaultPort is empty
+// probeSTUN sends STUN requests to every IPv4 address of a target
 func (p *Prober) probeSTUN(ctx context.Context, raw, target, defaultPort string, build func() ([]*stun.Message, error)) URLResult {
 	res := URLResult{URL: raw}
 
@@ -54,25 +53,6 @@ func turnRequests() ([]*stun.Message, error) {
 	}
 	req.Add(stun.AttrRequestedTransport, []byte{udpTransportCode, 0, 0, 0})
 	return []*stun.Message{req}, nil
-}
-
-// sfuRequests builds a bare Binding request and an ICE check with made up credentials, as SFUs differ in which they answer
-func sfuRequests() ([]*stun.Message, error) {
-	bare, err := stun.Build(stun.TransactionID, stun.BindingRequest)
-	if err != nil {
-		return nil, err
-	}
-	check, err := stun.Build(
-		stun.TransactionID,
-		stun.BindingRequest,
-		stun.NewUsername("probe:probe"),
-		stun.NewShortTermIntegrity("turnable-probe-password"),
-		stun.Fingerprint,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return []*stun.Message{bare, check}, nil
 }
 
 // exchange checks that a server answers any of the STUN requests over UDP

@@ -107,16 +107,19 @@ internal fun buildTurnableInstallScript(options: TurnableInstallOptions): String
         cat > "${d}cfg" <<JSONEOF
         {
           "servers": {"main": {
-            "type":"relay", "platform_id":"vk.com", "call_id":"$callId",
-            "pub_key":"${d}tpub", "priv_key":"${d}tpriv", "proto":"dtls",
-            "listen_addr":"0.0.0.0:$port", "public_ip":"$host", "cloak":"none",
-            "provider":"provider_main"
+            "type":"relay",
+            "public":true,
+            "pub_key":"${d}tpub", "priv_key":"${d}tpriv",
+            "listen_addr":"0.0.0.0:$port", "gateway":"$host:$port",
+            "cloak":"none",
+            "provider":"provider_main",
+            "platforms": {
+              "vkteams": {"platform":"vkteams", "public":true, "vkteams":{"type":"turn"}}
+            }
           }},
           "providers": {"provider_main": {"type":"raw",
-            "routes":[{"id":"wireguard", "address":"127.0.0.1", "port":$wgPort,
-              "socket":"udp", "transport":"mpath", "encryption":"handshake", "name":"WireGuard"}],
-            "users":[{"uuid":"${d}uuid", "allowed_routes":["wireguard"],
-              "type":"relay", "peers":$peers}]
+            "routes":{"wireguard":{"target":"127.0.0.1:$wgPort","socket":"udp","name":{"singular":"WireGuard"}}},
+            "users":{"${d}uuid":{"routes":{"allowed":["wireguard"]}}}
           }}
         }
         JSONEOF
@@ -143,7 +146,7 @@ internal fun buildTurnableInstallScript(options: TurnableInstallOptions): String
         systemctl enable --now ${d}svc
         sleep 1
         systemctl is-active ${d}svc >/dev/null
-        client=${d}(/usr/local/bin/turnable config generate main "${d}uuid" wireguard -c "${d}cfg" | tail -n1)
+        client=${d}(/usr/local/bin/turnable config generate "${d}uuid" wireguard -c "${d}cfg" | tail -n1)
         [ -n "${d}client" ]
         client64=${d}(printf '%s' "${d}client" | base64 | tr -d '\r\n')
         echo "Turnable ${d}svc активен на :$port; WireGuard 10.9.$net.0/24 -> ${d}wan"
