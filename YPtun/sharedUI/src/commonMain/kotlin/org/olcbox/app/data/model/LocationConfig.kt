@@ -1966,7 +1966,9 @@ data class SubscriptionMetadata(
      * servers from the panel, which knows nothing about it.
      */
     @SerialName("cascade_link")
-    val cascadeLink: String? = null
+    val cascadeLink: String? = null,
+    @SerialName("manual_order")
+    val manualOrder: Boolean = false
 ) {
     fun normalized(): SubscriptionMetadata {
         return copy(
@@ -2009,7 +2011,8 @@ data class SubscriptionMetadata(
                 iconUrl.isNullOrBlank() &&
                 announce.isNullOrBlank() &&
                 providerId.isNullOrBlank() &&
-                cascadeLink.isNullOrBlank()
+                cascadeLink.isNullOrBlank() &&
+                !manualOrder
     }
 
     companion object {
