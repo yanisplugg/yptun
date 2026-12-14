@@ -1,0 +1,96 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_ui.html" import bars, meter with context %}{% block body %}
+{% set s = srv.stats %}
+<a class="crumb" href="/admin/servers">{{ icon('arrow-left', 16) }}Серверы</a>
+<div class="page-head"><div><h1>{% if srv.country %}<span class="cc" role="img" title="{{ srv.country }}" aria-label="{{ srv.country }}">{{ srv.country|flag }}</span> {% endif %}{{ srv.name }}</h1>
+<p class="lead"><span class="mono">{{ srv.host }}</span>{% if srv.provider %} · {{ srv.provider }}{% endif %}{% if srv.tags %} · {{ srv.tags }}{% endif %}</p></div>
+{% if not srv.enabled %}<span class="badge bad" data-live="state" style="font-size:13px;padding:4px 14px">выключен</span>{% elif srv.online %}<span class="badge ok live" data-live="state" style="font-size:13px;padding:4px 14px">на связи</span>{% else %}<span class="badge warn" data-live="state" style="font-size:13px;padding:4px 14px">{{ 'нет ответа' if srv.last_seen else 'агент не подключён' }}</span>{% endif %}</div>
+{% if srv.note %}<p class="lead" style="margin:-12px 0 20px">{{ srv.note }}</p>{% endif %}
+
+{% if token %}<div class="card fade" style="border-color:var(--accent)"><h3>Токен агента создан — покажу один раз</h3>
+<p class="dim">Выполните на сервере от root. Один агент обслуживает все протоколы этого сервера. Прежний токен сервера перестал работать.</p>
+<div class="copyrow"><code style="white-space:pre-wrap">curl -fsSL {{ panel_url }}/agent/install.sh | sudo PANEL_URL={{ panel_url }} NODE_TOKEN={{ token }} sh</code>
+<button type="button" class="ghost sm" data-copy="curl -fsSL {{ panel_url }}/agent/install.sh | sudo PANEL_URL={{ panel_url }} NODE_TOKEN={{ token }} sh" aria-label="Копировать">{{ icon('copy', 14) }}</button></div></div>{% endif %}
+
+{% if role=='admin' %}
+<{{ 'div' if not srv.online else 'details' }} class="card fade" id="connect"{{ ' open' if not srv.online else '' }}>
+{% if srv.online %}<summary style="cursor:pointer;color:var(--text-strong);font-weight:600">Переподключить агент</summary>{% else %}<h3>Подключить агент</h3>{% endif %}
+<p class="dim" style="margin:8px 0 14px">Панель сама зайдёт на сервер <span class="mono">{{ srv.host }}</span> по SSH и поставит агент. Пароль или ключ нужны один раз: они не сохраняются и не попадают в журнал.</p>
+<form method="post" action="/admin/servers/{{ srv.id }}/connect">
+<div class="inline"><div class="field" style="margin:0"><label for="c_user">Пользователь</label><input id="c_user" name="user" value="root" autocomplete="off" required style="width:150px"></div>
+<div class="field" style="margin:0"><label for="c_port">Порт SSH</label><input id="c_port" name="port" type="number" value="22" min="1" max="65535" style="width:110px" required></div>
+<div class="field" style="margin:0;flex:1"><label for="c_pw">Пароль</label><input id="c_pw" name="password" type="password" autocomplete="new-password" placeholder="пароль пользователя или фраза ключа"></div></div>
+<details style="margin:12px 0"><summary style="cursor:pointer" class="dim">Войти по ключу вместо пароля</summary><div class="field" style="margin-top:8px"><label for="c_keyfile">Файл ключа</label><input id="c_keyfile" type="file" accept=".pem,.key,.txt,text/plain,application/x-pem-file,*/*"><span class="hint">Выберите файл, например id_ed25519: его содержимое подставится в поле ниже. Файл никуда не загружается, ключ уходит только при нажатии «Подключить агент».</span></div>
+<div class="field"><label for="c_key">Или вставьте ключ текстом</label><textarea id="c_key" name="key" rows="5" class="mono" autocomplete="off" spellcheck="false" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea></div></details>
+<button>{{ icon('server', 16) }}Подключить агент</button></form>
+<p class="hint" style="margin-top:10px">Нужны python3 и curl. Для обычного пользователя нужен sudo без пароля. Скрипт ничего не удаляет: он добавляет службу <span class="mono">qp-agent</span>. Отпечаток ключа сервера запоминается при первом входе и дальше сверяется.</p>
+</{{ 'div' if not srv.online else 'details' }}>
+<script>(function(){var f=document.getElementById('c_keyfile');if(f)f.addEventListener('change',function(){var x=f.files[0];if(!x)return;if(x.size>16384){alert('Файл слишком большой для ключа SSH');f.value='';return}var r=new FileReader();r.onload=function(){document.getElementById('c_key').value=String(r.result)};r.readAsText(x)});function o(){var d=document.getElementById('connect');if(d&&location.hash==='#connect'){d.open=true;d.scrollIntoView({block:'start'});var p=document.getElementById('c_pw');if(p)p.focus({preventScroll:true})}}o();window.addEventListener('hashchange',o)})()</script>
+{% endif %}
+
+<div class="card fade"><h3>Протоколы на сервере</h3>
+<div class="tablewrap" data-live="protos"><table><thead><tr><th>Протокол</th><th>Порт</th><th>Служба</th><th>Версия</th><th>Подключений</th><th>Группы</th><th></th></tr></thead>
+{% for p in srv.protocols %}<tr>
+<td><a href="/admin/nodes/{{ p.id }}">{{ p.name }}</a><br><span class="badge acc plain">{{ p.label }}</span>{% if not p.enabled %} <span class="badge bad plain">выключен</span>{% endif %}</td>
+<td class="mono">{{ p|pport }}</td>
+<td>{% if forms[p.protocol].deploy %}<span class="badge {{ {'running':'ok','failed':'bad'}.get(p.service, '') }}">{{ {'running':'работает','stopped':'остановлена','failed':'сбой','unknown':'не установлена'}[p.service] }}</span>{% else %}<small class="dim">вручную</small>{% endif %}{% if p.last_error %}<br><small class="bad">{{ p.last_error[:120] }}</small><br><small class="hint">{{ p.last_error|explain }}</small>{% endif %}</td>
+<td class="mono">{{ p.version }}{% if p.applied_version != p.version %} <span class="badge warn plain" title="версия на сервере">на сервере {{ p.applied_version }}</span>{% endif %}</td>
+<td class="mono">{{ p.stats.conns if p.stats.conns is defined else '—' }}</td>
+<td>{% for g in p.groups %}<span class="badge plain">{{ g }}</span> {% else %}<small class="dim">нет</small>{% endfor %}</td>
+<td style="text-align:right;white-space:nowrap"><a class="btn ghost sm" href="/admin/nodes/{{ p.id }}">Настроить</a>
+<form method="post" action="/admin/nodes/{{ p.id }}/toggle" style="display:inline;margin:0"><input type="hidden" name="enabled" value="{{ 0 if p.enabled else 1 }}"><button class="ghost sm">{{ 'Выключить' if p.enabled else 'Включить' }}</button></form>
+{% if role=='admin' %}<a class="btn bad sm" href="/admin/nodes/{{ p.id }}#delete" aria-label="Удалить протокол {{ p.name }}">{{ icon('trash', 14) }}Удалить…</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7"><div class="empty">{{ icon('layers', 28) }}<div>Протоколов пока нет. Добавьте первый ниже.</div></div></td></tr>{% endfor %}</table></div>
+<div class="inline" style="margin-top:16px"><button type="button" data-open-modal="addproto">{{ icon('plus', 16) }}Добавить протокол</button></div>
+<p class="hint" style="margin-top:8px">Адрес берётся у сервера. Параметры протокола, установку службы и версии настроек открывает кнопка «Настроить».</p>
+<dialog class="modal" id="addproto" aria-labelledby="addproto-t"><div class="modal-box">
+  <div class="modal-head"><h3 id="addproto-t">Добавить протокол</h3><button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon('x', 18) }}</button></div>
+  <form method="post" action="/admin/servers/{{ srv.id }}/protocols">
+    <div class="field"><label for="ap_proto">Протокол</label><select id="ap_proto" name="protocol">{% for k,v in protocols.items() if k not in hidden_protocols %}<option value="{{ k }}">{{ v[0] }}{{ ' — ставится из панели' if forms[k].deploy }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="ap_name">Название</label><input id="ap_name" name="name" placeholder="например, snolc-main" required autocomplete="off"></div>
+    <div class="field"><label for="ap_port">Порт</label><input id="ap_port" name="port" type="number" min="1" max="65535" placeholder="по умолчанию свой у протокола"></div>
+    <div class="modal-foot"><button type="button" class="ghost" data-close>Отмена</button><button>Добавить</button></div>
+  </form></div></dialog>
+</div>
+
+<div class="grid">
+<div class="card fade"><h3>Состояние сервера</h3>
+<table class="kv">
+{% if s and s.cpu is defined %}<tr><td>Процессор</td><td style="max-width:360px">{{ meter(s.cpu or 0) }}<small class="mono dim">{{ s.cpu|num }}% · нагрузка {{ s.load1|num }}{% if s.cores %} · ядер {{ s.cores }}{% endif %}</small></td></tr>
+<tr><td>Память</td><td style="max-width:360px">{{ meter(s.mem_used * 100 // s.mem_total if s.mem_total else 0) }}<small class="mono dim">{{ fb(s.mem_used) }} из {{ fb(s.mem_total) }}</small></td></tr>
+<tr><td>Диск</td><td style="max-width:360px">{{ meter(s.disk_used * 100 // s.disk_total if s.disk_total else 0) }}<small class="mono dim">{{ fb(s.disk_used) }} из {{ fb(s.disk_total) }}</small></td></tr>
+<tr><td>Сеть</td><td class="mono">↓ {{ fb(s.rx_bps) }}/с · ↑ {{ fb(s.tx_bps) }}/с <span class="dim">· всего ↓ {{ fb(s.net_rx) }} ↑ {{ fb(s.net_tx) }}</span></td></tr>
+<tr><td>Работает</td><td class="mono">{{ hs(s.uptime) }}{% if s.os %} <span class="dim">· {{ s.os }}</span>{% endif %}</td></tr>
+<tr><td>Подключений</td><td class="mono">{{ srv.conns }}</td></tr>
+<tr><td>Данные обновлены</td><td class="dim">{{ ago(srv.stats_at) }}</td></tr>
+{% else %}<tr><td>Показатели</td><td class="dim">Агент ещё не присылал статистику. Подключите агент ниже; ему нужен хотя бы один протокол на сервере.</td></tr>{% endif %}
+</table></div>
+<div class="card fade"><h3>Трафик за 14 дней</h3>{{ bars(series) }}
+<table class="kv" style="margin-top:10px"><tr><td>В этом месяце</td><td class="mono">{{ fb(srv.traffic_used_bytes) }}{% if srv.traffic_limit_bytes %} из {{ fb(srv.traffic_limit_bytes) }}{% endif %}</td></tr>
+{% if srv.traffic_limit_bytes %}<tr><td>Лимит</td><td style="max-width:300px">{{ meter(srv.traffic_used_bytes * 100 // srv.traffic_limit_bytes) }}</td></tr>{% endif %}</table>
+<form method="post" action="/admin/servers/{{ srv.id }}/reset-traffic" onsubmit="return confirm('Обнулить счётчик трафика сервера за месяц?')" style="margin-top:8px"><button class="ghost sm">Обнулить счётчик</button></form></div>
+</div>
+
+<div class="card fade"><h3>Агент сервера</h3>{% from "_ui.html" import upd_bar %}{{ upd_bar(srv) }}
+<p class="dim" style="margin-bottom:12px">Агент ставится на сервер один раз и сам управляет всеми протоколами: устанавливает службы, применяет настройки, присылает состояние и трафик.
+{% if srv.agent_ver %}<br>Версия агента: <b class="mono">v{{ srv.agent_ver }}</b>{% if srv.agent_old %} — в панели есть <b class="mono">v{{ srv.agent_latest }}</b>{% else %} — последняя{% endif %}.{% endif %}</p>
+<div class="inline"><form method="post" action="/admin/servers/{{ srv.id }}/token" style="margin:0"><button class="ghost">{{ icon('key', 16) }}{{ 'Новый токен агента' if srv.last_seen else 'Подключить агент' }}</button></form>
+<form method="post" action="/admin/servers/{{ srv.id }}/update-agent" style="margin:0"><button class="{{ '' if srv.agent_old else 'ghost' }}" {{ 'disabled' if not srv.last_seen }} onclick="return confirm('Обновить агент на сервере до версии из панели? Служба агента перезапустится.')">Обновить агент</button></form></div></div>
+
+<div class="card fade"><h3>Данные сервера</h3><form method="post" action="/admin/servers/{{ srv.id }}/meta">
+<div class="inline"><div class="field" style="margin:0"><label for="m_name">Название</label><input id="m_name" name="name" value="{{ srv.name }}" required></div>
+<div class="field" style="margin:0"><label for="m_host">Адрес</label><input id="m_host" name="host" value="{{ srv.host }}" required></div>
+<div class="field" style="margin:0"><label for="m_country">Страна</label><input id="m_country" name="country" value="{{ srv.country }}" maxlength="2" style="width:90px" placeholder="NL"></div></div>
+<div class="inline" style="margin-top:12px"><div class="field" style="margin:0"><label for="m_prov">Провайдер</label><select id="m_prov" name="provider_id"><option value="">—</option>{% for p in providers %}<option value="{{ p.id }}" {{ 'selected' if srv.provider_id==p.id }}>{{ p.name }}</option>{% endfor %}</select></div>
+<div class="field" style="margin:0"><label for="m_sort">Порядок</label><input id="m_sort" name="sort" type="number" value="{{ srv.sort }}" style="width:90px"></div></div>
+<div class="field" style="margin-top:12px"><label for="m_tags">Теги (через запятую)</label><input id="m_tags" name="tags" value="{{ srv.tags }}"></div>
+<div class="field"><label for="m_note">Заметка</label><input id="m_note" name="note" value="{{ srv.note }}" maxlength="255"></div>
+<div class="inline"><div class="field" style="margin:0"><label for="m_lim">Лимит трафика, ГиБ (0 — нет)</label><input id="m_lim" name="limit_gb" value="{{ (srv.traffic_limit_bytes / 1073741824)|round(2) }}" style="width:120px"></div>
+<div class="field" style="margin:0"><label for="m_day">День сброса</label><input id="m_day" name="reset_day" type="number" min="1" max="28" value="{{ srv.traffic_reset_day }}" style="width:90px"></div>
+<div class="field" style="margin:0"><label for="m_mul">Множитель</label><input id="m_mul" name="multiplier" value="{{ srv.multiplier }}" style="width:90px"></div>
+<div class="field" style="margin:0"><label for="m_not">Уведомить при, %</label><input id="m_not" name="notify" type="number" min="0" max="100" value="{{ srv.notify_percent }}" style="width:100px"></div></div>
+<label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" name="enabled" value="1" {{ 'checked' if srv.enabled }}> выдавать протоколы сервера в подписках</label>
+<p class="hint" style="margin-bottom:10px">Смена адреса переносит на новый адрес протоколы, которые жили по прежнему адресу сервера (новой версией настроек). Множитель учитывает тарификацию провайдера: 2 — если он считает трафик вдвое.</p>
+<button>Сохранить</button></form></div>
+
+{% if role=='admin' %}<form method="post" action="/admin/servers/{{ srv.id }}/delete" onsubmit="return confirm('Удалить сервер из панели? Сам сервер не затрагивается.')"><button class="bad" {{ 'disabled' if srv.protocols }} title="{{ 'сначала удалите протоколы сервера' if srv.protocols }}">Удалить сервер из панели</button></form>{% endif %}
+{% endblock %}

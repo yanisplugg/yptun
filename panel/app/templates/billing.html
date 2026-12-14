@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
+<div class="page-head"><div><h1>Биллинг</h1><p class="lead">Оплата серверов: провайдеры, ближайшие платежи, история</p></div></div>
+<div class="grid stats">
+  <div class="card stat fade"><div class="ic">{{ icon('wallet', 22) }}</div><div><div class="n">{{ b.month_total|num }}</div><div class="l">В месяц на все серверы</div></div></div>
+  <div class="card stat fade"><div class="ic">{{ icon('check', 22) }}</div><div><div class="n">{{ b.paid_total|num }}</div><div class="l">Оплачено по истории</div></div></div>
+  <div class="card stat fade"><div class="ic">{{ icon('server', 22) }}</div><div><div class="n">{{ b.bills|length }}</div><div class="l">Платежей в расписании</div></div></div>
+</div>
+<div class="card fade"><h3>Расписание платежей</h3>
+<div class="tablewrap"><table><thead><tr><th>Провайдер</th><th>За что</th><th>Следующий платёж</th><th>Сумма</th><th>Период</th><th></th></tr></thead>
+{% for x in b.bills %}<tr><td>{{ x.pname }}</td><td>{{ x.nname or x.name or '—' }}</td>
+<td class="mono">{{ x.next_billing_at|d }} <span class="badge {{ 'bad' if x.days_left < 0 else 'warn' if x.days_left <= 3 else 'plain' }}">{{ 'просрочен' if x.days_left < 0 else ('через ' ~ x.days_left ~ ' дн') }}</span></td>
+<td class="mono">{{ x.amount|num }}</td><td class="mono">{{ x.period_months }} мес</td>
+<td style="text-align:right;white-space:nowrap"><form method="post" action="/admin/billing/bills/{{ x.id }}/paid" style="display:inline;margin:0"><button class="ghost sm">Оплачено</button></form>
+{% if role=='admin' %}<form method="post" action="/admin/billing/bills/{{ x.id }}/delete" style="display:inline;margin:0" onsubmit="return confirm('Удалить платёж из расписания?')"><button class="bad sm" aria-label="Удалить">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6"><div class="empty">{{ icon('wallet', 28) }}<div>Платежей нет. Добавьте провайдера и платёж ниже.</div></div></td></tr>{% endfor %}</table></div></div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">
+<div class="card fade"><h3>Добавить платёж</h3>{% if not b.providers %}<p class="dim">Сначала добавьте провайдера справа.</p>{% else %}
+<form method="post" action="/admin/billing/bills"><div class="inline"><select name="provider_id" aria-label="Провайдер">{% for p in b.providers %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+<select name="server_id" aria-label="Сервер"><option value="">без привязки к серверу</option>{% for n in servers %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}</select></div>
+<div class="inline"><input name="name" placeholder="подпись, например VPS NL" aria-label="Подпись"><input name="amount" placeholder="сумма" style="width:110px" aria-label="Сумма"><input name="months" type="number" min="1" value="1" style="width:90px" aria-label="Период, мес" title="Период, мес"></div>
+<div class="inline"><label for="b_next" class="dim">Следующий платёж</label><input id="b_next" name="next_at" type="date" required></div><button>{{ icon('plus', 16) }}Добавить</button></form>{% endif %}</div>
+<div class="card fade"><h3>Провайдеры</h3>
+<div class="tablewrap"><table>{% for p in b.providers %}<tr><td>{{ p.name }}{% if p.login_url %}<br><a href="{{ p.login_url }}" rel="noopener noreferrer" target="_blank"><small>{{ p.login_url }}</small></a>{% endif %}</td><td style="text-align:right">{% if role=='admin' %}<form method="post" action="/admin/billing/providers/{{ p.id }}/delete" style="margin:0" onsubmit="return confirm('Удалить провайдера?')"><button class="bad sm" aria-label="Удалить">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>{% else %}<tr><td class="dim">Провайдеров нет</td></tr>{% endfor %}</table></div>
+<form method="post" action="/admin/billing/providers" class="inline" style="margin-top:12px"><input name="name" placeholder="название" required aria-label="Название"><input name="login_url" placeholder="ссылка на кабинет" aria-label="Ссылка"><button class="ghost">Добавить</button></form></div></div>
+<div class="card fade"><h3>История оплат</h3>{% if not b.history %}<div class="empty">{{ icon('inbox', 28) }}<div>Оплат пока нет</div></div>{% else %}
+<div class="tablewrap"><table><thead><tr><th>Дата</th><th>Провайдер</th><th>За что</th><th>Сумма</th></tr></thead>{% for h in b.history %}<tr><td class="mono">{{ h.billed_at|d }}</td><td>{{ h.pname }}</td><td>{{ h.note or '—' }}</td><td class="mono">{{ h.amount|num }}</td></tr>{% endfor %}</table></div>{% endif %}</div>{% endblock %}

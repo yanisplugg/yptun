@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
+{% macro picks(selected) -%}
+<div class="chk-grid">{% for i in inbounds %}<label class="chk"><input type="checkbox" name="node_id" value="{{ i.id }}" {{ 'checked' if i.id in selected }}><span><b>{{ i.name }}</b><small class="dim">{{ i.label }}</small></span></label>{% else %}<small class="dim">Инбаундов пока нет: добавьте протокол на странице «Серверы».</small>{% endfor %}</div>
+{%- endmacro %}
+<div class="page-head"><div><h1>Группы</h1><p class="lead">Набор инбаундов, который получает пользователь. Пользователю можно назначить одну или несколько групп</p></div></div>
+{% for g in groups %}<form method="post" action="/admin/groups/{{ g.code }}/save" class="card fade">
+ <div class="cardhead"><div><span class="badge acc plain">{{ g.code }}</span> <small class="dim">пользователей: <span class="mono">{{ g.users }}</span>{% if g.extra_users %} +{{ g.extra_users }} доп.{% endif %}</small></div></div>
+ <div class="field" style="max-width:360px"><label for="gt_{{ g.code }}">Название</label><input id="gt_{{ g.code }}" name="title" value="{{ g.title }}" {{ 'disabled' if role!='admin' }}></div>
+ <div class="field"><label>Инбаунды</label><fieldset class="plainset" {{ 'disabled' if role!='admin' }}>{{ picks(g.nodes) }}</fieldset></div>
+ {% if role=='admin' %}<div class="inline"><button>Сохранить</button>
+ <button type="submit" formaction="/admin/groups/{{ g.code }}/delete" formnovalidate class="bad sm" {{ 'disabled' if g.users }} title="{{ 'в группе есть пользователи' if g.users }}" onclick="return confirm('Удалить группу {{ g.code }}?')">{{ icon('trash', 14) }}Удалить группу</button></div>{% endif %}
+</form>{% endfor %}
+{% if role=='admin' %}<form method="post" action="/admin/groups" class="card fade"><h3>Новая группа</h3>
+ <div class="fgrid"><div class="field"><label for="ng_code">Код</label><input id="ng_code" name="code" placeholder="например vip" required pattern="[a-z0-9_]{2,32}"></div>
+  <div class="field"><label for="ng_title">Название</label><input id="ng_title" name="title" placeholder="например VIP"></div></div>
+ <div class="field"><label>Инбаунды</label>{{ picks([]) }}</div>
+ <button>{{ icon('plus', 16) }}Создать</button></form>{% endif %}{% endblock %}

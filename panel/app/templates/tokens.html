@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
+<div class="page-head"><div><h1>API-токены</h1><p class="lead">Доступ внешних сервисов (бота) к сервисному API панели</p></div></div>
+{% if token %}<div class="card fade" style="border-color:var(--accent)"><h3>Токен создан — покажу один раз</h3>
+<p class="dim">Скопируйте сейчас: потом посмотреть его будет нельзя, в панели хранится только отпечаток.</p>
+<div class="copyrow"><code>{{ token }}</code><button type="button" class="ghost sm" data-copy="{{ token }}" aria-label="Копировать">{{ icon('copy', 14) }}</button></div>
+<p class="hint" style="margin-top:8px">Заголовок запроса: <code>Authorization: Bearer …</code>. Адрес API: <code>{{ public_url }}/api/v1</code></p></div>{% endif %}
+<div class="card fade"><div class="tablewrap"><table><thead><tr><th>Имя</th><th>Назначение</th><th>Создан</th><th>Состояние</th><th></th></tr></thead>
+{% for t in items %}<tr><td>{{ t.name }}</td><td>{{ 'бот / внешний сервис' if t.scope=='bot' else ('агент сервера ' ~ t.server_id if t.scope=='server' else 'агент протокола ' ~ t.node_id) }}</td><td class="mono dim">{{ t.created_at|dt }}</td>
+<td><span class="badge {{ 'bad' if t.revoked else 'ok' }}">{{ 'отозван' if t.revoked else 'действует' }}</span></td>
+<td style="text-align:right">{% if not t.revoked %}<form method="post" action="/admin/tokens/{{ t.id }}/revoke" style="margin:0" onsubmit="return confirm('Отозвать токен {{ t.name }}? Сервис с этим токеном перестанет работать.')"><button class="bad sm">Отозвать</button></form>{% endif %}</td></tr>{% endfor %}</table></div></div>
+<div class="card fade"><h3>Новый токен</h3><form method="post" action="/admin/tokens" class="inline"><input name="name" placeholder="имя, например bot-prod" required pattern="[A-Za-z0-9_.-]{3,40}" aria-label="Имя"><button>{{ icon('key', 16) }}Создать</button></form>
+<p class="hint">Токены агентов создаются на странице сервера.</p></div>{% endblock %}
