@@ -1245,6 +1245,48 @@ class LocationsRepositoryImplTest {
         assertTrue(source.stored!!.locations.none { it.metadata?.pinned == true })
     }
 
+    @Test
+    fun reorderLocationsPermutesOnlyTargetSubset() = runTest {
+        val loc1 = LocationEntry.from("a", LocationConfig(name = "A", id = "1", key = "a".repeat(64)))
+        val sub = LocationEntry.from("sub1", LocationConfig(name = "S", id = "2", key = "b".repeat(64)), subscriptionUrl = "https://example.com/sub")
+        val loc2 = LocationEntry.from("b", LocationConfig(name = "B", id = "3", key = "c".repeat(64)))
+        val loc3 = LocationEntry.from("c", LocationConfig(name = "C", id = "4", key = "d".repeat(64)))
+        val source = FakeLocationsDataSource(
+            LocationBundleV4(activeLocationId = "a", locations = listOf(loc1, sub, loc2, loc3))
+        )
+        val repo = LocationsRepositoryImpl(source)
+
+        repo.reorderLocations(listOf("c", "a", "b"))
+
+        assertEquals(listOf("c", "sub1", "a", "b"), source.stored!!.locations.map { it.storageId })
+    }
+
+    @Test
+    fun refreshSubscriptionPreservesManualServerOrder() = runTest {
+        val subUrl = "https://example.com/sub"
+        val link1 = "vless://11111111-1111-1111-1111-111111111111@1.1.1.1:443?security=tls&type=tcp#One"
+        val link2 = "vless://22222222-2222-2222-2222-222222222222@2.2.2.2:443?security=tls&type=tcp#Two"
+        val link3 = "vless://33333333-3333-3333-3333-333333333333@3.3.3.3:443?security=tls&type=tcp#Three"
+        var body = "$link1\n$link2"
+        val source = FakeLocationsDataSource()
+        val repo = LocationsRepositoryImpl(
+            dataSource = source,
+            httpClient = HttpClient(MockEngine { respond(body) }),
+            deviceIdentityProvider = StaticIdentityProvider("hwid-test")
+        )
+        assertTrue(repo.importText(subUrl))
+        val ids = source.stored!!.locations.map { it.storageId }
+        repo.reorderLocations(ids.reversed())
+        val reorderedIds = source.stored!!.locations.map { it.storageId }
+        assertEquals(ids.reversed(), reorderedIds)
+
+        body = "$link1\n$link2\n$link3"
+        assertEquals(1, repo.refreshSubscription(subUrl))
+        val afterRefresh = source.stored!!.locations.map { it.storageId }
+        assertEquals(reorderedIds, afterRefresh.take(2))
+        assertEquals(3, afterRefresh.size)
+    }
+
     private class FakeLocationsDataSource(
         var stored: LocationBundleV4? = null,
         private val legacy: List<Pair<String, String>> = emptyList(),

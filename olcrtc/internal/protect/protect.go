@@ -91,9 +91,13 @@ func newTLSConfig() *tls.Config {
 
 // newHTTPTransport returns an HTTP transport using protected sockets and sane timeouts.
 func newHTTPTransport(lookups ...Lookup) *http.Transport {
+	return newHTTPTransportWithDialer(NewDialer(lookups...))
+}
+
+func newHTTPTransportWithDialer(dialer *Dialer) *http.Transport {
 	return &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           NewDialer(lookups...).DialContext,
+		DialContext:           dialer.DialContext,
 		TLSClientConfig:       newTLSConfig(),
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          10,
@@ -108,6 +112,15 @@ func newHTTPTransport(lookups ...Lookup) *http.Transport {
 func NewHTTPClient(lookups ...Lookup) *http.Client {
 	return &http.Client{
 		Transport: &retryTransport{base: newHTTPTransport(lookups...)},
+		Timeout:   defaultHTTPClientTimeout,
+	}
+}
+
+// NewHTTPClientIPv4First returns an http.Client that prefers IPv4 when available,
+// falling back to IPv6 on IPv6-only networks.
+func NewHTTPClientIPv4First(lookups ...Lookup) *http.Client {
+	return &http.Client{
+		Transport: &retryTransport{base: newHTTPTransportWithDialer(NewIPv4FirstDialer(lookups...))},
 		Timeout:   defaultHTTPClientTimeout,
 	}
 }
@@ -217,11 +230,20 @@ func isRetriableError(err error) bool {
 
 // NewWebSocketDialer returns a WebSocket dialer using protected sockets and shared TLS policy.
 func NewWebSocketDialer(handshakeTimeout time.Duration, lookups ...Lookup) websocket.Dialer {
+	return newWebSocketDialerWithDialer(handshakeTimeout, NewDialer(lookups...))
+}
+
+// NewWebSocketDialerIPv4First returns a WebSocket dialer that prefers IPv4 when available.
+func NewWebSocketDialerIPv4First(handshakeTimeout time.Duration, lookups ...Lookup) websocket.Dialer {
+	return newWebSocketDialerWithDialer(handshakeTimeout, NewIPv4FirstDialer(lookups...))
+}
+
+func newWebSocketDialerWithDialer(handshakeTimeout time.Duration, dialer *Dialer) websocket.Dialer {
 	if handshakeTimeout <= 0 {
 		handshakeTimeout = defaultWebSocketTimeout
 	}
 	return websocket.Dialer{
-		NetDialContext:   NewDialer(lookups...).DialContext,
+		NetDialContext:   dialer.DialContext,
 		Proxy:            http.ProxyFromEnvironment,
 		TLSClientConfig:  newTLSConfig(),
 		HandshakeTimeout: handshakeTimeout,

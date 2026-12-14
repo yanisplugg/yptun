@@ -136,7 +136,8 @@ class DesktopExtensionBridge(
             if (target != null) repository.setActiveLocationId(target)
         }
         val active = repository.getActiveLocation()
-        if (active == null || !active.location.isComplete()) return@runBlocking errorBody("no-location")
+        val vkAuthorized = JvmVpnSettings.loadAppBehavior().hasVkAccountSession()
+        if (active == null || !active.location.isComplete(vkAuthorized)) return@runBlocking errorBody("no-location")
 
         if (vpnManager.status.value !is VpnStatus.Connected) {
             vpnManager.startVpn()

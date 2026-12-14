@@ -708,3 +708,48 @@ func TestClassifyErrorsAndRateLimits(t *testing.T) {
 		t.Fatalf("VK code 6 err = %v, want ErrVKRateLimit", err)
 	}
 }
+
+func TestAutoCreateCallWhenLinkEmpty(t *testing.T) {
+	var createdCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		switch r.URL.Path {
+		case "/web_token":
+			_, _ = w.Write([]byte(`{"type":"okay","data":{"access_token":"wt1"}}`))
+		case "/calls.start":
+			createdCalls.Add(1)
+			_, _ = w.Write([]byte(`{"response":{"join_link":"https://vk.ru/call/join/AUTO123"}}`))
+		case "/execute":
+			_, _ = w.Write([]byte(`{"response":{"token":"ok-tok"}}`))
+		case "/fb.do":
+			switch r.Form.Get("method") {
+			case "auth.anonymLogin":
+				_, _ = w.Write([]byte(`{"session_key":"sk1"}`))
+			case "vchat.joinConversationByLink":
+				if got := r.Form.Get("joinLink"); got != "AUTO123" {
+					t.Errorf("joinLink = %q, want AUTO123", got)
+				}
+				_, _ = w.Write([]byte(`{"turn_server":{"username":"u","credential":"p","urls":["turn:1.2.3.4:3478?transport=udp"]}}`))
+			}
+		}
+	}))
+	defer srv.Close()
+
+	acc := newTestAccount(t, srv, AccountConfig{Initial: SessionData{Cookies: "remixsid=ok"}})
+	acc.ep.callsStart = srv.URL + "/calls.start"
+
+	creds1, err := acc.JoinCall(context.Background(), "", 1)
+	if err != nil {
+		t.Fatalf("JoinCall 1 failed: %v", err)
+	}
+	if creds1.Link != "AUTO123" {
+		t.Fatalf("creds1.Link = %q, want AUTO123", creds1.Link)
+	}
+	creds2, err := acc.JoinCall(context.Background(), "", 2)
+	if err != nil {
+		t.Fatalf("JoinCall 2 failed: %v", err)
+	}
+	if creds2.Link != "AUTO123" || createdCalls.Load() != 1 {
+		t.Fatalf("expected 1 calls.start call and Link=AUTO123, got calls=%d link=%q", createdCalls.Load(), creds2.Link)
+	}
+}

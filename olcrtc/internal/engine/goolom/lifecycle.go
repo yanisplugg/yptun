@@ -113,7 +113,7 @@ func (s *Session) waitForMediaReady(ctx context.Context, timeout time.Duration) 
 }
 
 func (s *Session) dialWebSocket() error {
-	wsDialer := protect.NewWebSocketDialer(wsHandshakeTimeout, s.resolver)
+	wsDialer := protect.NewWebSocketDialerIPv4First(wsHandshakeTimeout, s.resolver)
 	ws, resp, err := wsDialer.Dial(s.signalingURL(), nil)
 	if err != nil {
 		return fmt.Errorf("dial ws: %w", err)

@@ -109,6 +109,7 @@ data class VkTurnDraft(
      * load-balancing (more servers = more total speed). Blank = single server. freeturn core only.
      */
     val extraFreeturnUris: String = "",
+    val vkAutoCreateCall: Boolean = true,
 )
 
 /**
@@ -226,6 +227,7 @@ object VkTurnComposer {
                 .split('\n')
                 .map { it.trim() }
                 .filter { it.startsWith("freeturn://", ignoreCase = true) },
+            vkAutoCreateCall = draft.vkAutoCreateCall,
         )
         return vkturn to proxy
     }
@@ -352,6 +354,7 @@ object VkTurnComposer {
                 csqtt = vkturn.csqtt,
                 freeturnMultiServer = vkturn.freeturnMultiServer,
                 extraFreeturnUris = vkturn.extraFreeturnUris.joinToString("\n"),
+                vkAutoCreateCall = vkturn.vkAutoCreateCall,
             )
         }
 
