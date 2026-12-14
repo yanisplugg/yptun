@@ -3,6 +3,7 @@ package org.olcbox.app.ui.features.home.components
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -166,37 +167,49 @@ fun Modifier.dragReorderItem(
         }
         .then(
             if (!enabled) Modifier
-            else Modifier.pointerInput(state, id, sectionIds, twoColumns) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    if (down.type != PointerType.Mouse) return@awaitEachGesture
-                    val slop = viewConfiguration.touchSlop
-                    var started = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            if (started) state.endDrag()
-                            break
-                        }
-                        val delta = change.positionChange()
-                        if (!started) {
-                            val total = change.position - down.position
-                            if (abs(total.y) > slop || (twoColumns && abs(total.x) > slop)) {
-                                started = true
-                                state.startDrag(id, sectionIds, twoColumns)
-                                state.dragBy(total)
+            else Modifier
+                .pointerInput(state, id, sectionIds, twoColumns) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (down.type != PointerType.Mouse) return@awaitEachGesture
+                        val slop = viewConfiguration.touchSlop
+                        var started = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (started) state.endDrag()
+                                break
+                            }
+                            val delta = change.positionChange()
+                            if (!started) {
+                                val total = change.position - down.position
+                                if (abs(total.y) > slop || (twoColumns && abs(total.x) > slop)) {
+                                    started = true
+                                    state.startDrag(id, sectionIds, twoColumns)
+                                    state.dragBy(total)
+                                    change.consume()
+                                }
+                            } else {
+                                if (delta != Offset.Zero) {
+                                    state.dragBy(delta)
+                                }
                                 change.consume()
                             }
-                        } else {
-                            if (delta != Offset.Zero) {
-                                state.dragBy(delta)
-                            }
-                            change.consume()
                         }
                     }
                 }
-            }
+                .pointerInput(state, id, sectionIds, twoColumns) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { state.startDrag(id, sectionIds, twoColumns) },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            state.dragBy(dragAmount)
+                        },
+                        onDragEnd = { state.endDrag() },
+                        onDragCancel = { state.cancelDrag() },
+                    )
+                }
         )
 }
 

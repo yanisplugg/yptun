@@ -43,6 +43,8 @@ import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.SyncDisabled
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
@@ -159,6 +161,8 @@ fun LazyListScope.locationSelectorContent(
     onDeleteFolder: (String) -> Unit = {},
     // Open the "choose folder" picker for the given member keys (move/remove a whole subscription).
     onRequestMoveToFolder: (List<String>) -> Unit = {},
+    reorderMode: Boolean = false,
+    onToggleReorderMode: () -> Unit = {},
     dragReorderState: DragReorderState? = null
 ) {
     if (locations.isEmpty()) {
@@ -218,13 +222,37 @@ fun LazyListScope.locationSelectorContent(
     val customLocations = allCustomLocations.filter { it.storageId !in folderLocIds }
 
     item(key = "configurations-label") {
-        Text(
-            text = org.olcbox.app.ui.i18n.LocalStrings.current.configurations,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 4.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = org.olcbox.app.ui.i18n.LocalStrings.current.configurations,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (locations.size > 1 && !selectionMode) {
+                androidx.compose.material3.TextButton(
+                    onClick = onToggleReorderMode,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Icon(
+                        imageVector = if (reorderMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
+                        contentDescription = if (reorderMode) "Готово" else "Порядок",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (reorderMode) "Готово" else "Порядок",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
     }
 
     // One subscription group (header + rows). A local function so folders can render their member
@@ -365,7 +393,7 @@ fun LazyListScope.locationSelectorContent(
         }
 
         if (!isCollapsed && !isFree) {
-            val reorderIds = if (!isPingSorted) orderedGroup.map { it.storageId } else emptyList()
+            val reorderIds = if (reorderMode && !isPingSorted) orderedGroup.map { it.storageId } else emptyList()
             locationCards(orderedGroup, twoColumns, keyPrefix = "row") { location, cellModifier ->
                 LocationSelectorRow(
                     location = location,
@@ -558,7 +586,7 @@ fun LazyListScope.locationSelectorContent(
                                 val pinIndex = pinnedCustomLocations.indexOf(loc.storageId)
                                 if (pinIndex >= 0) pinIndex else Int.MAX_VALUE
                             }
-                            val memberReorderIds = orderedMemberCustom.map { it.storageId }
+                            val memberReorderIds = if (reorderMode) orderedMemberCustom.map { it.storageId } else emptyList()
                             LocationCardsColumn(orderedMemberCustom, twoColumns) { location, cellModifier ->
                                 LocationSelectorRow(
                                     location = location,
@@ -647,7 +675,7 @@ fun LazyListScope.locationSelectorContent(
             }
         }
 
-        val customReorderIds = if (!customLocationsPingSorted) orderedCustom.map { it.storageId } else emptyList()
+        val customReorderIds = if (reorderMode && !customLocationsPingSorted) orderedCustom.map { it.storageId } else emptyList()
         locationCards(orderedCustom, twoColumns, keyPrefix = "custom-row") { location, cellModifier ->
             LocationSelectorRow(
                 location = location,
@@ -2004,12 +2032,15 @@ private fun LocationSelectorRow(
         { if (selectionMode) latestToggle(location.storageId) else latestSelected(location.storageId) }
     }
     val onSettings = remember(location.storageId) { { latestSettings(location.storageId) } }
-    // Long-press starts/extends the multi-selection.
-    val onLongPress = remember(location.storageId, selectionMode) {
-        { if (selectionMode) latestToggle(location.storageId) else latestStart(location.storageId) }
-    }
-
     val canReorder = dragReorderState != null && sectionIds.size > 1 && !selectionMode
+    // Long-press starts/extends the multi-selection (disabled while reordering so touch hold+drag works).
+    val onLongPress = remember(location.storageId, selectionMode, canReorder) {
+        {
+            if (canReorder) Unit
+            else if (selectionMode) latestToggle(location.storageId)
+            else latestStart(location.storageId)
+        }
+    }
     val itemModifier = if (canReorder) {
         modifier.dragReorderItem(dragReorderState!!, location.storageId, sectionIds, twoColumns, enabled = true)
     } else modifier
