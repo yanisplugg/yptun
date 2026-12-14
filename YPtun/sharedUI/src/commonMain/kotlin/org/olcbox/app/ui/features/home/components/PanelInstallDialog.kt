@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.olcbox.app.GeneratedAppInfo
+import org.olcbox.app.ui.components.SettingsChoiceChips
 import org.olcbox.app.ui.features.locations.components.SshAuthFields
 import org.olcbox.app.vpn.panel.PanelInstallOptions
 import org.olcbox.app.vpn.panel.PanelInstallResult
@@ -60,6 +61,8 @@ internal fun PanelInstallDialog(
     var usePrivateKey by remember { mutableStateOf(false) }
     var privateKey by remember { mutableStateOf("") }
     var keyPassphrase by remember { mutableStateOf("") }
+    var panelPort by remember { mutableStateOf("8081") }
+    var exposePublicly by remember { mutableStateOf(false) }
     var panelUrl by remember { mutableStateOf("") }
     var adminUser by remember { mutableStateOf("admin") }
     var adminPassword by remember { mutableStateOf("") }
@@ -79,7 +82,7 @@ internal fun PanelInstallDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Разворачивает Docker-контейнер Панели YPtun на Debian/Ubuntu VPS (порт 127.0.0.1:8081). " +
+                    "Разворачивает Docker-контейнер Панели YPtun на Debian/Ubuntu VPS. " +
                         "В самой панели в разделе «Серверные части» можно в 1 клик загрузить ядра с GitHub под версию клиента ${GeneratedAppInfo.VERSION}.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -154,15 +157,41 @@ internal fun PanelInstallDialog(
                         onPassphraseChange = { keyPassphrase = it },
                         enabled = !running,
                     )
-                    OutlinedTextField(
-                        value = panelUrl,
-                        onValueChange = { panelUrl = it },
-                        label = { Text("Публичный URL панели (необязательно)") },
-                        placeholder = { Text("https://panel.example.org") },
-                        singleLine = true,
-                        enabled = !running,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = panelPort,
+                            onValueChange = { v -> panelPort = v.filter(Char::isDigit) },
+                            label = { Text("Порт панели") },
+                            singleLine = true,
+                            enabled = !running,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = panelUrl,
+                            onValueChange = { panelUrl = it },
+                            label = { Text("Домен / URL (опц.)") },
+                            placeholder = { Text("https://panel.example.org") },
+                            singleLine = true,
+                            enabled = !running,
+                            modifier = Modifier.weight(2f),
+                        )
+                    }
+                    Text(
+                        "Доступ к панели:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    SettingsChoiceChips(
+                        options = listOf(
+                            false to "Localhost (SSH / Proxy)",
+                            true to "По IP / домену (0.0.0.0)",
+                        ),
+                        selected = exposePublicly,
+                    ) { if (!running) exposePublicly = it }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -215,6 +244,7 @@ internal fun PanelInstallDialog(
                     enabled = !running,
                     onClick = {
                         val parsedPort = sshPort.trim().toIntOrNull() ?: 22
+                        val parsedPanelPort = panelPort.trim().toIntOrNull() ?: 8081
                         error = null
                         logs.clear()
                         running = true
@@ -226,6 +256,8 @@ internal fun PanelInstallDialog(
                                     sshUser = login.trim().ifEmpty { "root" },
                                     sshPassword = if (usePrivateKey) "" else password,
                                     sshPrivateKey = if (usePrivateKey) privateKey else "",
+                                    panelPort = parsedPanelPort,
+                                    exposePublicly = exposePublicly,
                                     panelUrl = panelUrl.trim(),
                                     adminUser = adminUser.trim().ifEmpty { "admin" },
                                     adminPassword = adminPassword,
