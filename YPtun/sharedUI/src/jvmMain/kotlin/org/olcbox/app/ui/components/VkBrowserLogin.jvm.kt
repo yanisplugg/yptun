@@ -44,6 +44,7 @@ internal actual object VkBrowserLogin {
                 "--app=https://vk.com/",
                 "--user-data-dir=${profileDir.absolutePath}",
                 "--remote-debugging-port=$debugPort",
+                "--remote-allow-origins=*",
                 "--window-size=480,740",
                 "--no-first-run",
                 "--no-default-browser-check",
@@ -56,11 +57,11 @@ internal actual object VkBrowserLogin {
                 .apply { redirectOutput(ProcessBuilder.Redirect.DISCARD) }
                 .start()
 
-            val http = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(3))
-                .build()
-
             try {
+                val http = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(3))
+                    .build()
+
                 val wsUrl = waitForDebugTarget(http, debugPort, process)
                     ?: error("Окно браузера закрылось до запуска отладчика")
 
