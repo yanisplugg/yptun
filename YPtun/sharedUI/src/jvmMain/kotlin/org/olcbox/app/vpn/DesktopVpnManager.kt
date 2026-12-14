@@ -944,7 +944,7 @@ class DesktopVpnManager private constructor(
         val active = locationsRepository.getActiveLocation()
         val location = active?.location?.normalized()
 
-        if (location == null || !location.isComplete()) {
+        if (location == null || !location.isComplete(vkAccountAuthorized)) {
             setStatus(VpnStatus.Error("No active location"))
             addLog("Add a valid location before starting desktop proxy")
             return

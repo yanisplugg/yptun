@@ -915,9 +915,10 @@ class OlcboxVpnService : VpnService() {
         updateNotification(ns.autoConnectSearching)
         autoConnectJob = scope.launch {
             val bundle = runCatching { repository.getBundle() }.getOrNull()
+            val vkAuthorized = loadAppBehavior().hasVkAccountSession()
             val candidates = bundle?.locations
                 ?.map { it.storageId to it.location.normalized() }
-                ?.filter { it.second.isComplete() }
+                ?.filter { it.second.isComplete(vkAuthorized) }
                 .orEmpty()
             if (candidates.isEmpty()) {
                 addLog("Auto-connect: no ready locations")
@@ -1010,7 +1011,8 @@ class OlcboxVpnService : VpnService() {
 
                     val active = repository.getActiveLocation()
                     val location = active?.location?.normalized()
-                    if (location == null || !location.isComplete()) {
+                    val vkAuthorized = loadAppBehavior().hasVkAccountSession()
+                    if (location == null || !location.isComplete(vkAuthorized)) {
                         setStatus(VpnStatus.Error("No active location"))
                         updateNotification(ns.notifAddLocation)
                         stopTransportProcesses(closeTun = true, waitForSocksPort = false)
