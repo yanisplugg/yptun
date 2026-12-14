@@ -302,6 +302,9 @@ Standing on the shoulders of giants:
 
 ## Code signing policy
 
+> [!NOTE]
+> SignPath Foundation onboarding is currently in review/setup; until the production certificate is issued, Windows builds are published unsigned.
+
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 Signed are the Windows installer and portable built by [GitHub Actions](.github/workflows/windows-desktop.yml) from this repository.
 
