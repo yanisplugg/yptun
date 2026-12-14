@@ -23,10 +23,10 @@ private val androidEmojiFamily: FontFamily? by lazy {
             return null
         }
 
-        val bytes = loadFontBytes("fonts/NotoColorEmoji.ttf")
-            ?: loadFontBytes("fonts/TwemojiMozilla.ttf")
+        val bytes = loadFontBytes("fonts/TwemojiMozilla.ttf")
+            ?: loadFontBytes("fonts/NotoColorEmoji.ttf")
             ?: return@runCatching null
-        FontFamily(Font(identity = "NotoColorEmoji", data = bytes))
+        FontFamily(Font(identity = "EmojiFont", data = bytes))
     }.getOrNull()
 }
 
