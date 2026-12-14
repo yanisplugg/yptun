@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 72" width="400" height="72" role="img" aria-label="QuoFortPost Protocols">
+  <title>QuoFortPost Protocols</title>
+  <g transform="translate(4 4) scale(1)">
+    <path d="M32 5.5 53.5 13.6v16.7c0 13.2-8.7 22.8-21.5 28.7C19.2 53.1 10.5 43.5 10.5 30.3V13.6z" fill="#2bc4d9" fill-opacity=".12" stroke="#2bc4d9" stroke-width="3.5" stroke-linejoin="round"/>
+    <circle cx="31.5" cy="29" r="10.5" stroke="#52d5e6" stroke-width="4.4" fill="none"/>
+    <path d="M34.5 33l9 9.500" stroke="#52d5e6" stroke-width="4.4" stroke-linecap="round"/>
+  </g>
+  <text x="84" y="35" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="-0.6" fill="#f5f6f8">QuoFortPost</text>
+  <text x="85" y="58" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="400" letter-spacing="2.2" fill="#2bc4d9">Protocols</text>
+</svg>

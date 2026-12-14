@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import bars, meter, spark, ring with context %}
+{% block body %}
+<div class="page-head overview-head">
+  <div><h1>Обзор сети<span class="heading-dot" aria-hidden="true">.</span></h1><p class="lead">Вся инфраструктура. В одном пространстве.</p></div>
+  <a class="btn" href="/admin/servers">{{ icon('plus', 17) }}Добавить сервер</a>
+</div>
+<div class="metric-grid">
+  <a class="metric-tile motion-tile" href="/admin/users">
+    <span class="tile-deco" aria-hidden="true">{{ icon('users', 132) }}</span>
+    <div class="metric-label">{{ icon('users', 18) }}Пользователи{{ icon('chevron-right', 14) }}</div>
+    <strong data-count>{{ d.users }}</strong><div class="metric-foot"><span class="live-dot"></span>{{ d.online_users }} в сети</div>
+  </a>
+  <a class="metric-tile motion-tile" href="/admin/servers">
+    <span class="tile-deco" aria-hidden="true">{{ icon('server', 132) }}</span>
+    {{ ring((d.servers_online * 100 / d.servers_total) if d.servers_total else 0) }}
+    <div class="metric-label">{{ icon('server', 18) }}Серверы{{ icon('chevron-right', 14) }}</div>
+    <strong data-count>{{ d.servers_online }}<small> / {{ d.servers_total }}</small></strong><div class="metric-foot">На связи сейчас</div>
+  </a>
+  <div class="metric-tile motion-tile">
+    <span class="tile-deco" aria-hidden="true">{{ icon('pulse', 132) }}</span>
+    {% if d.series %}{{ spark(d.series) }}{% endif %}
+    <div class="metric-label">{{ icon('pulse', 18) }}Трафик сегодня</div>
+    <strong>{{ fb(d.today) }}</strong><div class="metric-foot">Суммарно по всем узлам</div>
+  </div>
+  <a class="metric-tile metric-accent motion-tile" href="/admin/audit">
+    <span class="tile-deco" aria-hidden="true">{{ icon('log', 132) }}</span>
+    <div class="metric-label">{{ icon('log', 18) }}Операции{{ icon('chevron-right', 14) }}</div>
+    <strong data-count>{{ stats.ops }}</strong><div class="metric-foot">За последние 24 часа</div>
+  </a>
+</div>
+<div class="overview-grid">
+  <section class="card traffic-tile">
+    <div class="tile-heading"><h2>Трафик сети</h2><span class="period-label">Последние 14 дней</span></div>
+    <div class="traffic-totals"><div><span>За 7 дней</span><strong>{{ fb(d.week) }}</strong></div><div><span>За текущий месяц</span><strong>{{ fb(d.month) }}</strong></div><div><span>Учтено у пользователей</span><strong>{{ fb(d.used_total) }}</strong></div></div>
+    {{ bars(d.series, 170) }}
+  </section>
+  <section class="card audience-tile">
+    <div class="tile-heading"><h2>Подписки</h2><a class="text-link" href="/admin/users">Все {{ icon('chevron-right', 14) }}</a></div>
+    {% set total = d.counts.active + d.counts.limited + d.counts.expired + d.counts.disabled %}
+    <div class="audience-top"><div class="audience-total"><strong data-count>{{ d.counts.active }}</strong><span>активных подписок</span></div>
+      {% if total %}<svg class="donut" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="dt" cx="32" cy="32" r="26"/>
+        {%- set acc = namespace(v=0) -%}{%- for key in ['active','limited','expired','disabled'] -%}{%- set len = d.counts[key] * 163.36 / total -%}
+        {%- if len > 0 -%}<circle class="ds status-{{ key }}" cx="32" cy="32" r="26" style="stroke:currentColor;stroke-dasharray:{{ ([len - 2, 0]|max)|round(2) }} {{ (163.36 - len + 2)|round(2) }};stroke-dashoffset:{{ (-acc.v)|round(2) }}"/>{%- endif -%}{%- set acc.v = acc.v + len -%}{%- endfor -%}</svg>{% endif %}</div>
+    <div class="status-track" aria-hidden="true">
+      {% if total %}{% for key in ['active','limited','expired','disabled'] %}<i class="status-{{ key }}" style="flex:{{ d.counts[key] }}"></i>{% endfor %}{% endif %}
+    </div>
+    <div class="status-list">
+      {% for key,label in [('active','Активны'),('limited','Исчерпан лимит'),('expired','Срок истёк'),('disabled','Отключены')] %}
+      <a href="/admin/users?status={{ key }}"><i class="status-{{ key }}"></i><span>{{ label }}</span><b>{{ d.counts[key] }}</b>{{ icon('chevron-right', 13) }}</a>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+<section class="card servers-tile">
+  <div class="tile-heading"><h2>Серверы <span class="count-label">{{ d.servers_total }}</span></h2><a class="text-link" href="/admin/servers">Управление {{ icon('chevron-right', 14) }}</a></div>
+  {% if not d.servers %}
+    <div class="server-empty"><div class="empty-orbit" aria-hidden="true">{{ icon('server', 26) }}</div><div><h3>Подключите первый сервер</h3><p>Здесь появятся состояние, нагрузка и трафик ваших узлов.</p></div><a class="btn ghost sm" href="/admin/servers">{{ icon('plus', 15) }}Добавить</a></div>
+  {% else %}
+  <div class="tablewrap"><table><thead><tr><th>Сервер</th><th>Протоколы</th><th>Связь</th><th>Процессор</th><th>Память</th><th>Работает</th><th>Подключений</th><th>Трафик за месяц</th></tr></thead>
+  <tbody>{% for n in d.servers %}{% set s = n.stats %}
+    <tr><td><a href="/admin/servers/{{ n.id }}">{% if n.country %}<span class="cc" role="img" title="{{ n.country }}" aria-label="{{ n.country }}">{{ n.country|flag }}</span> {% endif %}{{ n.name }}</a><br><small class="mono dim">{{ n.host }}</small></td>
+    <td>{% for p in n.protocols %}<span class="chip {{ '' if p.enabled else 'off' }}"><i class="dot {{ {'running':'ok','failed':'bad'}.get(p.service, '') }}"></i>{{ p.label }}</span> {% else %}<small class="dim">нет</small>{% endfor %}</td>
+    <td>{% if not n.enabled %}<span class="badge bad">выключен</span>{% elif n.online %}<span class="badge ok">на связи</span>{% else %}<span class="badge warn">{{ 'нет ответа' if n.last_seen else 'агента нет' }}</span>{% endif %}<br><small class="dim">{{ ago(n.last_seen) }}</small></td>
+    <td style="min-width:100px">{% if s.cpu is defined %}{{ meter(s.cpu) }}<small class="mono dim">{{ s.cpu|num }}%</small>{% else %}<small class="dim">—</small>{% endif %}</td>
+    <td style="min-width:110px">{% if s.mem_total %}{{ meter(s.mem_used * 100 // s.mem_total) }}<small class="mono dim">{{ fb(s.mem_used) }} / {{ fb(s.mem_total) }}</small>{% else %}<small class="dim">—</small>{% endif %}</td>
+    <td class="mono">{{ hs(s.uptime) if s.uptime else '—' }}</td><td class="mono">{{ n.conns }}</td>
+    <td class="mono">{{ fb(n.traffic_used_bytes) }}{% if n.traffic_limit_bytes %}<small class="dim"> / {{ fb(n.traffic_limit_bytes) }}</small>{% endif %}</td></tr>
+  {% endfor %}</tbody></table></div>
+  {% endif %}
+</section>
+<div class="overview-grid overview-bottom">
+  <section class="card">
+    <div class="tile-heading"><h2>Последние операции</h2><a class="text-link" href="/admin/audit">Журнал {{ icon('chevron-right', 14) }}</a></div>
+    {% if not audit %}<div class="quiet-empty">{{ icon('log', 20) }}Здесь появится история действий в панели</div>{% else %}
+    <div class="tablewrap"><table><thead><tr><th>Время</th><th>Кто</th><th>Действие</th><th>Итог</th></tr></thead><tbody>
+    {% for r in audit %}<tr><td class="mono dim">{{ r.ts|dm }}</td><td>{{ r.actor }}</td><td>{{ r.action }}</td><td><span class="badge {{ 'ok' if r.result=='ok' else 'bad' }}">{{ 'ок' if r.result=='ok' else 'ошибка' }}</span></td></tr>{% endfor %}
+    </tbody></table></div>{% endif %}
+  </section>
+  <section class="card">
+    <div class="tile-heading"><h2>Ближайшие платежи</h2><a class="text-link" href="/admin/billing" aria-label="Открыть биллинг">{{ icon('chevron-right', 16) }}</a></div>
+    {% if not d.bills %}<div class="quiet-empty">{{ icon('wallet', 20) }}Запланированных платежей нет</div>{% else %}
+    <div class="tablewrap"><table><tbody>{% for b in d.bills %}<tr><td>{{ b.pname }}<br><small class="dim">{{ b.nname or b.name }}</small></td><td class="mono">{{ b.next_billing_at|d }}</td><td class="mono">{{ b.amount|num }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  </section>
+</div>
+{% endblock %}

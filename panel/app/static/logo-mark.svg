@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" fill="none" role="img" aria-label="YPtun Panel">
+  <title>YPtun Panel</title>
+  <path d="M32 5.5 53.5 13.6v16.7c0 13.2-8.7 22.8-21.5 28.7C19.2 53.1 10.5 43.5 10.5 30.3V13.6z" fill="#fff" fill-opacity=".12" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>
+  <circle cx="31.5" cy="29" r="10.5" stroke="#fff" stroke-width="4.4"/>
+  <path d="M34.5 33l9 9.5" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/>
+</svg>

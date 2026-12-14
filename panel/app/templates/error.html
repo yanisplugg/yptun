@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_icons.html" import icon, logo %}{% block title %}{{ title }} — YPtun Panel{% endblock %}{% block body %}
+<div class="login-wrap"><div class="scene" aria-hidden="true"><span class="ring-big"><i></i></span><span class="sh s1"><i></i></span><span class="sh s2"><i></i></span><span class="sh s3"><i></i></span></div><div class="login err-page">
+  <div class="mark err {{ 'warn' if status >= 500 }}">{{ icon('alert', 22) }}</div>
+  <div class="err-code mono">{{ status }}</div>
+  <h1>{{ title }}</h1>
+  <p class="lead">{{ text }}</p>
+  {% if status == 500 and code %}<div class="err-id"><span class="dim">Код ошибки</span><code>{{ code }}</code><button type="button" class="ghost sm" data-copy="{{ code }}" aria-label="Копировать код">{{ icon('copy', 14) }}</button></div>
+  <p class="hint" style="margin:10px 0 0">Подробности записаны в журнал панели под этим кодом: по нему администратор быстро найдёт причину. {% if detail %}Тип сбоя: <span class="mono">{{ detail }}</span>.{% endif %}</p>{% endif %}
+  <div class="modal-foot" style="justify-content:center"><button type="button" class="ghost" onclick="history.length>1?history.back():location.href='/admin/'">Назад</button><a class="btn" href="/admin/">На главную</a></div>
+</div></div>{% endblock %}
