@@ -53,7 +53,7 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 | **olcRTC (Ghostlane) v0.17.0** | Added **DION** (`vp8channel`) and **Kontur Talk** (`datachannel`) providers (#98). |
 | **qWDTT 1.5.1 & free-turn-proxy 5.1.0** | Added **Voice + video (unified)** RTP camouflage, VK Teams / VK Calls provider selector (#102), guest VK WorkSpace mode, and `qWDTT` Raw SOCKS5 `netstack` → `Dispatcher` fix. |
 | **Client-side VPS management** | Restart, reinstall/update, and uninstall controls across all 8 self-hosted server installers (#100). |
-| **iOS NetworkExtension & TestFlight** | Native Swift/Rust `NEPacketTunnelProvider` tuned for iOS 50 MiB Jetsam limits, `NEProvider.defaultPath` + sleep-wake recovery for Wi-Fi ↔ LTE stability, MasterDNS Smart Pool, OpenVPN & AmneziaWG 1.5/2.0. |
+| **iOS NetworkExtension & TestFlight** | Native Swift/Rust `NEPacketTunnelProvider` tuned for iOS 50 MiB Jetsam limits, `NWPathMonitor` + sleep-wake recovery for Wi-Fi ↔ LTE stability, qWDTT (`VK Teams / VK Calls`, Raw mode), MasterDNS Smart Pool, OpenVPN, AmneziaWG 1.5/2.0, and an optional APNs/system-traffic routing toggle for allow-list networks. |
 | **Platform fixes & routing** | Desktop embedded VK session helper, Android Split Tunneling auto-pruning of uninstalled apps (#99), Ubuntu 24.04 `.deb` `libjpeg62-turbo` fix (#103), and Xray `geosite:`/`geoip:` selector sanitization. |
 
 ---
@@ -112,6 +112,10 @@ Grab the latest signed APK from the **[releases page](https://github.com/yanispl
 
 Minimum is **Android 6.0** (API 23).
 
+### iOS (TestFlight)
+
+The **iOS 16.0+** client is developed on the `feat/testflight-deploy` branch and distributed via **Apple TestFlight**. It runs a native `NEPacketTunnelProvider` (Swift + Rust FFI + unified `Coreapi.xcframework`) supporting Xray (VLESS / Reality / XHTTP), sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0), qWDTT (WireGuard & Raw, VK Teams / VK Calls), FreeTurn, Turnable, Mieru, TrustTunnel, and MasterDNS. See [docs/ios.md](docs/ios.md) for architecture and build details.
+
 ---
 
 ## Permissions and why they are needed
@@ -140,6 +144,15 @@ YPtun asks only for what a specific feature cannot work without. Camera, notific
 | **Administrator** (UAC) | Only for "Tunnel" mode: creating the network adapter (wintun) and adding routes. The prompt appears once at launch when that mode is selected. "Proxy" mode needs no administrator rights. |
 | **System proxy** | In "Proxy" mode the app sets the Windows proxy for the current user and restores the previous settings on disconnect. If the app crashed, the leftover proxy is removed on the next launch. |
 | **Process list** | Per-process split tunneling — and detecting another running VPN client that breaks the connection. The app offers to close it but never terminates anything without your consent. |
+
+### iOS
+
+| Permission | Why |
+|---|---|
+| **VPN Configuration** (`NETunnelProviderManager`) | System "Allow VPN Configuration" prompt on first connect. Required to run the native `NEPacketTunnelProvider`. |
+| **App Group** (`group.org.yptun.app`) | Local IPC and settings/log sync between the host app and Packet Tunnel Extension. Data never leaves the device. |
+| **Camera** (`NSCameraUsageDescription`) | QR code scanner for importing servers. Requested only when opening the scanner; frames are processed locally on-device. |
+| **System Browser** (`SFSafariViewController`) | Optional VK session auth for VK-TURN; no hidden WebViews and no credential capture. |
 
 ### What the app contacts besides your servers
 

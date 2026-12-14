@@ -56,7 +56,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 | **olcRTC (Ghostlane) v0.17.0** | Добавлены провайдеры **DION** (`vp8channel`) и **Контур Толк** (`datachannel`) (#98). |
 | **qWDTT 1.5.1 и free-turn-proxy 5.1.0** | Режим маскировки **«Голос + видео (unified)»**, выбор провайдера VK Teams / VK Calls (#102), гостевой VK WorkSpace и исправление `qWDTT` Raw SOCKS5 (`netstack` → `Dispatcher`). |
 | **Управление сервером с клиента** | Кнопки перезагрузки, обновления/переустановки и удаления с VPS для всех 8 серверных движков (#100). |
-| **iOS (TestFlight)** | Нативный `NEPacketTunnelProvider` под лимит 50 МБ Jetsam, `NEProvider.defaultPath` + детектор сна для стабильного Wi-Fi ↔ LTE, MasterDNS Smart Pool, OpenVPN и AmneziaWG 1.5/2.0. |
+| **iOS (TestFlight)** | Нативный `NEPacketTunnelProvider` под лимит 50 МБ Jetsam, `NWPathMonitor` + детектор сна для стабильного Wi-Fi ↔ LTE, qWDTT (`VK Teams / VK Calls`, Raw-режим), MasterDNS Smart Pool, OpenVPN, AmneziaWG 1.5/2.0 и тумблер маршрутизации пушей Apple (APNs) для сетей с белыми списками. |
 | **Платформы и исправления** | Встроенный мини-браузер VK-авторизации на ПК, автоочистка удалённых приложений в Split Tunneling на Android (#99), фикс `libjpeg62-turbo` для `.deb` на Ubuntu 24.04 (#103) и санитайзер `geosite:`/`geoip:` в Xray. |
 
 ---
@@ -116,6 +116,10 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 Минимум — **Android 6.0** (API 23).
 
+### iOS (TestFlight)
+
+Клиент для **iOS 16.0+** развивается на ветке `feat/testflight-deploy` и распространяется через **Apple TestFlight**. Работает через нативный `NEPacketTunnelProvider` (Swift + Rust FFI + единый `Coreapi.xcframework`) с поддержкой Xray (VLESS / Reality / XHTTP), sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0), qWDTT (WireGuard и Raw, VK Teams / VK Calls), FreeTurn, Turnable, Mieru, TrustTunnel и MasterDNS. Подробности архитектуры и сборки — в [docs/ios.md](docs/ios.md).
+
 ---
 
 ## Разрешения и зачем они нужны
@@ -144,6 +148,15 @@ YPtun запрашивает только то, без чего не работ�
 | **Администратор** (UAC) | Только для режима «Туннель»: создать сетевой адаптер (wintun) и прописать маршруты. Запрос появляется один раз при запуске, если выбран этот режим. В режиме «Прокси» права администратора не нужны. |
 | **Системный прокси** | В режиме «Прокси» приложение прописывает прокси Windows для текущего пользователя и возвращает прежние настройки при отключении. Если приложение упало, оставшийся прокси убирается при следующем запуске. |
 | **Список процессов** | Разделение по процессам — и поиск другого запущенного VPN-клиента, который мешает подключению. Закрыть его приложение предложит, но без вашего согласия ничего не завершает. |
+
+### iOS
+
+| Разрешение | Зачем |
+|---|---|
+| **Конфигурация VPN** (`NETunnelProviderManager`) | Системный запрос «Разрешить добавление конфигураций VPN» при первом подключении. Нужен для запуска нативного `NEPacketTunnelProvider`. |
+| **App Group** (`group.org.yptun.app`) | Локальный обмен настройками, логами и статусом между основным приложением и сетевым расширением. Данные не покидают устройство. |
+| **Камера** (`NSCameraUsageDescription`) | Сканер QR-кодов для импорта серверов. Запрашивается только при открытии сканера; обработка идёт локально на устройстве. |
+| **Системный браузер** (`SFSafariViewController`) | Необязательный вход в сессию VK при использовании VK-TURN; приложение не использует скрытые WebView и не перехватывает пароли. |
 
 ### Куда приложение обращается, кроме ваших серверов
 
