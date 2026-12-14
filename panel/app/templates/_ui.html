@@ -1,0 +1,26 @@
+{% macro bars(series, h=150) -%}
+{% set g = chart(series, 600, h) %}
+<div class="chartbox" data-chart='{{ series|tojson }}'><span class="ymax">{{ fb(g.max) if g.max > 1 else '0' }}</span>
+<svg class="chart" viewBox="0 0 600 {{ h }}" preserveAspectRatio="none" role="img" aria-label="Трафик по дням">
+{% for k in (1, 2, 3) %}<line x1="0" x2="600" y1="{{ (h * k / 4)|round(1) }}" y2="{{ (h * k / 4)|round(1) }}"/>{% endfor %}
+<path class="a" d="{{ g.out_fill }}" fill="url(#gOut)"/><path class="a" d="{{ g.in_fill }}" fill="url(#gIn)"/>
+<path class="ln o" pathLength="1" d="{{ g.out }}"/><path class="ln i" pathLength="1" d="{{ g.in }}"/></svg>
+<div class="chart-x"><span>{{ series[0].day[8:] }}.{{ series[0].day[5:7] }}</span><span>{{ series[series|length // 2].day[8:] }}.{{ series[series|length // 2].day[5:7] }}</span><span>{{ series[-1].day[8:] }}.{{ series[-1].day[5:7] }}</span></div>
+<div class="cline"></div><div class="ctip"></div></div>
+<div class="legend"><span><i style="background:var(--accent)"></i>получено</span><span><i style="background:var(--chart-out)"></i>отдано</span></div>
+{%- endmacro %}
+{% macro upd_bar(sv) -%}{% if sv.agent_upd %}<div class="updbar" data-upd title="{{ sv.agent_upd.text }}"><div class="bar"><i style="width:{{ sv.agent_upd.pct }}%"></i></div><small class="dim">{{ sv.agent_upd.text }}</small></div>{% endif %}{%- endmacro %}
+{% macro meter(pct, label='') -%}<div class="bar {{ 'full' if pct>=90 else 'mid' if pct>=70 }}" title="{{ label }}"><i style="width:{{ [pct,100]|min }}%"></i></div>{%- endmacro %}
+
+{% macro spark(series, w=120, h=44) -%}
+{% set ns = namespace(v=[], m=1) %}{% for s in series %}{% set t = s['in'] + s['out'] %}{% set ns.v = ns.v + [t] %}{% if t > ns.m %}{% set ns.m = t %}{% endif %}{% endfor %}
+{% set n = [ns.v|length - 1, 1]|max %}
+<svg class="spark" viewBox="0 0 {{ w }} {{ h }}" preserveAspectRatio="none" aria-hidden="true" focusable="false" style="color:rgb(var(--h))">
+{%- set pts = namespace(d='', last_x=0, last_y=0) -%}
+{%- for t in ns.v -%}{%- set x = (loop.index0 * w / n)|round(1) -%}{%- set y = (h - 4 - (t / ns.m) * (h - 10))|round(1) -%}
+{%- set pts.d = pts.d ~ ('M' if loop.first else 'L') ~ x ~ ' ' ~ y ~ ' ' -%}{%- set pts.last_x = x -%}{%- set pts.last_y = y -%}{%- endfor -%}
+<path class="sa" d="{{ pts.d }}L{{ w }} {{ h }} L0 {{ h }} Z"/><path class="sl" pathLength="1" d="{{ pts.d }}"/></svg>
+{%- endmacro %}
+{% macro ring(pct) -%}
+<svg class="ring" viewBox="0 0 54 54" aria-hidden="true" focusable="false"><circle class="rt" cx="27" cy="27" r="16"/><circle class="rv" cx="27" cy="27" r="16" style="stroke-dashoffset:{{ (100.5 * (1 - ([pct,100]|min / 100)))|round(1) }}"/></svg>
+{%- endmacro %}

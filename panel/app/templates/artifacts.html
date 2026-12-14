@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
+<div class="page-head"><div><h1>Серверные части</h1><p class="lead">Файлы, которые агент скачивает на узел при установке</p></div></div>
+<div class="card fade"><h3>Что нужно загрузить</h3>
+<p class="dim">Имя файла: <span class="mono">имя-linux-архитектура.gz</span>, например <span class="mono">snolc-server-linux-amd64.gz</span>. Агент проверит контрольную сумму и распакует файл.</p>
+<div class="tablewrap"><table><thead><tr><th>Протокол</th><th>Префикс файла</th><th>Сеть</th></tr></thead>
+{% for proto, art, net in wanted %}<tr><td>{{ proto }}</td><td class="mono">{{ art }}-linux-amd64.gz, {{ art }}-linux-arm64.gz</td><td>{{ net|upper }}</td></tr>{% endfor %}</table></div>
+<p class="hint" style="margin-top:12px">TrustTunnel: для каскада нужен ещё файл клиента <span class="mono">trusttunnel-endpoint-client-linux-amd64.gz</span> (клиент TrustTunnel, он запускается на сервере входа). Порт TrustTunnel занимает и TCP, и UDP.</p></div>
+<div class="card fade"><h3>Загруженные файлы</h3>
+{% if not items %}<div class="empty">{{ icon('inbox', 28) }}<div>Файлов пока нет</div></div>{% else %}
+<div class="tablewrap"><table><thead><tr><th>Файл</th><th>Размер</th><th>SHA-256</th></tr></thead>{% for x in items %}<tr><td class="mono">{{ x.name }}</td><td class="mono">{{ (x.size / 1048576)|round(2) }} МБ</td><td class="mono dim">{{ x.sha256[:16] }}…</td></tr>{% endfor %}</table></div>{% endif %}</div>
+<div class="card fade"><h3>Обновить на узлах</h3>
+<p class="dim">Загрузили новый файл ниже — нажмите «Обновить»: агент скачает его (если контрольная сумма изменилась), заменит файл и перезапустит службу узла. Настройки и ключи остаются. Остановленные и выключенные узлы пропускаются.</p>
+{% if not nodes %}<div class="empty">{{ icon('inbox', 28) }}<div>Узлов с серверной частью пока нет</div></div>{% else %}
+<div class="tablewrap"><table><thead><tr><th>Узел</th><th>Сервер</th><th>Протокол</th><th>Служба</th><th></th></tr></thead>
+{% for n in nodes %}<tr><td><a href="/admin/nodes/{{ n.id }}">{{ n.name }}</a></td><td>{{ n.server_name }}</td><td><span class="badge acc plain">{{ n.protocol }}</span></td>
+<td>{% if n.install != 'installed' %}<small class="dim">не установлена</small>{% else %}<span class="badge {{ {'running':'ok','failed':'bad'}.get(n.service, 'warn') }}">{{ {'running':'работает','stopped':'остановлена','failed':'сбой','unknown':'неизвестно'}.get(n.service, n.service) }}</span>{% if n.desired != 'running' or not n.enabled %} <small class="dim">остановлен вручную</small>{% endif %}{% endif %}</td>
+<td style="text-align:right">{% if role == 'admin' and n.install == 'installed' and n.desired == 'running' and n.enabled %}<form method="post" action="/admin/parts/update" style="margin:0" onsubmit="return confirm('Обновить серверную часть узла {{ n.name }}? Служба перезапустится.')"><input type="hidden" name="node_id" value="{{ n.id }}"><button class="ghost sm">{{ icon('refresh', 14) }}Обновить</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+{% if role == 'admin' %}<form method="post" action="/admin/parts/update" style="margin-top:12px" onsubmit="return confirm('Обновить серверную часть на ВСЕХ работающих узлах? Каждая служба перезапустится.')"><button class="ghost">{{ icon('refresh', 16) }}Обновить на всех узлах</button></form>{% endif %}{% endif %}</div>
+{% if role == 'admin' %}<div class="card fade"><h3>Загрузить с GitHub (YPtun v{{ panel_version }})</h3>
+<p class="dim">Автоматически скачивает Linux-ядра из релиза GitHub, соответствующего версии панели (<span class="mono">v{{ panel_version }}</span>, либо последний доступный релиз).</p>
+<form method="post" action="/admin/artifacts/sync-github" class="inline" style="flex-wrap:wrap;gap:10px">
+<input type="text" name="tag" placeholder="Тег (по умолчанию v{{ panel_version }})" value="v{{ panel_version }}" aria-label="Тег релиза">
+<select name="arch" aria-label="Архитектура"><option value="all">amd64 + arm64</option><option value="amd64">Только amd64</option><option value="arm64">Только arm64</option></select>
+<button>{{ icon('refresh', 16) }}Загрузить с GitHub</button>
+</form></div>
+<div class="card fade"><h3>Загрузить файл вручную</h3>
+<form method="post" action="/admin/artifacts" enctype="multipart/form-data" class="inline"><input type="file" name="file" required aria-label="Файл"><button>{{ icon('plus', 16) }}Загрузить</button></form>
+<p class="hint">Файлы получайте из доверенных источников: агент запускает их на узле от служебного пользователя.</p></div>{% endif %}{% endblock %}

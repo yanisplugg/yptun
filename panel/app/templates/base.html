@@ -1,0 +1,59 @@
+{% from "_icons.html" import icon, brand_logo %}<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<script>try{var t=localStorage.getItem("yptun-theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/static/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><title>{% block title %}YPtun Panel{% endblock %}</title>
+<link rel="preload" href="/static/fonts/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/fonts.css?v=2"><link rel="stylesheet" href="/static/panel.css?v=35"><link rel="stylesheet" href="/static/motion.css?v=3"></head><body><div class="ambient" aria-hidden="true"><div class="amb amb-grid"></div><div class="amb amb-blue"><i></i></div><div class="amb amb-violet"><i></i></div><div class="amb amb-cyan"><i></i></div><div class="amb amb-rose"><i></i></div><div class="amb amb-dots-a"></div><div class="amb amb-dots-b"></div><div class="amb amb-cursor"></div><div class="amb amb-noise"></div></div><div class="loadbar"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="gIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.4"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient>
+<linearGradient id="gOut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--chart-out);stop-opacity:.3"/><stop offset="1" style="stop-color:var(--chart-out);stop-opacity:0"/></linearGradient>
+<linearGradient id="gSpark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs></svg>
+{% if a %}
+{% set p = request.url.path %}
+<header class="topbar"><button type="button" class="icon-btn" data-menu aria-controls="side" aria-expanded="false" aria-label="Открыть меню">{{ icon('menu', 24) }}</button>
+  <div class="mark">{{ brand_logo(brand_logo_url, 30) }}</div><b>YPtun Panel</b></header>
+<div class="scrim" data-menu></div>
+<aside class="side" id="side">
+  <div class="brand"><div class="mark">{{ brand_logo(brand_logo_url, 38) }}</div><div><b>YPtun Panel</b><small>Панель управления</small></div></div>
+  <button type="button" class="cmdk-btn" data-cmdk-open aria-label="Быстрый переход">{{ icon('search', 16) }}<span>Быстрый переход</span></button>
+  <span class="nav-label">Основное</span>
+  <a class="nav {{ 'on' if p == '/admin/' }}" href="/admin/">{% if p == '/admin/' %}<i class="pill"></i>{% endif %}{{ icon('grid') }}Обзор</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/users') }}" href="/admin/users">{% if p.startswith('/admin/users') %}<i class="pill"></i>{% endif %}{{ icon('users') }}Пользователи</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/groups') }}" href="/admin/groups">{% if p.startswith('/admin/groups') %}<i class="pill"></i>{% endif %}{{ icon('layers') }}Группы</a>
+  <span class="nav-label">Инфраструктура</span>
+  <a class="nav {{ 'on' if p.startswith('/admin/servers') or p.startswith('/admin/nodes') }}" href="/admin/servers">{% if p.startswith('/admin/servers') or p.startswith('/admin/nodes') %}<i class="pill"></i>{% endif %}{{ icon('server') }}Серверы</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/cascades') }}" href="/admin/cascades">{% if p.startswith('/admin/cascades') %}<i class="pill"></i>{% endif %}{{ icon('refresh') }}Каскады</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/hosts') }}" href="/admin/hosts">{% if p.startswith('/admin/hosts') %}<i class="pill"></i>{% endif %}{{ icon('globe') }}Хосты</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/subscription') }}" href="/admin/subscription">{% if p.startswith('/admin/subscription') %}<i class="pill"></i>{% endif %}{{ icon('sliders') }}Подписка</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/billing') }}" href="/admin/billing">{% if p.startswith('/admin/billing') %}<i class="pill"></i>{% endif %}{{ icon('wallet') }}Биллинг</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/artifacts') }}" href="/admin/artifacts">{% if p.startswith('/admin/artifacts') %}<i class="pill"></i>{% endif %}{{ icon('inbox') }}Серверные части</a>
+  <span class="nav-label">Система</span>
+  <a class="nav {{ 'on' if p.startswith('/admin/audit') }}" href="/admin/audit">{% if p.startswith('/admin/audit') %}<i class="pill"></i>{% endif %}{{ icon('log') }}Журнал аудита</a>
+  {% if role == 'admin' %}<a class="nav {{ 'on' if p.startswith('/admin/notifications') }}" href="/admin/notifications">{% if p.startswith('/admin/notifications') %}<i class="pill"></i>{% endif %}{{ icon('bell') }}Уведомления</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/tokens') }}" href="/admin/tokens">{% if p.startswith('/admin/tokens') %}<i class="pill"></i>{% endif %}{{ icon('key') }}API-токены</a>
+  <a class="nav {{ 'on' if p.startswith('/admin/admins') }}" href="/admin/admins">{% if p.startswith('/admin/admins') %}<i class="pill"></i>{% endif %}{{ icon('lock') }}Администраторы</a>{% endif %}
+  <a class="nav {{ 'on' if p.startswith('/admin/profile') }}" href="/admin/profile">{% if p.startswith('/admin/profile') %}<i class="pill"></i>{% endif %}{{ icon('user') }}Мой профиль</a>
+  <div class="me"><div class="avatar" aria-hidden="true">{{ a.login[:1] }}</div><div class="who"><b>{{ a.login }}</b><small>{{ 'администратор' if role == 'admin' else 'оператор' }}</small></div>
+    <form method="post" action="/admin/logout" style="margin:0"><button class="icon-btn" title="Выйти" aria-label="Выйти">{{ icon('logout') }}</button></form></div>
+</aside>
+<nav class="tabbar" aria-label="Быстрые разделы">
+  <a class="{{ 'on' if p == '/admin/' }}" href="/admin/">{% if p == '/admin/' %}<i class="pill"></i>{% endif %}{{ icon('grid', 22) }}Обзор</a>
+  <a class="{{ 'on' if p.startswith('/admin/users') }}" href="/admin/users">{% if p.startswith('/admin/users') %}<i class="pill"></i>{% endif %}{{ icon('users', 22) }}Люди</a>
+  <a class="{{ 'on' if p.startswith('/admin/servers') or p.startswith('/admin/nodes') }}" href="/admin/servers">{% if p.startswith('/admin/servers') or p.startswith('/admin/nodes') %}<i class="pill"></i>{% endif %}{{ icon('server', 22) }}Серверы</a>
+  <button type="button" data-menu aria-controls="side" aria-expanded="false">{{ icon('menu', 22) }}Меню</button>
+</nav>
+{% endif %}
+<main class="{{ 'main' if a else '' }}">{% if a %}<div class="workspace-bar"><span>Панель управления</span><div class="workspace-tools"><button type="button" class="ghost sm" data-cmdk-open>{{ icon('search', 15) }}Поиск</button><button type="button" class="icon-btn" data-theme-toggle aria-label="Включить светлую тему">{{ icon('sun', 18) }}</button><a class="profile-link" href="/admin/profile"><span class="profile-initial">{{ a.login[:1] }}</span>{{ a.login }}</a></div></div>{% endif %}
+{% if flash %}{% set f = flash if flash is mapping else {'msg': flash} %}<div class="flash err toast" role="alert"><span class="fl-ico">{{ icon('alert', 20) }}</span>
+  <div class="fl-body"><b>{{ f.msg }}</b>{% if f.hint %}<p>{{ f.hint }}</p>{% endif %}{% if f.code %}<small class="mono dim">код: {{ f.code }}</small>{% endif %}</div>
+  <button type="button" data-dismiss aria-label="Закрыть">{{ icon('x', 16) }}</button><i class="fl-bar"></i></div>{% endif %}
+{% if flash_ok %}<div class="flash good toast" role="status"><span class="fl-ico draw">{{ icon('check-circle', 20) }}</span>
+  <div class="fl-body"><b>{{ flash_ok }}</b></div><button type="button" data-dismiss aria-label="Закрыть">{{ icon('x', 16) }}</button><i class="fl-bar"></i></div>{% endif %}
+{% block body %}{% endblock %}
+</main>
+{% if a %}<dialog class="modal cmdk" id="cmdk" aria-label="Быстрый переход"><div class="modal-box"><input type="text" id="cmdk-q" placeholder="Куда перейти?" autocomplete="off" aria-label="Поиск раздела"><ul id="cmdk-list" role="listbox"></ul></div></dialog>{% endif %}
+<script src="/static/panel.js?v=18"></script><script src="/static/motion.js?v=3"></script>
+</body></html>

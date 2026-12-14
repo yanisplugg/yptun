@@ -1,0 +1,115 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_ui.html" import bars, meter with context %}{% block body %}
+{% macro field(f, v) %}
+<div class="field"><label for="f_{{ f.key }}">{{ f.label }}{% if f.required %} <span class="bad">*</span>{% endif %}</label>
+{% if f.kind == 'bool' %}<label style="display:flex;gap:8px;align-items:center"><input id="f_{{ f.key }}" type="checkbox" name="f_{{ f.key }}" value="1" {{ 'checked' if v }}> включено</label>
+{% elif f.kind.startswith('select:') %}<select id="f_{{ f.key }}" name="f_{{ f.key }}">{% for o in f.kind[7:].split('|') %}{% set ov, ol = o.split('=') %}<option value="{{ ov }}" {{ 'selected' if v|string == ov }}>{{ ol }}</option>{% endfor %}</select>
+{% elif f.kind == 'rooms' %}<input type="hidden" id="f_{{ f.key }}" name="f_{{ f.key }}" value="{{ v or '' }}"><div class="rooms-ed" id="rooms_ed" data-max="4"></div><noscript><span class="hint">Включите JavaScript, чтобы добавлять комнаты кнопками.</span></noscript>
+{% elif f.kind == 'area' or f.kind == 'json' %}<textarea id="f_{{ f.key }}" name="f_{{ f.key }}" rows="4">{{ (v|tojson) if (f.kind == 'json' and v != '' and v is not none) else (v or '') }}</textarea>
+{% elif f.kind == 'secret' %}<input id="f_{{ f.key }}" type="password" name="f_{{ f.key }}" value="{{ v or '' }}" autocomplete="off">
+{% else %}<input id="f_{{ f.key }}" name="f_{{ f.key }}" value="{{ v if v is not none else '' }}" {{ 'type=number' if f.kind == 'int' }}>{% endif %}
+{% if f.help %}<span class="hint">{{ f.help }}</span>{% endif %}</div>
+{% endmacro %}
+{% if server %}<a class="crumb" href="/admin/servers/{{ server.id }}">{{ icon('arrow-left', 16) }}{{ server.name }}</a>{% else %}<a class="crumb" href="/admin/servers">{{ icon('arrow-left', 16) }}Серверы</a>{% endif %}
+<div class="page-head"><div><h1>{{ node.name }}</h1><p class="lead"><span class="badge acc plain">{{ node.protocol }}</span> версия настроек {{ node.version }}{% if node.applied_version != node.version %} · на узле {{ node.applied_version }}{% endif %}</p></div>
+<span class="badge {{ 'ok' if node.enabled else 'bad' }}" style="font-size:13px;padding:4px 14px">{{ 'включён в подписки' if node.enabled else 'выключен' }}</span></div>
+<p class="lead" style="margin:-12px 0 20px">{{ spec.about }}</p>
+
+{% if token %}<div class="card fade" style="border-color:var(--accent)"><h3>Токен агента создан — покажу один раз</h3>
+<p class="dim">Выполните на сервере узла от root. Старые токены этого узла перестали работать.</p>
+<div class="copyrow"><code style="white-space:pre-wrap">curl -fsSL {{ panel_url }}/agent/install.sh | sudo PANEL_URL={{ panel_url }} NODE_ID={{ node.id }} NODE_TOKEN={{ token }} sh</code>
+<button type="button" class="ghost sm" data-copy="curl -fsSL {{ panel_url }}/agent/install.sh | sudo PANEL_URL={{ panel_url }} NODE_ID={{ node.id }} NODE_TOKEN={{ token }} sh" aria-label="Копировать">{{ icon('copy', 14) }}</button></div></div>{% endif %}
+
+{% set s = node.stats %}
+<div class="card fade"><h3>Состояние протокола</h3>
+<table class="kv">
+<tr><td>Сервер</td><td>{% if server %}<a href="/admin/servers/{{ server.id }}">{{ server.name }}</a> <span class="mono dim">{{ server.host }}</span> {% if server.online %}<span class="badge ok">на связи</span>{% else %}<span class="badge warn">{{ 'нет ответа' if server.last_seen else 'агент не подключён' }}</span>{% endif %}{% else %}—{% endif %}</td></tr>
+<tr><td>Подключений к порту</td><td class="mono">{{ s.conns if s.conns is defined else '—' }}{% if s.ips %} <span class="dim">· уникальных адресов: {{ s.ips|length }}</span>{% endif %}</td></tr>
+{% if s.unit %}<tr><td>Служба</td><td class="mono">{{ 'работает' if s.unit.active else 'не работает' }}{% if s.unit.since %} {{ hs(s.unit.since) }}{% endif %} · ОЗУ {{ fb(s.unit.mem or 0) }} · ↓ {{ fb(s.unit.ip_in or 0) }} ↑ {{ fb(s.unit.ip_out or 0) }}</td></tr>{% endif %}
+<tr><td>Трафик за месяц</td><td class="mono">{{ fb(node.traffic_used_bytes) }}</td></tr>
+<tr><td>Данные обновлены</td><td class="dim">{{ ago(node.stats_at) }}</td></tr>
+</table>
+{% if s.ips %}<details style="margin-top:12px"><summary style="cursor:pointer">Адреса подключённых клиентов ({{ s.ips|length }})</summary><p class="mono" style="word-break:break-all;margin-top:8px">{{ s.ips|join(', ') }}</p></details>{% endif %}
+<div class="inline" style="margin-top:14px">
+<form method="post" action="/admin/nodes/{{ node.id }}/command" style="margin:0"><input type="hidden" name="action" value="drop"><button class="ghost" {{ 'disabled' if not node.last_seen }} onclick="return confirm('Разорвать текущие подключения клиентов к порту протокола? Клиенты переподключатся сами.')">Сбросить подключения</button></form></div></div>
+
+<div class="card fade"><h3>Трафик протокола за 14 дней</h3>{{ bars(series) }}</div>
+
+<div class="card fade"><h3>Хосты узла</h3>
+{% if node_hosts %}<div class="tablewrap"><table>{% for h in node_hosts %}<tr><td>{{ h.remark }}<br><small class="mono dim">{{ h.address or node.host }}:{{ h.port or (node|pport) }}</small></td><td>{% if h.disabled %}<span class="badge bad">выключен</span>{% elif h.hidden %}<span class="badge warn">скрыт</span>{% else %}<span class="badge ok">в подписке</span>{% endif %}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="dim">Хостов нет: в подписку попадает сам узел. Хосты позволяют выдать один узел под разными адресами и названиями.</p>{% endif %}
+<a class="btn ghost sm" href="/admin/hosts" style="margin-top:10px">Управление хостами</a></div>
+
+{% if spec.deploy %}
+<div class="card fade"><h3>Служба на сервере</h3>
+<table class="kv">
+<tr><td>Установка</td><td><span class="badge {{ {'installed':'ok','failed':'bad'}.get(node.install, '') }}">{{ {'installed':'установлена','failed':'ошибка','none':'не установлена'}[node.install] }}</span></td></tr>
+<tr><td>Служба</td><td><span class="badge {{ {'running':'ok','failed':'bad'}.get(node.service, '') }}">{{ {'running':'работает','stopped':'остановлена','failed':'сбой','unknown':'неизвестно'}[node.service] }}</span>
+ <span class="dim">нужно: {{ 'работает' if node.desired == 'running' else 'остановлена' }}</span></td></tr>
+<tr><td>Агент</td><td>{% if node.last_seen %}версия {{ node.agent_ver or '?' }}, на связи {{ node.last_seen|dts }}{% else %}<span class="warn">не подключён</span>{% endif %}</td></tr>
+<tr><td>Файлы серверной части</td><td>{% if artifacts %}{% for x in artifacts %}<code>{{ x.name }}</code> {% endfor %}{% else %}<span class="bad">нет файлов</span> — <a href="/admin/artifacts">загрузить</a>{% endif %}</td></tr>
+{% if node.last_error %}<tr><td>Последняя ошибка</td><td><span class="bad">{{ node.last_error }}</span><br><span class="hint">Что делать: {{ node.last_error|explain }}</span></td></tr>{% endif %}
+{% if node.facts %}<tr><td>Получено от узла</td><td><details><summary style="cursor:pointer">{% for k in node.facts if k not in ('wg_ready', 'wg_conf') %}<code>{{ k }}</code> {% endfor %}</summary>
+<table class="kv" style="margin-top:8px">{% for k, v in node.facts.items() if k not in ('wg_ready', 'wg_conf') %}<tr><td><code>{{ k }}</code></td><td class="mono" style="word-break:break-all">{{ v }}</td></tr>{% endfor %}</table></details><span class="hint">то, что узел создал сам; используется в ссылках подписки и подставлено в поля настроек ниже</span></td></tr>{% endif %}
+</table>
+<div class="inline" style="margin-top:14px">
+{% for act, label, cls in [('install', 'Переустановить' if node.install == 'installed' else 'Установить', ''), ('start', 'Запустить', 'ghost'), ('stop', 'Остановить', 'ghost'), ('restart', 'Перезапустить', 'ghost')] %}
+<form method="post" action="/admin/nodes/{{ node.id }}/command" style="margin:0"><input type="hidden" name="action" value="{{ act }}"><button class="{{ cls }}" {{ 'disabled' if not node.last_seen }}>{{ label }}</button></form>{% endfor %}
+{% if node.last_seen %}<form method="post" action="/admin/nodes/{{ node.id }}/token" style="margin:0"><button class="ghost">{{ icon('key', 16) }}Новый токен агента</button></form>{% elif server %}<a class="btn" href="/admin/servers/{{ server.id }}#connect">{{ icon('server', 16) }}Подключить агент</a>{% endif %}</div>
+{% if not node.last_seen %}<p class="hint" style="margin-top:10px">Сначала подключите агент на сервере узла: кнопка создаст токен и покажет команду установки.</p>{% endif %}
+</div>
+{% endif %}
+
+<div class="card fade"><h3>Настройки протокола</h3>
+<form method="post" action="/admin/nodes/{{ node.id }}/settings">
+<div class="field"><label for="name">Название</label><input id="name" name="name" value="{{ node.name }}" maxlength="60" required><span class="hint">Так протокол называется в панели и в списке приложения</span></div>
+<div class="inline"><div class="field" style="margin:0"><label for="host">Адрес узла</label><input id="host" name="host" value="{{ node.host }}" required></div>
+<div class="field" style="margin:0"><label for="port">Порт</label><input id="port" name="port" type="number" value="{{ node.port }}" style="width:110px" required>{% if node|pport != node.port %}<small class="hint" style="display:block;max-width:260px">Порт службы за обратным прокси. Клиенты ходят на {{ node|pport }}.</small>{% endif %}</div></div>
+<label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" name="enabled" value="1" {{ 'checked' if node.enabled }}> выдавать в подписках</label>
+{% for f in spec.fields %}{{ field(f, node.facts[f.key] if f.key in node.facts else node.params.get(f.key, f.default)) }}{% endfor %}
+<button>Сохранить новой версией</button></form></div>
+
+<details class="card"><summary style="cursor:pointer;color:var(--text-strong);font-weight:600">Дополнительно: параметры в виде JSON</summary>
+<form method="post" action="/admin/nodes" style="margin-top:14px"><input type="hidden" name="node_id" value="{{ node.id }}"><input type="hidden" name="name" value="{{ node.name }}"><input type="hidden" name="protocol" value="{{ node.protocol }}">
+<input type="hidden" name="host" value="{{ node.host }}"><input type="hidden" name="port" value="{{ node.port }}">{% if node.enabled %}<input type="hidden" name="enabled" value="1">{% endif %}
+<div class="field"><textarea name="params" rows="10" aria-label="Параметры JSON">{{ node.params|tojson(indent=2) }}</textarea></div><button class="ghost">Сохранить JSON</button></form></details>
+
+<div class="grid">
+<div class="card fade"><h3>Версии</h3><div class="tablewrap"><table>{% for v in versions %}<tr><td class="mono">v{{ v.version }}</td><td>{{ v.ts|dt }}<br><small class="dim">{{ v.changed_by }}</small></td><td style="text-align:right">
+<form method="post" action="/admin/nodes/{{ node.id }}/rollback" style="margin:0"><input type="hidden" name="version" value="{{ v.version }}"><button class="ghost sm">Откатить</button></form></td></tr>{% endfor %}</table></div></div>
+<div class="card fade"><h3>Журнал узла</h3>{% if not logs %}<div class="empty">{{ icon('check', 28) }}<div>Записей нет</div></div>{% endif %}<div class="tablewrap"><table>{% for l in logs %}<tr><td class="mono dim">{{ l.ts|dm }}</td><td class="{{ 'bad' if l.level=='error' }}">{{ l.message }}</td></tr>{% endfor %}</table></div></div></div>
+{% if role=='admin' %}
+{% set removing = node.cmd in ('uninstall', 'uninstall_unit') and node.cmd_seq > node.done_seq %}
+<div class="card fade" id="delete"><h3>Удаление протокола</h3>
+{% if removing %}<p class="wait"><i class="dot"></i><span>Служба удаляется с сервера. Страница обновится сама, когда агент подтвердит.</span></p><script>setTimeout(function(){location.reload()},5000)</script>
+  <p class="hint" style="margin:8px 0 12px">Если агент не отвечает, команду можно снять или убрать протокол только из панели (служба на сервере останется).</p>
+  <div class="inline"><form method="post" action="/admin/nodes/{{ node.id }}/cancel-command" style="margin:0"><button class="ghost">Отменить удаление</button></form>
+  <form method="post" action="/admin/nodes/{{ node.id }}/delete" onsubmit="return confirm('Убрать протокол из панели? Служба на сервере не удаляется.')" style="margin:0"><button class="bad">Удалить только из панели</button></form></div>
+{% else %}
+  {% if node.cmd in ('uninstall', 'uninstall_unit') and node.last_error %}<div class="form-error"><b>Не удалось удалить службу с сервера</b><p>{{ node.last_error }}</p><p>{{ node.last_error|explain }} Можно повторить удаление или убрать протокол только из панели.</p></div>{% endif %}
+  {% set by_panel = spec.deploy and node.install != 'none' %}
+  <p style="margin-bottom:12px">{% if by_panel %}Протокол установлен на сервере через панель. Можно удалить его полностью: агент остановит службу и сотрёт файлы и ключи, а потом протокол исчезнет и из панели.{% else %}Службу этого протокола панель не устанавливала, поэтому её имя нужно указать самому: агент остановит эту службу, отключит автозапуск и удалит её файл, а потом протокол исчезнет и из панели.{% endif %}</p>
+  <button type="button" class="bad" data-open-modal="uninstall" {{ 'disabled' if not (server and server.online) }}>{{ icon('trash', 16) }}Удалить с сервера…</button>
+  {% if not (server and server.online) %}<p class="hint" style="margin-top:8px">Сервер сейчас не на связи, поэтому службу удалить нельзя. Дождитесь агента или удалите протокол только из панели.</p>{% endif %}
+  <hr style="border:0;border-top:1px solid var(--border);margin:18px 0">
+  <p class="dim" style="margin-bottom:10px">Убрать протокол только из панели. Служба и файлы на сервере при этом остаются и продолжают работать.</p>
+  <form method="post" action="/admin/nodes/{{ node.id }}/delete" onsubmit="return confirm('Убрать протокол из панели? Служба на сервере не удаляется.')" style="margin:0"><button class="bad">Удалить только из панели</button></form>
+{% endif %}
+</div>
+{% if not removing %}
+<dialog class="modal" id="uninstall" aria-labelledby="uninstall-t"><div class="modal-box">
+  <div class="modal-head"><h3 id="uninstall-t">Удалить протокол с сервера</h3><button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon('x', 18) }}</button></div>
+  {% if spec.deploy and node.install != 'none' %}
+  <p>Будет удалено с сервера <b>{{ server.name if server else '' }}</b>:</p>
+  <ul class="plain"><li>служба <span class="mono">qp-node-{{ node.id }}</span> (остановка и удаление);</li><li>каталог протокола с файлами и <b>ключами</b>;</li><li>правило брандмауэра ufw для порта {{ node.port }}.</li></ul>
+  <p class="hint" style="margin-top:10px">Не удаляются: установленные пакеты (например, wireguard-tools), служебный пользователь qpnode и сам агент. Отменить удаление нельзя: ссылки пользователей этого протокола перестанут работать, а при новой установке ключи будут новыми.</p>
+  {% else %}
+  <p>На сервере <b>{{ server.name if server else '' }}</b> агент остановит указанную службу, отключит её автозапуск и удалит её файл из <span class="mono">/etc/systemd/system</span>.</p>
+  <p class="hint" style="margin-top:8px">Файлы с данными, пакеты и правила брандмауэра не удаляются: их агент не знает. Системные службы (ssh, docker, nginx и подобные) агент не тронет. Отменить удаление нельзя.</p>
+  {% endif %}
+  <form method="post" action="/admin/nodes/{{ node.id }}/uninstall" style="margin-top:14px">
+    {% if not (spec.deploy and node.install != 'none') %}<div class="field"><label for="un_u">Имя службы на сервере (systemd)</label><input id="un_u" name="unit" required autocomplete="off" placeholder="например, masterdns" pattern="[A-Za-z0-9_.@-]{1,64}(\.service)?"><span class="hint">Проверить на сервере: <span class="mono">systemctl list-units --type=service</span></span></div>{% endif %}
+    <div class="field"><label for="un_c">Для подтверждения введите название протокола: <b>{{ node.name }}</b></label><input id="un_c" name="confirm" autocomplete="off" required placeholder="{{ node.name }}"></div>
+    <div class="modal-foot"><button type="button" class="ghost" data-close>Отмена</button><button class="bad">Удалить с сервера</button></div>
+  </form></div></dialog>
+{% endif %}
+{% endif %}{% endblock %}

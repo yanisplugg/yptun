@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
+<div class="page-head"><div><h1>Администраторы</h1><p class="lead">Кто может входить в панель и что им разрешено</p></div></div>
+<div class="card fade">{% for x in items %}<form method="post" action="/admin/admins/{{ x.login }}/update" id="a_{{ loop.index }}"></form>{% endfor %}<div class="tablewrap"><table><thead><tr><th>Логин</th><th>Роль</th><th>Новый пароль</th><th></th></tr></thead>
+{% for x in items %}<tr><td>{{ x.login }}{% if x.login == a.login %} <span class="badge acc plain">вы</span>{% endif %}</td>
+<td><select form="a_{{ loop.index }}" name="role" aria-label="Роль"><option value="admin" {{ 'selected' if x.role=='admin' }}>администратор</option><option value="operator" {{ 'selected' if x.role=='operator' }}>оператор</option></select></td>
+<td><input form="a_{{ loop.index }}" type="password" name="password" placeholder="не менять" autocomplete="new-password" aria-label="Новый пароль" style="width:200px"></td>
+<td style="text-align:right;white-space:nowrap"><button form="a_{{ loop.index }}" class="ghost sm">Сохранить</button>
+{% if x.login != a.login %}<form method="post" action="/admin/admins/{{ x.login }}/delete" style="display:inline;margin:0" onsubmit="return confirm('Удалить администратора {{ x.login }}?')"><button class="bad sm" aria-label="Удалить">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+<p class="hint" style="margin-top:12px">Оператор работает с пользователями и узлами, но не удаляет их и не меняет настройки, группы, токены и учётные записи. Смена пароля завершает сеансы этого человека.</p></div>
+<div class="card fade"><h3>Новый администратор</h3><form method="post" action="/admin/admins" class="inline">
+<input name="login" placeholder="логин" required pattern="[A-Za-z0-9_.-]{3,32}" aria-label="Логин"><input name="password" type="password" placeholder="пароль, от 10 символов" minlength="10" required autocomplete="new-password" aria-label="Пароль">
+<select name="role" aria-label="Роль"><option value="operator">оператор</option><option value="admin">администратор</option></select><button>{{ icon('plus', 16) }}Добавить</button></form></div>{% endblock %}

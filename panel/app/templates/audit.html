@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
+<div class="page-head"><div><h1>Журнал аудита</h1><p class="lead">Кто, когда, над кем и что изменил</p></div></div>
+<div class="card"><div class="tablewrap"><table>
+<thead><tr><th>Время</th><th>Кто</th><th>Пользователь</th><th>Действие</th><th>Было → стало</th><th>Итог</th><th>Корреляция</th></tr></thead>
+{% for r in rows %}<tr><td class="mono dim">{{ r.ts|dts }}</td><td>{{ r.actor }}</td><td class="mono">{{ (r.user_id or '')[:8] }}</td><td>{{ r.action }}</td>
+<td><small class="mono dim">{{ r.before or '' }}<br>{{ r.after or '' }}</small></td><td><span class="badge {{ 'ok' if r.result=='ok' else 'bad' }}" title="{{ r.result }}">{{ 'ок' if r.result=='ok' else 'ошибка' }}</span></td><td class="mono dim">{{ r.correlation_id }}</td></tr>
+{% else %}<tr><td colspan="7"><div class="empty">{{ icon('inbox', 28) }}<div>Записей пока нет</div></div></td></tr>{% endfor %}</table></div></div>{% endblock %}

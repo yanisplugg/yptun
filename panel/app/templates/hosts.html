@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
+<div class="page-head"><div><h1>Хосты</h1><p class="lead">Под какими адресами и названиями узел попадает в подписку</p></div></div>
+<p class="lead" style="margin:-12px 0 20px">У узла без хостов в подписку идёт сам узел. Если у узла есть хосты, пользователь получает по ссылке на каждый активный хост: можно выдать один узел под разными адресами, портами и названиями. В «Параметрах» хоста указывают значения, которые заменяют параметры узла только в его ссылке (JSON, например <code>{"dns":"9.9.9.9"}</code>).</p>
+<div class="card fade"><div class="tablewrap"><table id="hosttable"><thead><tr><th>Название</th><th>Узел</th><th>Адрес</th><th>Теги</th><th>Состояние</th><th></th></tr></thead>
+<tbody id="hostrows">{% for h in hosts %}<tr data-id="{{ h.id }}"{% if hosts|length > 1 %} draggable="true" style="cursor:grab" title="Перетащите, чтобы изменить порядок"{% endif %}><td>{{ h.remark }}{% if h.description %}<br><small class="dim">{{ h.description }}</small>{% endif %}</td>
+<td><a href="/admin/nodes/{{ h.node_id }}">{{ h.node_name }}</a><br><small class="dim">{{ h.server_name }} · {{ protocols[h.protocol][0] }}</small></td>
+<td class="mono">{{ h.address or h.node_host }}:{{ h.port or h.node_port }}</td><td>{% for t in h.tags.split(',') if t.strip() %}<span class="badge plain">{{ t.strip() }}</span> {% endfor %}</td>
+<td>{% if h.disabled %}<span class="badge bad">выключен</span>{% elif h.hidden %}<span class="badge warn">скрыт</span>{% else %}<span class="badge ok">в подписке</span>{% endif %}</td>
+<td style="text-align:right;white-space:nowrap"><button type="button" class="ghost sm" onclick='fillHost({{ h|tojson }})'>Изменить</button>
+{% if role=='admin' %}<form method="post" action="/admin/hosts/{{ h.id }}/delete" style="display:inline;margin:0" onsubmit="return confirm('Удалить хост?')"><button class="bad sm" aria-label="Удалить">{{ icon('trash', 14) }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6"><div class="empty">{{ icon('globe', 28) }}<div>Хостов нет. Узлы выдаются как есть.</div></div></td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card fade" id="hostform"><h3 id="hosttitle">Новый хост</h3>
+{% if not nodes %}<p class="dim">Сначала добавьте узел.</p>{% else %}
+<form method="post" action="/admin/hosts"><input type="hidden" name="host_id" id="h_id">
+<div class="inline"><div class="field" style="margin:0"><label for="h_remark">Название в подписке</label><input id="h_remark" name="remark" required></div>
+<div class="field" style="margin:0"><label for="h_srv">Сервер</label><select id="h_srv">{% for s in servers %}<option value="{{ s.id }}">{{ s.name }} ({{ s.host }})</option>{% endfor %}</select></div>
+<div class="field" style="margin:0"><label for="h_node">Протокол</label><select id="h_node" name="node_id">{% for n in nodes %}<option value="{{ n.id }}" data-srv="{{ n.server_id or '' }}" data-addr="{{ n.host }}" data-port="{{ n.port }}">{{ n.name }} ({{ protocols[n.protocol][0] }})</option>{% endfor %}</select></div></div>
+<div class="inline" style="margin-top:12px"><div class="field" style="margin:0"><label for="h_addr">Адрес (пусто — адрес выбранного узла)</label><input id="h_addr" name="address"></div>
+<div class="field" style="margin:0"><label for="h_port">Порт (0 — порт выбранного узла)</label><input id="h_port" name="port" type="number" min="0" max="65535" value="0" style="width:110px"></div></div>
+<div class="field" style="margin-top:12px"><label for="h_ov">Параметры (JSON)</label><textarea id="h_ov" name="override" rows="3" placeholder="{}"></textarea></div>
+<div class="inline"><div class="field" style="margin:0"><label for="h_tags">Теги</label><input id="h_tags" name="tags"></div><div class="field" style="margin:0"><label for="h_desc">Описание</label><input id="h_desc" name="description"></div></div>
+<div class="inline" style="margin:12px 0"><label><input type="checkbox" name="hidden" id="h_hid"> скрыт (не выдаётся)</label><label><input type="checkbox" name="disabled" id="h_dis"> выключен</label></div>
+<button>Сохранить хост</button></form>{% endif %}</div>
+<script>(function(){var tb=document.getElementById('hostrows');if(!tb)return;var drag=null;
+tb.addEventListener('dragstart',function(e){drag=e.target.closest('tr[data-id]');if(!drag)return;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',drag.dataset.id);drag.style.opacity='.45'});
+tb.addEventListener('dragover',function(e){if(!drag)return;e.preventDefault();var r=e.target.closest('tr[data-id]');if(!r||r===drag)return;var b=r.getBoundingClientRect();tb.insertBefore(drag,e.clientY<b.top+b.height/2?r:r.nextSibling)});
+tb.addEventListener('dragend',function(){if(!drag)return;drag.style.opacity='';drag=null;var fd=new FormData();tb.querySelectorAll('tr[data-id]').forEach(function(r){fd.append('id',r.dataset.id)});
+fetch('/admin/hosts/reorder',{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){if(!r.ok)throw 0}).catch(function(){alert('Не удалось сохранить порядок, обновите страницу')})})})();
+function hostPick(){var sv=document.getElementById('h_srv'),nd=document.getElementById('h_node');if(!sv||!nd)return;var first=null;
+for(var i=0;i<nd.options.length;i++){var o=nd.options[i],ok=!o.dataset.srv||o.dataset.srv===sv.value;o.hidden=!ok;o.disabled=!ok;if(ok&&!first)first=o}
+if(nd.selectedOptions[0]&&nd.selectedOptions[0].disabled&&first)nd.value=first.value;var o=nd.selectedOptions[0];
+document.getElementById('h_addr').placeholder=o?o.dataset.addr:'';document.getElementById('h_port').placeholder=o?o.dataset.port:''}
+(function(){var sv=document.getElementById('h_srv'),nd=document.getElementById('h_node');if(!sv)return;var o=nd.selectedOptions[0];if(o&&o.dataset.srv)sv.value=o.dataset.srv;
+sv.addEventListener('change',hostPick);nd.addEventListener('change',hostPick);hostPick()})();
+function fillHost(h){document.getElementById('hosttitle').textContent='Изменить хост';var f=function(i,v){document.getElementById(i).value=v};
+f('h_id',h.id);f('h_remark',h.remark);if(h.server_id)f('h_srv',h.server_id);hostPick();f('h_node',h.node_id);hostPick();f('h_addr',h.address);f('h_port',h.port);f('h_ov',JSON.stringify(h.override||{}));f('h_tags',h.tags);f('h_desc',h.description);
+document.getElementById('h_hid').checked=!!h.hidden;document.getElementById('h_dis').checked=!!h.disabled;document.getElementById('hostform').scrollIntoView({behavior:'smooth'})}</script>{% endblock %}
