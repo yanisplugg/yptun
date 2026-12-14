@@ -244,7 +244,7 @@ class HomeScreenViewModel(
             var connectedName: String? = null
             for (id in orderedStorageIds.take(AUTO_CONNECT_MAX_ATTEMPTS)) {
                 val config = locationsRepository.loadLocation(id) ?: continue
-                if (!config.isComplete()) continue
+                if (!config.isComplete(vpnManager.vkAccountAuthorized)) continue
                 locationsRepository.setActiveLocationId(id)
                 loadCurrentConfigNow()
                 vpnManager.startVpn()

@@ -2555,7 +2555,8 @@ class OlcboxVpnService : VpnService() {
                 profile.server.isNotBlank() && profile.serverPort in 1..65535
             else -> !profile?.rawOutbound.isNullOrBlank()
         }
-        if (vk == null || !vk.isComplete() || !outboundConfigured) {
+        val vkBehavior = loadAppBehavior()
+        if (vk == null || !vk.isComplete(vkBehavior.hasVkAccountSession()) || !outboundConfigured) {
             if (setErrorOnFailure) {
                 setStatus(VpnStatus.Error("VK-TURN not configured"))
                 updateNotification(ns.notifAddVkLink)
@@ -2601,7 +2602,6 @@ class OlcboxVpnService : VpnService() {
             var wdttConfigSignal: CompletableDeferred<String>? = null
             var csqttStarted = false
 
-            val vkBehavior = loadAppBehavior()
             if (usesTurnable) {
                 addLog("Starting Turnable client on 127.0.0.1:${vk.listenPort}")
                 turnableProcess.start(

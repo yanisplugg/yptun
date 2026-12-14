@@ -258,6 +258,10 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(appBehavior?.vkAccountCookies) {
+        viewModel.loadCurrentConfig()
+    }
+
     LaunchedEffect(state.connectError) {
         val error = state.connectError
         if (!error.isNullOrBlank()) {
@@ -368,7 +372,7 @@ fun HomeScreen(
     fun autoConnectFastest(onlyIds: Collection<String>? = null) {
         if (autoRunning) return
         val candidates = locations.filter {
-            it.config?.isComplete() == true && (onlyIds == null || it.storageId in onlyIds)
+            it.config?.isComplete(state.vkAccountAuthorized) == true && (onlyIds == null || it.storageId in onlyIds)
         }
         if (candidates.isEmpty()) {
             scope.launch { snackbarHostState.showSnackbar(s.autoConnectNoServers) }
@@ -412,7 +416,7 @@ fun HomeScreen(
     // location is loaded so a cold start (app launched by the tap) doesn't see an empty list.
     val autoSignalPending by org.olcbox.app.widget.WidgetAutoSignal.pending.collectAsState()
     LaunchedEffect(autoSignalPending, locations.size) {
-        if (autoSignalPending && locations.any { it.config?.isComplete() == true }) {
+        if (autoSignalPending && locations.any { it.config?.isComplete(state.vkAccountAuthorized) == true }) {
             org.olcbox.app.widget.WidgetAutoSignal.consume()
             autoConnectFastest()
         }
@@ -524,7 +528,7 @@ fun HomeScreen(
                 // The main connect button, with a small round "Авто" satellite to its right that
                 // proxy-pings every server and (re)connects to the fastest. Always available while there
                 // are usable servers — tapping it while connected re-rolls onto the new fastest node.
-                val canAutoConnect = showAutoButton && locations.any { it.config?.isComplete() == true }
+                val canAutoConnect = showAutoButton && locations.any { it.config?.isComplete(state.vkAccountAuthorized) == true }
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     StartButton(
                         isActive = state.isVpnConnected,

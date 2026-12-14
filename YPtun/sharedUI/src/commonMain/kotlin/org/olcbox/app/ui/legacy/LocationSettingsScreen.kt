@@ -1404,9 +1404,9 @@ private fun LazyListScope.vkTurnSection(
             enabled = enabled,
             placeholderOverride = if (isWorkspace) "https://calls.myteam.mail.ru/join/…" else null,
             subtitleOverride = when {
+                canAutoCall && draft.vkAutoCreateCall -> "Если выполнен вход в VK, звонок создастся автоматически (поле можно оставить пустым)."
                 isWdttTeams -> "Необязательно для VK Teams (оставьте пустым или укажите ссылку для резервного режима)."
                 isWorkspace -> "Вставьте гостевую инвайт-ссылку VK WorkSpace (аккаунт VK не требуется)."
-                canAutoCall && draft.vkAutoCreateCall -> "Если выполнен вход в VK, звонок создастся автоматически (поле можно оставить пустым)."
                 else -> null
             },
             onChange = { v -> onChange { it.copy(vkLink = v) } }
