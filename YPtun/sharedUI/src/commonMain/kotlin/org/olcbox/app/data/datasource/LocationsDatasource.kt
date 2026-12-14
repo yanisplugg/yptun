@@ -753,6 +753,24 @@ class LocationsRepositoryImpl(
         }
     }
 
+    override suspend fun reorderLocations(orderedIds: List<String>) {
+        if (orderedIds.size < 2) return
+        mutationMutex.withLock {
+            val bundle = getBundleUnlocked()
+            val byId = bundle.locations.associateBy { it.storageId }
+            val reorderedSubset = orderedIds.mapNotNull { byId[it] }
+            if (reorderedSubset.size != orderedIds.distinct().size) return@withLock
+            val subsetSet = orderedIds.toSet()
+            val iter = reorderedSubset.iterator()
+            val updated = bundle.locations.map { entry ->
+                if (entry.storageId in subsetSet && iter.hasNext()) iter.next() else entry
+            }
+            if (updated.map { it.storageId } != bundle.locations.map { it.storageId }) {
+                saveBundleUnlocked(bundle.copy(locations = updated))
+            }
+        }
+    }
+
     /** [cascade] as the second proxy of this server; only Standard/Chain servers with a main proxy take one, and never their own node. */
     private fun LocationEntry.withCascade(cascade: ProxyProfile?): LocationEntry {
         val main = proxy ?: return this

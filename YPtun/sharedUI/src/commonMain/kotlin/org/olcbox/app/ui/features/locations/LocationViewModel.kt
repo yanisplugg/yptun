@@ -1490,6 +1490,33 @@ class LocationViewModel(
         }
     }
 
+    /** Updates in-memory location order immediately during a drag gesture. */
+    fun previewReorderLocations(orderedIds: List<String>) {
+        if (orderedIds.size < 2) return
+        val byId = locations.associateBy { it.storageId }
+        val reorderedSubset = orderedIds.mapNotNull { byId[it] }
+        if (reorderedSubset.size != orderedIds.distinct().size) return
+        val subsetSet = orderedIds.toSet()
+        val iter = reorderedSubset.iterator()
+        val updated = locations.map { item ->
+            if (item.storageId in subsetSet && iter.hasNext()) iter.next() else item
+        }
+        if (updated.map { it.storageId } != locations.map { it.storageId }) {
+            locations.clear()
+            locations.addAll(updated)
+        }
+    }
+
+    /** Persists the reordered subset to storage after a drag gesture ends. */
+    fun commitReorderLocations(orderedIds: List<String>) {
+        if (orderedIds.size < 2) return
+        previewReorderLocations(orderedIds)
+        viewModelScope.launch {
+            locationsRepository.reorderLocations(orderedIds)
+            loadLocations()
+        }
+    }
+
     /** Re-points a subscription (by URL) at [newUrl], then reloads the list. [onResult] gets false when refused. */
     fun changeSubscriptionUrl(oldUrl: String, newUrl: String, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {

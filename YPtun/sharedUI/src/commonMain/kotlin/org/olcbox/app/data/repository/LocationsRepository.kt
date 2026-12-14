@@ -71,6 +71,8 @@ interface LocationsRepository {
      */
     suspend fun changeSubscriptionUrl(oldUrl: String, newUrl: String): Boolean
     suspend fun saveLocation(storageId: String, location: LocationConfig)
+    /** Reorders the subset of locations matching [orderedIds] in-place within their current bundle slots. */
+    suspend fun reorderLocations(orderedIds: List<String>) = Unit
     suspend fun loadLocation(storageId: String): LocationConfig?
     suspend fun deleteLocation(storageId: String)
 
