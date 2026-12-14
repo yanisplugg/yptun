@@ -21,7 +21,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 ![پلتفرم](https://img.shields.io/badge/platform-Android%206.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![پلتفرم](https://img.shields.io/badge/platform-Windows%2010%2B-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![پلتفرم](https://img.shields.io/badge/platform-Linux%20.deb-fcc624?style=flat-square&logo=linux&logoColor=black)
-![پلتفرم](https://img.shields.io/badge/platform-iOS%20beta-8e8e93?style=flat-square&logo=apple&logoColor=white)
+[![پلتفرم](https://img.shields.io/badge/platform-iOS%20TestFlight-007aff?style=flat-square&logo=apple&logoColor=white)](https://testflight.apple.com/join/XqRGaz8p)
 ![هسته‌ها](https://img.shields.io/badge/cores-Xray%20%2B%20sing--box-blueviolet?style=flat-square)
 ![مجوز](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)
 
@@ -98,7 +98,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ### iOS (TestFlight)
 
-کلاینت **iOS 16.0+** روی شاخه‌ی `feat/testflight-deploy` توسعه می‌یابد و از طریق **Apple TestFlight** منتشر می‌شود. این نسخه با `NEPacketTunnelProvider` بومی (Swift + Rust FFI + `Coreapi.xcframework`) کار می‌کند و از Xray (VLESS / Reality / XHTTP)، sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0)، qWDTT (WireGuard و Raw، VK Teams / VK Calls)، FreeTurn، Turnable، Mieru، TrustTunnel و MasterDNS پشتیبانی می‌کند. جزئیات معماری و ساخت در [docs/ios.md](docs/ios.md) آمده است.
+کلاینت **iOS 16.0+** روی شاخه‌ی `feat/testflight-deploy` توسعه می‌یابد و از طریق **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)** در دسترس است. این نسخه با `NEPacketTunnelProvider` بومی (Swift + Rust FFI + `Coreapi.xcframework`) کار می‌کند و از Xray (VLESS / Reality / XHTTP)، sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0)، qWDTT (WireGuard و Raw، VK Teams / VK Calls)، FreeTurn، Turnable، Mieru، TrustTunnel و MasterDNS پشتیبانی می‌کند. جزئیات معماری و ساخت در [docs/ios.md](docs/ios.md) آمده است.
 
 ---
 

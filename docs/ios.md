@@ -1,6 +1,6 @@
 # YPtun for iOS — Architecture & Build Overview
 
-> The iOS client is actively developed on the `feat/testflight-deploy` branch and distributed via Apple TestFlight.
+> The iOS client is actively developed on the `feat/testflight-deploy` branch and distributed via **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)**.
 
 ---
 

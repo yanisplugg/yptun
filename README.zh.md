@@ -21,7 +21,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 ![平台](https://img.shields.io/badge/platform-Android%206.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%2B-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![平台](https://img.shields.io/badge/platform-Linux%20.deb-fcc624?style=flat-square&logo=linux&logoColor=black)
-![平台](https://img.shields.io/badge/platform-iOS%20%E6%B5%8B%E8%AF%95%E7%89%88-8e8e93?style=flat-square&logo=apple&logoColor=white)
+[![平台](https://img.shields.io/badge/platform-iOS%20TestFlight-007aff?style=flat-square&logo=apple&logoColor=white)](https://testflight.apple.com/join/XqRGaz8p)
 ![内核](https://img.shields.io/badge/cores-Xray%20%2B%20sing--box-blueviolet?style=flat-square)
 ![许可证](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)
 
@@ -94,7 +94,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ### iOS（TestFlight）
 
-**iOS 16.0+** 客户端在 `feat/testflight-deploy` 分支开发并通过 **Apple TestFlight** 分发。基于原生 `NEPacketTunnelProvider`（Swift + Rust FFI + 统一 `Coreapi.xcframework`），支持 Xray（VLESS / Reality / XHTTP）、sing-box（OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0）、qWDTT（WireGuard 与 Raw、VK Teams / VK Calls）、FreeTurn、Turnable、Mieru、TrustTunnel 与 MasterDNS。架构与构建说明见 [docs/ios.md](docs/ios.md)。
+**iOS 16.0+** 客户端在 `feat/testflight-deploy` 分支开发并通过 **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)** 分发。基于原生 `NEPacketTunnelProvider`（Swift + Rust FFI + 统一 `Coreapi.xcframework`），支持 Xray（VLESS / Reality / XHTTP）、sing-box（OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0）、qWDTT（WireGuard 与 Raw、VK Teams / VK Calls）、FreeTurn、Turnable、Mieru、TrustTunnel 与 MasterDNS。架构与构建说明见 [docs/ios.md](docs/ios.md)。
 
 ---
 
