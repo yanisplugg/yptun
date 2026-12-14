@@ -813,6 +813,7 @@ fun HomeScreen(
                 ) {
                     LazyColumn(
                         state = scrollState,
+                        userScrollEnabled = dragReorderState.draggingId == null,
                         modifier = Modifier
                             .widthIn(max = 760.dp)
                             .fillMaxHeight()
@@ -827,6 +828,7 @@ fun HomeScreen(
         } else {
             LazyColumn(
                 state = scrollState,
+                userScrollEnabled = dragReorderState.draggingId == null,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),

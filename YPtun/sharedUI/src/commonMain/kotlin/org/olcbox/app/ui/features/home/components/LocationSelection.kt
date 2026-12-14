@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -2064,11 +2065,15 @@ private fun LocationCardsColumn(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    cell(pair[0], Modifier.fillMaxWidth().fillMaxHeight())
+                    key(pair[0].storageId) {
+                        cell(pair[0], Modifier.fillMaxWidth().fillMaxHeight())
+                    }
                 }
                 if (pair.size > 1) {
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        cell(pair[1], Modifier.fillMaxWidth().fillMaxHeight())
+                        key(pair[1].storageId) {
+                            cell(pair[1], Modifier.fillMaxWidth().fillMaxHeight())
+                        }
                     }
                 } else {
                     Spacer(modifier = Modifier.weight(1f))
@@ -2076,7 +2081,11 @@ private fun LocationCardsColumn(
             }
         }
     } else {
-        items.forEach { location -> cell(location, Modifier.fillMaxWidth()) }
+        items.forEach { location ->
+            key(location.storageId) {
+                cell(location, Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 
@@ -2120,12 +2129,14 @@ private fun LocationSelectorRow(
         { if (selectionMode) latestToggle(location.storageId) else latestStart(location.storageId) }
     }
 
+    val latestSectionIds by rememberUpdatedState(sectionIds)
+    val sectionIdsProvider = remember(location.storageId) { { latestSectionIds } }
     val canReorder = dragReorderState != null && sectionIds.size > 1 && !selectionMode
     val itemModifier = if (canReorder) {
-        modifier.dragReorderItem(dragReorderState!!, location.storageId, sectionIds, twoColumns, enabled = true)
+        modifier.dragReorderItem(dragReorderState!!, location.storageId, sectionIdsProvider, twoColumns, enabled = true)
     } else modifier
     val handleModifier = if (canReorder) {
-        Modifier.dragReorderHandle(dragReorderState!!, location.storageId, sectionIds, twoColumns, enabled = true)
+        Modifier.dragReorderHandle(dragReorderState!!, location.storageId, sectionIdsProvider, twoColumns, enabled = true)
     } else null
 
     if (twoColumns) {

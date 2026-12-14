@@ -215,14 +215,18 @@ fun LocationRow(
             .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         if (dragHandleModifier != null) {
-            Icon(
-                imageVector = Icons.Rounded.DragHandle,
-                contentDescription = "Reorder",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            Box(
                 modifier = dragHandleModifier
-                    .padding(end = 8.dp)
-                    .size(20.dp)
-            )
+                    .size(width = 36.dp, height = 44.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DragHandle,
+                    contentDescription = "Reorder",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
         if (emoji.isNotEmpty()) {
             Text(text = emoji, fontSize = 20.sp, fontFamily = org.olcbox.app.ui.theme.emojiFontFamily())
@@ -574,14 +578,18 @@ fun LocationGridCell(
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.Top) {
                 if (dragHandleModifier != null) {
-                    Icon(
-                        imageVector = Icons.Rounded.DragHandle,
-                        contentDescription = "Reorder",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    Box(
                         modifier = dragHandleModifier
-                            .padding(end = 4.dp, top = 1.dp)
-                            .size(18.dp)
-                    )
+                            .size(28.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DragHandle,
+                            contentDescription = "Reorder",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 if (emoji.isNotEmpty()) {
                     Text(text = emoji, fontSize = 18.sp)
