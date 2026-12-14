@@ -2874,6 +2874,7 @@ private fun RoutingContent(
     onUpdateGeo: () -> Unit,
 ) {
     var bypassLan by remember(routing) { mutableStateOf(routing.bypassLan) }
+    var routeAllSystemTraffic by remember(routing) { mutableStateOf(routing.routeAllSystemTraffic) }
     var blockAds by remember(routing) { mutableStateOf(routing.blockAds) }
     var bypassRu by remember(routing) { mutableStateOf(routing.bypassRussia) }
     var directText by remember(routing) { mutableStateOf(RoutingRules.domainsToText(routing.directDomains)) }
@@ -2893,6 +2894,7 @@ private fun RoutingContent(
         onRoutingChanged(
             RoutingRules(
                 bypassLan = bypassLan,
+                routeAllSystemTraffic = routeAllSystemTraffic,
                 blockAds = blockAds,
                 bypassRussia = bypassRu,
                 directDomains = RoutingRules.parseDomains(directText),
@@ -2961,7 +2963,7 @@ private fun RoutingContent(
                     FilterChip(
                         selected = false,
                         onClick = {
-                            bypassLan = true; bypassRu = false; blockAds = false
+                            bypassLan = true; routeAllSystemTraffic = false; bypassRu = false; blockAds = false
                             directText = ""; blockText = ""
                         },
                         label = { Text(s.presetReset) }
@@ -2969,6 +2971,11 @@ private fun RoutingContent(
                 }
 
                 RoutingToggleRow(s.bypassLan, s.bypassLanSubtitle, bypassLan) { bypassLan = it }
+                RoutingToggleRow(
+                    "Пуши Apple и системный трафик через VPN (БС)",
+                    "Направлять APNs и служебный трафик iOS в туннель (нужно для push-уведомлений в белых списках)",
+                    routeAllSystemTraffic
+                ) { routeAllSystemTraffic = it }
                 RoutingToggleRow(s.bypassRussia, s.bypassRussiaSubtitle, bypassRu) { bypassRu = it }
                 RoutingToggleRow(s.blockAds, s.blockAdsSubtitle, blockAds) { blockAds = it }
 

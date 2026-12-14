@@ -54,11 +54,23 @@ type Options struct {
 }
 
 func (o Options) config() core.Config {
+	rawMode := strings.ToLower(strings.TrimSpace(o.VKAuthMode))
 	authMode := "teams"
-	if strings.TrimSpace(o.VKCookies) != "" || strings.EqualFold(strings.TrimSpace(o.VKAuthMode), "account") {
-		authMode = "account"
-	} else if strings.EqualFold(strings.TrimSpace(o.VKAuthMode), "anonymous") {
+	switch rawMode {
+	case "teams":
+		authMode = "teams"
+	case "anonymous":
 		authMode = "anonymous"
+	case "account":
+		authMode = "account"
+	default:
+		if strings.TrimSpace(o.VKCookies) != "" || strings.TrimSpace(o.VKAuthToken) != "" {
+			authMode = "account"
+		}
+	}
+	vkAuthToken := ""
+	if authMode == "account" {
+		vkAuthToken = o.VKAuthToken
 	}
 	return core.Config{
 		Peer:           o.Peer,
@@ -74,7 +86,7 @@ func (o Options) config() core.Config {
 		Obfs:           o.Obfs,
 		GoDNS:          o.GoDNS,
 		VKAnonPath:     o.VKAnonPath,
-		VKAuthToken:    o.VKAuthToken,
+		VKAuthToken:    vkAuthToken,
 		TeamsCacheFile: o.TeamsCacheFile,
 		RawMode:        o.Raw,
 		RawTunFromHost: o.Raw && o.RawTun,

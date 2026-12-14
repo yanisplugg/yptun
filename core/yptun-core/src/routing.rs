@@ -682,6 +682,7 @@ impl SingBoxRule {
 pub struct RoutingRules {
     #[serde(default = "yes")]
     pub bypass_lan: bool,
+    pub route_all_system_traffic: bool,
     pub block_ads: bool,
     pub bypass_russia: bool,
     pub direct_domains: Vec<String>,
@@ -697,6 +698,7 @@ impl Default for RoutingRules {
     fn default() -> Self {
         Self {
             bypass_lan: true,
+            route_all_system_traffic: false,
             block_ads: false,
             bypass_russia: false,
             direct_domains: vec![],

@@ -3770,6 +3770,23 @@ private fun WdttPlusAdvanced(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        SettingsDropdown(
+            label = "Провайдер TURN (VK Teams / Calls)",
+            selectedValue = options.effectiveAuthMode().ifBlank { "auto" },
+            options = listOf("auto", "teams", "account", "anonymous"),
+            enabled = enabled,
+            onValueSelected = { v ->
+                onChange { it.copy(authMode = if (v == "auto") "" else v) }
+            },
+            valueLabel = {
+                when (it) {
+                    "teams" -> "VK Teams (без входа и ссылки)"
+                    "account" -> "VK Calls (с токеном аккаунта)"
+                    "anonymous" -> "VK Calls (анонимно)"
+                    else -> "Авто (VK Teams по умолчанию)"
+                }
+            }
+        )
         VkTurnSwitchRow("Расширенные настройки qWDTT", expanded, enabled) { expanded = it }
         if (!expanded) return@Column
 

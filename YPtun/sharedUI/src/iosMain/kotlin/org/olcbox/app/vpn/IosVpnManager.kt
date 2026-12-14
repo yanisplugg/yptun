@@ -65,13 +65,17 @@ import org.olcbox.app.vpn.ios.IosTunnelSession
 import org.olcbox.app.vpn.xray.XrayConfig
 import platform.Foundation.NSError
 import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSSelectorFromString
 import platform.Foundation.NSString
 import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
 import platform.Foundation.dataUsingEncoding
+import platform.Foundation.setValue
 import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.valueForKey
 import platform.NetworkExtension.NETunnelProviderManager
 import platform.NetworkExtension.NETunnelProviderProtocol
 import platform.NetworkExtension.NETunnelProviderSession
@@ -1210,6 +1214,44 @@ class IosVpnManager(
             m.setOnDemandRules(emptyList<Any?>())
             needsSave = true
         }
+        val routing = runCatching { IosSharedStore.loadRouting() }
+            .getOrElse { org.olcbox.app.data.model.RoutingRules() }
+        val wantIncludeAll = routing.routeAllSystemTraffic
+        val wantExcludeLan = routing.bypassLan
+        val wantExcludeApns = !routing.routeAllSystemTraffic
+        val wantExcludeCellular = true
+
+        fun applySystemRoutingFlags(proto: NETunnelProviderProtocol): Boolean {
+            var changed = false
+            if (proto.includeAllNetworks != wantIncludeAll) {
+                proto.setIncludeAllNetworks(wantIncludeAll)
+                changed = true
+            }
+            if (proto.excludeLocalNetworks != wantExcludeLan) {
+                proto.setExcludeLocalNetworks(wantExcludeLan)
+                changed = true
+            }
+            runCatching {
+                if (proto.respondsToSelector(NSSelectorFromString("setExcludeAPNs:"))) {
+                    val cur = (proto.valueForKey("excludeAPNs") as? NSNumber)?.boolValue
+                    if (cur != wantExcludeApns) {
+                        proto.setValue(NSNumber(bool = wantExcludeApns), forKey = "excludeAPNs")
+                        changed = true
+                    }
+                }
+            }
+            runCatching {
+                if (proto.respondsToSelector(NSSelectorFromString("setExcludeCellularServices:"))) {
+                    val cur = (proto.valueForKey("excludeCellularServices") as? NSNumber)?.boolValue
+                    if (cur != wantExcludeCellular) {
+                        proto.setValue(NSNumber(bool = wantExcludeCellular), forKey = "excludeCellularServices")
+                        changed = true
+                    }
+                }
+            }
+            return changed
+        }
+
         if (existing == null || !m.enabled) {
             val tunnelId = platform.Foundation.NSBundle.mainBundle.bundleIdentifier
                 ?.takeIf { it.isNotBlank() }
@@ -1218,6 +1260,7 @@ class IosVpnManager(
             m.setProtocolConfiguration(NETunnelProviderProtocol().apply {
                 setProviderBundleIdentifier(tunnelId)
                 setServerAddress("YPtun")
+                applySystemRoutingFlags(this)
             })
             m.setLocalizedDescription("YPtun")
             m.setEnabled(true)
@@ -1230,9 +1273,19 @@ class IosVpnManager(
             suspendCancellableCoroutine<Unit> { cont ->
                 m.loadFromPreferencesWithCompletionHandler { cont.resume(Unit) }
             }
-        } else if (needsSave) {
-            suspendCancellableCoroutine<Unit> { cont ->
-                m.saveToPreferencesWithCompletionHandler { cont.resume(Unit) }
+        } else {
+            val proto = m.protocolConfiguration as? NETunnelProviderProtocol
+            if (proto != null && applySystemRoutingFlags(proto)) {
+                m.setProtocolConfiguration(proto)
+                needsSave = true
+            }
+            if (needsSave) {
+                suspendCancellableCoroutine<Unit> { cont ->
+                    m.saveToPreferencesWithCompletionHandler { cont.resume(Unit) }
+                }
+                suspendCancellableCoroutine<Unit> { cont ->
+                    m.loadFromPreferencesWithCompletionHandler { cont.resume(Unit) }
+                }
             }
         }
         manager = m

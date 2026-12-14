@@ -957,16 +957,20 @@ internal class IosEngineController(
             // 27 воркеров с DTLS и UDP-сокетами весят ~45 МБ и моментально выбиваются системой при открытии игр.
             // Ограничиваем до 1 группы (9 воркеров максимум).
             val iosWorkers = if (vk.wdttWorkers <= 0) 9 else vk.wdttWorkers.coerceIn(1, 9)
+            val behavior = IosSharedStore.loadAppBehavior()
+            val vkToken = if (behavior.vkAuthEnabled) behavior.vkAuthToken.trim() else ""
             log(
                 "Starting VK-TURN qWDTT core on $coreListen (mode=${if (wdttRaw) "raw" else "wg"}, peer=${vk.wdttDialAddr()}, " +
                     "workers=$iosWorkers (capped for iOS Jetsam 15MB), " +
-                    "turn-tcp=${vk.wdttPlus.rtNetworkMode}, obfs=${if (vk.wdttPlus.obfsVideo) "video" else "audio"})"
+                    "auth=${vk.wdttPlus.effectiveAuthMode().ifBlank { "auto" }}, " +
+                    "turn-tcp=${vk.wdttPlus.rtNetworkMode}, obfs=${vk.wdttPlus.effectiveObfsMode()})"
             )
             core.wdttStart(
                 vk.wdttCoreOptionsJson(
                     listen = coreListen,
                     deviceId = deviceId,
                     workersOverride = iosWorkers,
+                    vkAuthToken = vkToken,
                 )
             ).orThrow("WDTT start failed")
         } else {

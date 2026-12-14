@@ -12,6 +12,8 @@ import kotlinx.serialization.json.jsonArray
 data class RoutingRules(
     /** Send private/LAN ranges straight out (not through the proxy). */
     val bypassLan: Boolean = true,
+    /** iOS: route Apple Push Notifications (APNs) and system traffic through the VPN tunnel (for allow-list networks). */
+    val routeAllSystemTraffic: Boolean = false,
     /** Block ad/tracker domains (geosite category-ads). */
     val blockAds: Boolean = false,
     /** Send Russian sites/IPs directly (geoip-ru + geosite-ru). */

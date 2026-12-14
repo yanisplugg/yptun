@@ -276,8 +276,13 @@ impl VkTurnConfig {
             }
     }
 
+    pub fn uses_wdtt_teams(&self) -> bool {
+        self.uses_wdtt() && matches!(self.wdtt_plus.effective_auth_mode(), "" | "teams")
+    }
+
     pub fn is_complete(&self) -> bool {
-        self.is_storable() && (self.uses_turnable() || not_blank(&self.vk_link))
+        self.is_storable()
+            && (self.uses_turnable() || self.uses_wdtt_teams() || not_blank(&self.vk_link))
     }
 
     /// UDP payload (WireGuard/AmneziaWG) needs udprelay; a TCP proxy needs tcpfwd.
@@ -320,6 +325,24 @@ impl VkTurnConfig {
         vk_auth_token: &str,
     ) -> String {
         let p = &self.wdtt_plus;
+        let clean_token = vk_auth_token.trim();
+        let effective_auth = match p.effective_auth_mode() {
+            "teams" => "teams",
+            "account" => "account",
+            "anonymous" => "anonymous",
+            _ => {
+                if !clean_token.is_empty() && not_blank(&self.vk_link) {
+                    "account"
+                } else {
+                    "teams"
+                }
+            }
+        };
+        let token_for_core = if effective_auth == "account" {
+            clean_token
+        } else {
+            ""
+        };
         json!({
             "peer": self.wdtt_dial_addr(),
             "raw": p.raw_mode,
@@ -335,7 +358,8 @@ impl VkTurnConfig {
             "obfs": p.effective_obfs_mode(),
             "go_dns": p.go_dns.trim(),
             "vk_anon_path": if p.vk_anon_legacy { "legacy" } else { "vkcalls" },
-            "vk_auth_token": vk_auth_token.trim(),
+            "vk_auth_mode": effective_auth,
+            "vk_auth_token": token_for_core,
         })
         .to_string()
     }
@@ -447,6 +471,8 @@ pub struct WdttPlusOptions {
     pub raw_mode: bool,
     #[serde(rename = "raw_port")]
     pub raw_port: i32,
+    #[serde(rename = "auth_mode")]
+    pub auth_mode: String,
 }
 
 impl WdttPlusOptions {
@@ -470,6 +496,15 @@ impl WdttPlusOptions {
                     "audio"
                 }
             }
+        }
+    }
+
+    pub fn effective_auth_mode(&self) -> &'static str {
+        match self.auth_mode.trim().to_ascii_lowercase().as_str() {
+            "teams" => "teams",
+            "account" => "account",
+            "anonymous" => "anonymous",
+            _ => "",
         }
     }
 }

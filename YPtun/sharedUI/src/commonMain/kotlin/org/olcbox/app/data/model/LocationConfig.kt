@@ -212,8 +212,11 @@ data class VkTurnConfig(
         return if (bare.contains(':')) "[$bare]:$port" else "$bare:$port"
     }
 
+    fun usesWdttTeams(): Boolean =
+        usesWdtt() && wdttPlus.effectiveAuthMode().let { it.isEmpty() || it == "teams" }
+
     fun isComplete(): Boolean =
-        isStorable() && (usesTurnable() || vkLink.isNotBlank())
+        isStorable() && (usesTurnable() || usesWdttTeams() || vkLink.isNotBlank())
 
     /** UDP payload (WireGuard/AmneziaWG) needs udprelay; TCP proxy needs tcpfwd. */
     fun requiredMode(): String = if (outbound == OUTBOUND_PROXY) "tcp" else "udp"
@@ -271,8 +274,21 @@ data class VkTurnConfig(
      * Android gomobile binding and the desktop/iOS core. [listen] is the local UDP address WireGuard dials
      * — or, in Raw mode, the local SOCKS5 (TCP) the core serves the tunnel on.
      */
-    fun wdttCoreOptionsJson(listen: String, deviceId: String, rawTun: Boolean = false, workersOverride: Int? = null): String {
+    fun wdttCoreOptionsJson(
+        listen: String,
+        deviceId: String,
+        rawTun: Boolean = false,
+        workersOverride: Int? = null,
+        vkAuthToken: String = "",
+    ): String {
         val p = wdttPlus
+        val cleanToken = vkAuthToken.trim()
+        val effectiveAuth = when (p.effectiveAuthMode()) {
+            "teams" -> "teams"
+            "account" -> "account"
+            "anonymous" -> "anonymous"
+            else -> if (cleanToken.isNotEmpty() && vkLink.isNotBlank()) "account" else "teams"
+        }
         return buildJsonObject {
             put("peer", wdttDialAddr())
             put("raw", p.rawMode)
@@ -290,6 +306,10 @@ data class VkTurnConfig(
             put("obfs", p.effectiveObfsMode())
             put("go_dns", p.goDns.trim())
             put("vk_anon_path", if (p.vkAnonLegacy) "legacy" else "vkcalls")
+            put("vk_auth_mode", effectiveAuth)
+            if (effectiveAuth == "account" && cleanToken.isNotEmpty()) {
+                put("vk_auth_token", cleanToken)
+            }
         }.toString()
     }
 
@@ -404,12 +424,25 @@ data class WdttPlusOptions(
      */
     @SerialName("raw_direct")
     val rawDirect: Boolean = false,
+    /**
+     * VK TURN provider/auth mode: "" (Auto: VK Teams, or VK Calls account if token+link present),
+     * "teams" (VK Teams, no VK login or call link required),
+     * "account" (VK Calls with local session token/cookies),
+     * "anonymous" (legacy anonymous VK Calls).
+     */
+    @SerialName("auth_mode")
+    val authMode: String = "",
 ) {
     fun rawPortOrDefault(): Int = rawPort.takeIf { it in 1..65535 } ?: DEFAULT_RAW_PORT
 
     fun effectiveObfsMode(): String = when (obfsMode.trim().lowercase()) {
         "audio", "video", "unified" -> obfsMode.trim().lowercase()
         else -> if (obfsVideo) "video" else "audio"
+    }
+
+    fun effectiveAuthMode(): String = when (authMode.trim().lowercase()) {
+        "teams", "account", "anonymous" -> authMode.trim().lowercase()
+        else -> ""
     }
 
     companion object {
