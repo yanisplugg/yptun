@@ -38,13 +38,19 @@ class DragReorderState(
     private var twoColumns: Boolean = false
     private val itemWidths = mutableMapOf<String, Float>()
     private val itemHeights = mutableMapOf<String, Float>()
+    private val latestSections = mutableMapOf<String, List<String>>()
+
+    fun registerSection(id: String, sectionIds: List<String>) {
+        latestSections[id] = sectionIds
+    }
 
     fun recordSize(id: String, width: Float, height: Float) {
         if (width > 0f) itemWidths[id] = width
         if (height > 0f) itemHeights[id] = height
     }
 
-    fun startDrag(id: String, sectionIds: List<String>, twoColumns: Boolean) {
+    fun startDrag(id: String, fallbackSectionIds: List<String>, twoColumns: Boolean) {
+        val sectionIds = latestSections[id] ?: fallbackSectionIds
         if (sectionIds.size < 2 || id !in sectionIds) return
         draggingId = id
         draggingOffsetX = 0f
@@ -150,6 +156,9 @@ fun Modifier.dragReorderItem(
     twoColumns: Boolean,
     enabled: Boolean,
 ): Modifier {
+    if (enabled) {
+        state.registerSection(id, sectionIds)
+    }
     val isDragging = state.draggingId == id
     return this
         .onGloballyPositioned { coords ->
@@ -168,38 +177,43 @@ fun Modifier.dragReorderItem(
         .then(
             if (!enabled) Modifier
             else Modifier
-                .pointerInput(state, id, sectionIds, twoColumns) {
+                .pointerInput(state, id, twoColumns) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (down.type != PointerType.Mouse) return@awaitEachGesture
                         val slop = viewConfiguration.touchSlop
                         var started = false
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                if (started) state.endDrag()
-                                break
-                            }
-                            val delta = change.positionChange()
-                            if (!started) {
-                                val total = change.position - down.position
-                                if (abs(total.y) > slop || (twoColumns && abs(total.x) > slop)) {
-                                    started = true
-                                    state.startDrag(id, sectionIds, twoColumns)
-                                    state.dragBy(total)
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    break
+                                }
+                                val delta = change.positionChange()
+                                if (!started) {
+                                    val total = change.position - down.position
+                                    if (abs(total.y) > slop || (twoColumns && abs(total.x) > slop)) {
+                                        started = true
+                                        state.startDrag(id, sectionIds, twoColumns)
+                                        state.dragBy(total)
+                                        change.consume()
+                                    }
+                                } else {
+                                    if (delta != Offset.Zero) {
+                                        state.dragBy(delta)
+                                    }
                                     change.consume()
                                 }
-                            } else {
-                                if (delta != Offset.Zero) {
-                                    state.dragBy(delta)
-                                }
-                                change.consume()
+                            }
+                        } finally {
+                            if (started && state.draggingId == id) {
+                                state.endDrag()
                             }
                         }
                     }
                 }
-                .pointerInput(state, id, sectionIds, twoColumns) {
+                .pointerInput(state, id, twoColumns) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { state.startDrag(id, sectionIds, twoColumns) },
                         onDrag = { change, dragAmount ->
@@ -207,7 +221,7 @@ fun Modifier.dragReorderItem(
                             state.dragBy(dragAmount)
                         },
                         onDragEnd = { state.endDrag() },
-                        onDragCancel = { state.cancelDrag() },
+                        onDragCancel = { state.endDrag() },
                     )
                 }
         )
@@ -221,7 +235,8 @@ fun Modifier.dragReorderHandle(
     enabled: Boolean,
 ): Modifier {
     if (!enabled) return this
-    return this.pointerInput(state, id, sectionIds, twoColumns) {
+    state.registerSection(id, sectionIds)
+    return this.pointerInput(state, id, twoColumns) {
         detectDragGestures(
             onDragStart = { state.startDrag(id, sectionIds, twoColumns) },
             onDrag = { change, dragAmount ->
@@ -229,7 +244,7 @@ fun Modifier.dragReorderHandle(
                 state.dragBy(dragAmount)
             },
             onDragEnd = { state.endDrag() },
-            onDragCancel = { state.cancelDrag() },
+            onDragCancel = { state.endDrag() },
         )
     }
 }
