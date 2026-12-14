@@ -59,11 +59,18 @@ internal actual object VkBrowserLogin {
 
             try {
                 val http = HttpClient.newBuilder()
+                    .proxy(HttpClient.Builder.NO_PROXY)
                     .connectTimeout(Duration.ofSeconds(3))
                     .build()
 
-                val wsUrl = waitForDebugTarget(http, debugPort, process)
-                    ?: error("Окно браузера закрылось до запуска отладчика")
+                val wsUrl = waitForDebugTarget(http, debugPort)
+                    ?: error(
+                        if (!process.isAlive) {
+                            "Окно браузера закрылось до запуска отладчика (порт $debugPort)"
+                        } else {
+                            "Отладчик браузера не ответил на 127.0.0.1:$debugPort"
+                        }
+                    )
 
                 val cdp = CdpSession.connect(http, wsUrl)
                 try {
@@ -81,18 +88,20 @@ internal actual object VkBrowserLogin {
                             .orEmpty()
                     }.getOrDefault("")
 
-                    while (process.isAlive) {
-                        val cookies = fetchVkCookies(cdp)
+                    while (!cdp.isClosed) {
+                        val cookies = runCatching { fetchVkCookies(cdp) }.getOrNull() ?: break
                         if (hasRemixSid(cookies)) {
                             // Give VK a moment to finish writing redirect cookies across vk.com/vk.ru.
                             delay(500)
-                            val finalCookies = fetchVkCookies(cdp).ifBlank { cookies }
+                            val finalCookies = runCatching { fetchVkCookies(cdp) }.getOrNull()
+                                ?.takeIf { it.isNotBlank() } ?: cookies
                             return@runCatching VkBrowserSession(cookies = finalCookies, userAgent = ua)
                         }
                         delay(600)
                     }
                     error("Окно авторизации закрыто до завершения входа (cookie remixsid не получена)")
                 } finally {
+                    runCatching { cdp.call("Browser.close") }
                     cdp.close()
                 }
             } finally {
@@ -105,14 +114,12 @@ internal actual object VkBrowserLogin {
     private suspend fun waitForDebugTarget(
         http: HttpClient,
         port: Int,
-        process: Process,
     ): String? {
         val req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/json"))
             .timeout(Duration.ofSeconds(2))
             .GET()
             .build()
-        repeat(40) {
-            if (!process.isAlive) return null
+        repeat(60) {
             val wsUrl = runCatching {
                 val resp = http.send(req, HttpResponse.BodyHandlers.ofString())
                 if (resp.statusCode() == 200) {
@@ -226,8 +233,10 @@ internal actual object VkBrowserLogin {
     private class CdpSession private constructor(
         private val ws: WebSocket,
         private val pending: ConcurrentHashMap<Int, CompletableFuture<JsonObject>>,
+        private val closedRef: java.util.concurrent.atomic.AtomicBoolean,
     ) {
         private val nextId = AtomicInteger(1)
+        val isClosed: Boolean get() = closedRef.get()
 
         fun call(method: String, params: JsonObject? = null): JsonObject {
             val id = nextId.getAndIncrement()
@@ -252,6 +261,7 @@ internal actual object VkBrowserLogin {
         companion object {
             fun connect(http: HttpClient, wsUrl: String): CdpSession {
                 val pending = ConcurrentHashMap<Int, CompletableFuture<JsonObject>>()
+                val closedRef = java.util.concurrent.atomic.AtomicBoolean(false)
                 val buf = StringBuilder()
                 val listener = object : WebSocket.Listener {
                     override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
@@ -271,7 +281,16 @@ internal actual object VkBrowserLogin {
                         return null
                     }
 
+                    override fun onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage<*>? {
+                        closedRef.set(true)
+                        val ex = IllegalStateException("CDP closed: $statusCode $reason")
+                        pending.values.forEach { it.completeExceptionally(ex) }
+                        pending.clear()
+                        return null
+                    }
+
                     override fun onError(webSocket: WebSocket, error: Throwable) {
+                        closedRef.set(true)
                         pending.values.forEach { it.completeExceptionally(error) }
                         pending.clear()
                     }
@@ -280,7 +299,7 @@ internal actual object VkBrowserLogin {
                     .connectTimeout(Duration.ofSeconds(3))
                     .buildAsync(URI.create(wsUrl), listener)
                     .get(5, TimeUnit.SECONDS)
-                return CdpSession(ws, pending)
+                return CdpSession(ws, pending, closedRef)
             }
         }
     }
