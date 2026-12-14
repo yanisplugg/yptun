@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_pick.html" import expiry, groups_pick %}{% block body %}
+{% set pct = (u.traffic_used_bytes / u.traffic_limit_bytes * 100) if u.traffic_limit_bytes else 0 %}
+{% set sname = dict(strategies) %}
+<a class="crumb" href="/admin/users">{{ icon('arrow-left', 16) }}Пользователи</a>
+<div class="page-head"><div><h1>{{ u.label or 'Без имени' }} <span class="mono dim" style="font-size:16px">{{ u.id[:8] }}</span></h1>
+<p class="lead">{% for c in user_groups %}<span class="badge acc plain">{{ c }}</span> {% endfor %}{% for t in u.tags.split(',') if t.strip() %}<span class="badge plain">{{ t.strip() }}</span> {% endfor %}</p></div>
+<span class="badge {{ {'active':'ok','limited':'warn','expired':'bad','disabled':''}[xu.full_status] }}" style="font-size:13px;padding:4px 14px">{{ {'active':'активен','limited':'лимит исчерпан','expired':'срок истёк','disabled':'отключён'}[xu.full_status] }}</span></div>
+
+<div class="card fade"><div class="cardhead"><h3>Карточка</h3><button type="button" data-open-modal="opsdlg">{{ icon('sliders', 16) }}Операции</button></div><table class="kv">
+   <tr><td>UUID</td><td><div class="copyrow"><code>{{ u.id }}</code><button type="button" class="ghost sm" data-copy="{{ u.id }}" aria-label="Копировать">{{ icon('copy', 14) }}</button></div></td></tr>
+   <tr><td>Telegram ID</td><td class="mono">{{ u.telegram_id or '—' }}</td></tr>
+   <tr><td>Срок действия</td><td class="mono">{{ u.expires_at|dt }}</td></tr>
+   <tr><td>Трафик</td><td>{% if u.traffic_limit_bytes %}<div class="bar {{ 'full' if pct>=100 else 'mid' if pct>=80 }}" style="max-width:320px"><i style="width:{{ [pct,100]|min }}%"></i></div>
+     <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-top:6px"><small class="mono dim">{{ gib(u.traffic_used_bytes) }} из {{ gib(u.traffic_limit_bytes) }} ГиБ</small>{% if u.limited %}<span class="badge warn">лимит исчерпан</span>{% endif %}</div>
+     {% else %}<span class="mono">{{ gib(u.traffic_used_bytes) }} ГиБ</span> <small class="dim">без лимита</small>{% endif %}</td></tr>
+   <tr><td>Сброс трафика</td><td>{{ sname[u.reset_strategy] }}{% if u.next_reset_at %} <small class="mono dim">· следующий: {{ u.next_reset_at|d }}</small>{% endif %}</td></tr>
+   <tr><td>Устройства</td><td>{{ u.devices_used }} из {{ u.device_limit if u.device_limit else '∞' }}</td></tr>
+   <tr><td>Подписка</td><td>
+     {% if no_nodes %}<div class="form-error" style="margin:0 0 12px"><b>Подписка пустая</b><p>В группах пользователя нет ни одного инбаунда, поэтому приложение пишет «no valid config». Назначьте их на странице <a href="/admin/groups">«Группы»</a>.</p></div>{% endif %}
+     <div class="sublink"><b>Ссылка для человека</b><span class="hint">Страница со статусом, сроком и инструкцией. Её можно отправить пользователю в сообщении или показать QR-код.</span>
+       <div class="copyrow"><code>{{ page_url }}</code><button type="button" class="ghost sm" data-copy="{{ page_url }}" aria-label="Копировать ссылку на страницу">{{ icon('copy', 14) }}</button><button type="button" class="ghost sm" data-qr="{{ page_url }}">QR-код</button><a class="btn ghost sm" href="{{ page_url }}" target="_blank" rel="noopener">Открыть</a></div></div>
+     <details class="sublink-d"><summary>Ссылка для приложения</summary><span class="hint">Её вставляют в приложение YPtun: оно само получает все подключения пользователя. Обычно пользователю достаточно страницы выше.</span>
+       <div class="copyrow"><code>{{ sub_url }}</code><button type="button" class="ghost sm" data-copy="{{ sub_url }}" aria-label="Копировать ссылку для приложения">{{ icon('copy', 14) }}</button></div></details></td></tr>
+   <tr><td>Всего за всё время</td><td class="mono">{{ fb(xu.lifetime_used_bytes + u.traffic_used_bytes) }}</td></tr>
+   <tr><td>Активность</td><td>{% if xu.online %}<span class="badge ok">в сети</span>{% else %}<span class="dim">{{ ago(xu.online_at) }}</span>{% endif %}{% if xu.last_node_id in node_names %} · {{ node_names[xu.last_node_id] }}{% endif %}</td></tr>
+   <tr><td>Почта</td><td>{{ xu.email or '—' }}</td></tr>
+   <tr><td>Теги</td><td>{{ u.tags or '—' }}</td></tr>
+   <tr><td>Заметки</td><td>{{ u.notes or '—' }}</td></tr></table></div>
+<div class="card fade"><h3>Устройства</h3>
+   {% if not u.devices %}<div class="empty">{{ icon('device', 28) }}<div>Здесь пока нет подключённых устройств</div></div>{% else %}
+   <div class="tablewrap"><table>{% for d in u.devices %}<tr><td>{{ d.name or d.platform or 'устройство' }}<br><small class="mono dim">{{ d.hwid[:14] }}… · {{ d.last_seen|dt }}</small></td>
+    <td style="text-align:right"><form method="post" action="/admin/users/{{ u.id }}/device-delete" style="margin:0"><input type="hidden" name="hwid" value="{{ d.hwid }}"><button class="bad sm">Удалить</button></form></td></tr>{% endfor %}</table></div>
+   <form method="post" action="/admin/users/{{ u.id }}/devices-reset" onsubmit="return confirm('Сбросить все устройства?')" style="margin-top:12px"><button class="bad sm">Сбросить все устройства</button></form>{% endif %}</div>
+<div class="card fade"><h3>Запросы подписки</h3>
+   {% if not requests %}<div class="empty">{{ icon('inbox', 24) }}<div>Подписку ещё не запрашивали</div></div>{% else %}
+   <div class="tablewrap"><table><thead><tr><th>Время</th><th>Адрес</th><th>Программа</th></tr></thead>{% for r in requests[:15] %}<tr><td class="mono dim">{{ r.ts|dts }}</td><td class="mono">{{ r.ip }}</td><td><small>{{ r.ua[:60] }}</small></td></tr>{% endfor %}</table></div>{% endif %}</div>
+<div class="card fade"><h3>История</h3><div class="tablewrap"><table>{% for r in audit %}<tr><td class="mono dim">{{ r.ts|dts }}</td><td>{{ r.actor }}</td><td>{{ r.action }}</td><td><span class="badge {{ 'ok' if r.result=='ok' else 'bad' }}">{{ 'ок' if r.result=='ok' else 'ошибка' }}</span></td></tr>
+   {% else %}<tr><td><div class="empty">{{ icon('inbox', 24) }}<div>Записей пока нет</div></div></td></tr>{% endfor %}</table></div></div>
+
+<dialog class="modal modal-wide" id="opsdlg" aria-labelledby="opsdlg-t"><div class="modal-box">
+  <div class="modal-head"><h3 id="opsdlg-t">Операции</h3><button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon('x', 18) }}</button></div>
+  <form method="post" action="/admin/users/{{ u.id }}/save" id="userform">
+   <div class="fgrid"><div class="field"><label for="e_label">Имя</label><input id="e_label" name="label" value="{{ u.label or '' }}" placeholder="без @, например BatoNEU" autocomplete="off"></div>
+    <div class="field"><label for="e_tg">Telegram ID</label><input id="e_tg" name="telegram_id" inputmode="numeric" pattern="[0-9]*" value="{{ u.telegram_id or '' }}" placeholder="число, необязательно"></div>
+    <div class="field"><label for="e_mail">Почта</label><input id="e_mail" name="email" type="email" value="{{ xu.email }}"></div></div>
+   {{ groups_pick(groups, user_groups) }}
+   {{ expiry(expiry_date) }}
+   <div class="fgrid"><div class="field"><label for="e_gb">Лимит трафика, ГиБ</label><input id="e_gb" name="traffic_gb" inputmode="decimal" value="{{ gib(u.traffic_limit_bytes) }}"><small class="hint">0 — без лимита</small></div>
+    <div class="field"><label for="e_rs">Сброс трафика</label><select id="e_rs" name="reset_strategy">{% for k,l in strategies %}<option value="{{ k }}" {{ 'selected' if u.reset_strategy==k }}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="e_dev">Лимит устройств</label><input id="e_dev" name="device_limit" type="number" min="0" value="{{ u.device_limit }}"><small class="hint">0 — без лимита</small></div></div>
+   <div class="field"><label for="e_tags">Теги (через запятую)</label><input id="e_tags" name="tags" value="{{ u.tags }}" placeholder="например: друг, тест"><small class="hint">Любые отметки ставятся здесь вручную; по ним потом проверяет бот.</small></div>
+   <div class="field"><label for="e_notes">Заметки</label><textarea id="e_notes" name="notes" rows="2">{{ u.notes }}</textarea></div>
+   <div class="field"><label for="e_notice">Сообщение при отказе</label><input id="e_notice" name="error_notice" value="{{ u.error_notice }}" placeholder="показывается вместо подключений, если доступ закрыт"></div>
+   <details class="pub-more"><summary>Оформление подписки</summary>
+    <p class="hint">Набор заголовков, который приложение видит вместе с подпиской: своё название, период обновления, объявление и ссылка поддержки. Нужен, только если этому человеку надо показать не общие настройки. Профили создаются на странице «Подписка».</p>
+    <div class="field"><select name="profile_id" aria-label="Оформление подписки"><option value="">общее</option>{% for p in profiles %}<option value="{{ p.id }}" {{ 'selected' if xu.profile_id==p.id }}>{{ p.name }}</option>{% endfor %}</select></div></details>
+   <div class="modal-foot"><button type="button" class="ghost" data-close>Отмена</button><button>Сохранить</button></div>
+  </form>
+  <div class="divider"></div>
+  <div class="inline">
+   <form method="post" action="/admin/users/{{ u.id }}/reset-traffic" style="margin:0"><button class="ghost">Сбросить трафик</button></form>
+   {% if u.status=='disabled' %}<form method="post" action="/admin/users/{{ u.id }}/unblock" style="margin:0"><button>Разблокировать</button></form>
+   {% else %}<form method="post" action="/admin/users/{{ u.id }}/block" style="margin:0"><button class="bad">Заблокировать</button></form>{% endif %}
+   <form method="post" action="/admin/users/{{ u.id }}/revoke" onsubmit="return confirm('Сменить ссылку подписки и секреты?')" style="margin:0"><button class="bad">Отозвать подписку</button></form>
+   {% if role=='admin' %}<form method="post" action="/admin/users/{{ u.id }}/delete" onsubmit="return confirm('Удалить пользователя вместе с устройствами и историей запросов? Отменить нельзя.')" style="margin:0"><button class="bad">{{ icon('trash', 16) }}Удалить</button></form>{% endif %}</div>
+</div></dialog>
+<dialog class="modal" id="qrdlg" aria-labelledby="qrdlg-t"><div class="modal-box">
+  <div class="modal-head"><h3 id="qrdlg-t">QR-код страницы подписки</h3><button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon('x', 18) }}</button></div>
+  <div class="qrbox" id="qrbox" aria-label="QR-код"></div>
+  <p class="hint" style="text-align:center;margin-top:10px;word-break:break-all" id="qrurl"></p>
+  <div class="modal-foot" style="justify-content:center"><button type="button" class="ghost" data-qr-copy>Копировать ссылку</button><button type="button" data-qr-save>Скачать PNG</button></div>
+</div></dialog>
+<script src="/static/qr.js?v=1"></script>
+{% endblock %}

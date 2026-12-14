@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_icons.html" import icon, brand_logo %}{% block body %}
+<div class="login-wrap"><div class="scene" aria-hidden="true"><span class="ring-big"><i></i></span><span class="sh s1"><i></i></span><span class="sh s2"><i></i></span><span class="sh s3"><i></i></span><span class="sh s4"><i></i></span></div><div class="login">
+  <div class="mark">{{ brand_logo(brand_logo_url, 40) }}</div>
+  <h1>YPtun Panel</h1><p class="lead">Вход для администраторов и операторов</p>
+  <form method="post" action="/admin/login">
+    <div class="field"><label for="login">Логин</label><input id="login" name="login" autocomplete="username" required autofocus></div>
+    <div class="field"><label for="password">Пароль</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <button>Войти</button>
+  </form>
+</div></div>{% endblock %}

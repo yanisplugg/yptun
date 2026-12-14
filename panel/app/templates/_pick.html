@@ -1,0 +1,10 @@
+{% macro expiry(value, label='Срок подписки', uid='exp') -%}
+<div class="field expiry" data-expiry><label for="{{ uid }}">{{ label }}</label>
+  <div class="expiry-row"><input id="{{ uid }}" type="date" name="expires_date" value="{{ value }}" required aria-label="Дата окончания подписки">
+    <button type="button" class="ghost sm" data-add="day">+1 день</button><button type="button" class="ghost sm" data-add="month">+1 месяц</button><button type="button" class="ghost sm" data-add="year">+1 год</button></div>
+  <small class="hint" data-expiry-note></small></div>
+{%- endmacro %}
+{% macro groups_pick(groups, chosen) -%}
+<div class="field"><label>Группы</label><div class="chk-grid">{% for g in groups %}<label class="chk"><input type="checkbox" name="group" value="{{ g.code }}" {{ 'checked' if g.code in chosen }}><span><b>{{ g.title }}</b><small class="mono dim">{{ g.code }}</small></span></label>{% endfor %}</div>
+  <small class="hint">Можно выбрать несколько: пользователь получает инбаунды всех выбранных групп.</small></div>
+{%- endmacro %}
