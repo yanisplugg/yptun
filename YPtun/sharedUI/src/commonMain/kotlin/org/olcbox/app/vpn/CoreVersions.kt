@@ -19,8 +19,8 @@ object CoreVersions {
     const val MIERU = "3.39.0 (1367cf2)"
     /** free-turn-proxy/UPSTREAM.txt — https://github.com/hackdiaz-dev/free-turn-proxy */
     const val FREETURN = "5.1.0"
-    /** turnable (https://github.com/theairblow/turnable — v0.9.1+, commit 374710f). */
-    const val TURNABLE = "v0.9.1 (374710f)"
+    /** turnable (https://github.com/theairblow/turnable — v0.10.10, commit 374710f). */
+    const val TURNABLE = "v0.10.10 (374710f)"
     /** In-process DPI bypass + Root NFQUEUE/WinDivert engine aligned with bol-van/zapret2. */
     const val ZAPRET = "2.0 (zapret2 1.0.8)"
 }
