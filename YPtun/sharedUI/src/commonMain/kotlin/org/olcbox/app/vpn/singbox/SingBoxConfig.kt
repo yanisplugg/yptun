@@ -749,6 +749,9 @@ object SingBoxConfig {
                     } else {
                     // Advanced verbatim user rules (highest precedence).
                     parseJsonArray(routing.customRulesJson).forEach { add(it) }
+                    if (routing.blockAds && routing.blockAdsDirect) {
+                        addAdBlockRules(routing)
+                    }
                     // Structured v2rayNG-style rules (in user-defined order, after verbatim JSON).
                     SingBoxRouting.manualRules(routing.rules, matchAppsByProcess, directTag).forEach { add(it) }
                     // Resolve only after user rules have had a chance to match the original domain.
@@ -768,28 +771,6 @@ object SingBoxConfig {
                     if (routing.blockDomains.isNotEmpty()) {
                         addJsonObject {
                             putJsonArray("domain_suffix") { routing.blockDomains.forEach { add(it) } }
-                            put("action", "reject")
-                        }
-                    }
-                    if (routing.blockAds) {
-                        // Exempt core Google infrastructure BEFORE the ad reject: the SagerNet
-                        // category-ads-all rule-set is aggressive and otherwise takes down google.com
-                        // (and its essential subresources). These are NOT ad-serving domains — the real
-                        // ad domains (googlesyndication/doubleclick/googleadservices/…) live elsewhere and
-                        // stay blocked. First-match-wins, so this must precede the reject.
-                        addJsonObject {
-                            putJsonArray("domain_suffix") {
-                                add("google.com"); add("gstatic.com"); add("googleapis.com")
-                            }
-                            put("outbound", PROXY_TAG)
-                        }
-                        addJsonObject {
-                            val tags = adBlockRuleSets(routing.adBlockLevel).map { it.first }
-                            if (tags.size == 1) {
-                                put("rule_set", tags.first())
-                            } else {
-                                putJsonArray("rule_set") { tags.forEach { add(it) } }
-                            }
                             put("action", "reject")
                         }
                     }
@@ -837,6 +818,9 @@ object SingBoxConfig {
                             put("outbound", directTag)
                         }
                     }
+                    }
+                    if (routing.blockAds && !routing.blockAdsDirect) {
+                        addAdBlockRules(routing)
                     }
                     }
                 }
@@ -1354,6 +1338,24 @@ object SingBoxConfig {
         )
 
         else -> null // tcp: no transport block
+    }
+
+    private fun JsonArrayBuilder.addAdBlockRules(routing: RoutingRules) {
+        addJsonObject {
+            putJsonArray("domain_suffix") {
+                add("google.com"); add("gstatic.com"); add("googleapis.com")
+            }
+            put("outbound", PROXY_TAG)
+        }
+        addJsonObject {
+            val tags = adBlockRuleSets(routing.adBlockLevel).map { it.first }
+            if (tags.size == 1) {
+                put("rule_set", tags.first())
+            } else {
+                putJsonArray("rule_set") { tags.forEach { add(it) } }
+            }
+            put("action", "reject")
+        }
     }
 
     private fun adBlockRuleSets(level: AdBlockLevel): List<Pair<String, String>> =

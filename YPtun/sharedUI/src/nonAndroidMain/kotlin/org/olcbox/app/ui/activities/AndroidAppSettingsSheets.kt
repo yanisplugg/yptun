@@ -2924,6 +2924,7 @@ private fun RoutingContent(
     var bypassLan by remember(routing) { mutableStateOf(routing.bypassLan) }
     var blockAds by remember(routing) { mutableStateOf(routing.blockAds) }
     var adBlockLevel by remember(routing) { mutableStateOf(routing.adBlockLevel) }
+    var blockAdsDirect by remember(routing) { mutableStateOf(routing.blockAdsDirect) }
     var bypassRu by remember(routing) { mutableStateOf(routing.bypassRussia) }
     var bypassCn by remember(routing) { mutableStateOf(routing.bypassChina) }
     var directText by remember(routing) { mutableStateOf(RoutingRules.domainsToText(routing.directDomains)) }
@@ -2945,6 +2946,7 @@ private fun RoutingContent(
                 bypassLan = bypassLan,
                 blockAds = blockAds,
                 adBlockLevel = adBlockLevel,
+                blockAdsDirect = blockAdsDirect,
                 bypassRussia = bypassRu,
                 bypassChina = bypassCn,
                 directDomains = RoutingRules.parseDomains(directText),
@@ -3109,6 +3111,11 @@ private fun RoutingContent(
                             )
                         }
                     }
+                    RoutingToggleRow(
+                        "Фильтрация трафика напрямую от рекламы",
+                        "Фильтровать рекламу в приложениях и сайтах, идущих напрямую (Россия напрямую)",
+                        blockAdsDirect,
+                    ) { blockAdsDirect = it }
                 }
 
                 // Direct/blocked domain fields and the raw sing-box "advanced" routing editor are
