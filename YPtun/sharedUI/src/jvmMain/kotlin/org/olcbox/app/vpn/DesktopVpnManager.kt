@@ -156,6 +156,7 @@ class DesktopVpnManager private constructor(
 
     /** Proxy mode only: the HTTP front the OS system proxy points at (see [startSystemProxy]). */
     private var httpProxyBridge: DesktopHttpProxyBridge? = null
+    private var adMitmProxy: org.olcbox.app.vpn.adblock.AdMitmProxy? = null
 
     /** Returns `(host, port, auth?)` for an active VPN HTTP proxy so app downloads can route through it. */
     internal fun activeHttpProxyForAppRequests(): Triple<String, Int, Pair<String, String>?>? {
@@ -1087,7 +1088,30 @@ class DesktopVpnManager private constructor(
                 throw CancellationException("Desktop start superseded")
             }
 
-            val bridgeSettings = socksSettings
+            val activeRouting = org.olcbox.app.vpn.desktop.JvmVpnSettings.loadRouting()
+            val bridgeSettings = if (
+                activeRouting.blockAds &&
+                activeRouting.adBlockLevel == org.olcbox.app.data.model.AdBlockLevel.MaxPlus &&
+                !(desktopMode == DesktopMode.WindowsTun && engineController.tunHandledInCore)
+            ) {
+                adMitmProxy?.stop()
+                val proxy = org.olcbox.app.vpn.adblock.AdMitmProxy(
+                    upstreamSocksPort = socksSettings.port,
+                    caStore = org.olcbox.app.vpn.adblock.AdBlockCaStore(
+                        org.olcbox.app.desktop.DesktopPaths.appDataDir().resolve("adblock_ca").toFile()
+                    ),
+                    upstreamUsername = socksSettings.username,
+                    upstreamPassword = socksSettings.password,
+                    log = { msg -> addLog(msg) },
+                )
+                val mitmPort = proxy.start()
+                adMitmProxy = proxy
+                socksSettings.copy(port = mitmPort, username = "", password = "")
+            } else {
+                adMitmProxy?.stop()
+                adMitmProxy = null
+                socksSettings
+            }
 
             when (desktopMode) {
                 DesktopMode.LinuxTun -> startLinuxTun(
@@ -1156,6 +1180,8 @@ class DesktopVpnManager private constructor(
             }
 
             pacServer.stop()
+        adMitmProxy?.stop()
+        adMitmProxy = null
             runBounded("Engine stop") { engineController.stopAll() }
             runCatching { org.olcbox.app.vpn.desktop.YpTunCore.bindOutboundInterface(0) }
             engineLocation = null
@@ -1486,6 +1512,8 @@ class DesktopVpnManager private constructor(
         }
 
         pacServer.stop()
+        adMitmProxy?.stop()
+        adMitmProxy = null
 
         // Stop the in-process engines (no-op when the olcrtc subprocess path was used).
         runBounded("Engine stop") { engineController.stopAll() }

@@ -3807,19 +3807,40 @@ class OlcboxVpnService : VpnService() {
 
     private fun writeTun2socksConfig(): File {
         val file = File(filesDir, TUN2SOCKS_CONFIG_FILE_NAME)
+        val routing = runCatching { kotlinx.coroutines.runBlocking { loadRouting(expandAsn = false) } }.getOrNull()
+        val useMaxPlusMitm = routing?.blockAds == true &&
+            routing.adBlockLevel == org.olcbox.app.data.model.AdBlockLevel.MaxPlus
+        adMitmProxy?.stop()
+        adMitmProxy = null
+        val (tunSocksHost, tunSocksPort, tunUser, tunPass) = if (useMaxPlusMitm) {
+            val proxy = org.olcbox.app.vpn.adblock.AdMitmProxy(
+                upstreamSocksPort = socksListenPort,
+                caStore = org.olcbox.app.vpn.adblock.AdBlockCaStore(File(filesDir, "adblock_ca")),
+                upstreamUsername = socksUsername,
+                upstreamPassword = socksPassword,
+                log = { msg -> addLog(msg) },
+            )
+            val port = proxy.start()
+            adMitmProxy = proxy
+            Quad("127.0.0.1", port, "", "")
+        } else {
+            Quad(socksListenHost, socksListenPort, socksUsername, socksPassword)
+        }
         file.writeText(
             RustAndroidVpn.tun2socksYaml(
                 mtu = activeMtu,
                 dropIpv6 = activeDropBridgeIpv6,
-                socksListenHost = socksListenHost,
-                socksListenPort = socksListenPort,
-                socksUsername = socksUsername,
-                socksPassword = socksPassword,
+                socksListenHost = tunSocksHost,
+                socksListenPort = tunSocksPort,
+                socksUsername = tunUser,
+                socksPassword = tunPass,
                 engine = engineType,
             )
         )
         return file
     }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     /**
      * Refreshes the download/upload speed line in the notification on a short cadence (independent of
@@ -4553,9 +4574,13 @@ class OlcboxVpnService : VpnService() {
         if (use) addLog("Applied Telemost cookies")
     }
 
+    private var adMitmProxy: org.olcbox.app.vpn.adblock.AdMitmProxy? = null
+
     private fun stopAuthenticatedSocksProxy() {
         socksProxy?.stop()
         socksProxy = null
+        adMitmProxy?.stop()
+        adMitmProxy = null
     }
 
     private suspend fun stopMobileAndWait() {
