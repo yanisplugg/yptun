@@ -266,35 +266,40 @@ class AdMitmProxy(
         upOut: OutputStream,
         socksHost: String,
     ) {
-        val pushback = PushbackInputStream(clientIn, 16384)
         val peekBuf = ByteArray(5)
-        val firstRead = readAtMost(pushback, peekBuf, 5)
+        val firstRead = readAtMost(clientIn, peekBuf, 5)
         if (firstRead < 5 || peekBuf[0] != 0x16.toByte()) {
-            if (firstRead > 0) pushback.unread(peekBuf, 0, firstRead)
-            splice(pushback, clientOut, upIn, upOut)
+            if (firstRead > 0) {
+                upOut.write(peekBuf, 0, firstRead)
+                upOut.flush()
+            }
+            splice(clientIn, clientOut, upIn, upOut, client, upstream)
             return
         }
         val recordLen = ((peekBuf[3].toInt() and 0xFF) shl 8) or (peekBuf[4].toInt() and 0xFF)
         if (recordLen <= 0 || recordLen > 16000) {
-            pushback.unread(peekBuf, 0, firstRead)
-            splice(pushback, clientOut, upIn, upOut)
+            upOut.write(peekBuf, 0, firstRead)
+            upOut.flush()
+            splice(clientIn, clientOut, upIn, upOut, client, upstream)
             return
         }
         val bodyBuf = ByteArray(recordLen)
-        val bodyRead = readAtMost(pushback, bodyBuf, recordLen)
+        val bodyRead = readAtMost(clientIn, bodyBuf, recordLen)
         val fullRecord = ByteArray(firstRead + bodyRead).apply {
             System.arraycopy(peekBuf, 0, this, 0, firstRead)
             if (bodyRead > 0) System.arraycopy(bodyBuf, 0, this, firstRead, bodyRead)
         }
-        pushback.unread(fullRecord)
 
         val sni = parseTlsSni(fullRecord) ?: socksHost.takeIf { it.isNotBlank() && !isIpLiteral(it) }
         if (sni.isNullOrBlank() || shouldBypassHost(sni)) {
-            splice(pushback, clientOut, upIn, upOut)
+            upOut.write(fullRecord)
+            upOut.flush()
+            splice(clientIn, clientOut, upIn, upOut, client, upstream)
             return
         }
 
-        val clientWrapped = DelegatedInputSocket(client, pushback)
+        val clientInput = PrefixInputStream(fullRecord, clientIn)
+        val clientWrapped = DelegatedInputSocket(client, clientInput)
         val clientSsl = try {
             val ctx = caStore.sslContextForHost(sni)
             (ctx.socketFactory.createSocket(clientWrapped, sni, 443, true) as SSLSocket).apply {
@@ -309,7 +314,9 @@ class AdMitmProxy(
         } catch (t: Throwable) {
             log("MITM clientSsl setup failed for $sni: ${t.javaClass.simpleName}: ${t.message}")
             autoBypassedHosts.add(sni.lowercase())
-            splice(pushback, clientOut, upIn, upOut, client, upstream)
+            upOut.write(fullRecord)
+            upOut.flush()
+            splice(clientIn, clientOut, upIn, upOut, client, upstream)
             return
         }
 
@@ -343,6 +350,7 @@ class AdMitmProxy(
         }
 
         try {
+            log("MITM ok: $sni")
             handlePlainHttp(
                 clientIn = clientSsl.inputStream,
                 clientOut = clientSsl.outputStream,
@@ -350,6 +358,8 @@ class AdMitmProxy(
                 upOut = upstreamSsl.outputStream,
                 defaultHost = sni,
             )
+        } catch (t: Throwable) {
+            log("MITM http error for $sni: ${t.javaClass.simpleName}: ${t.message}")
         } finally {
             runCatching { clientSsl.close() }
             runCatching { upstreamSsl.close() }
@@ -429,10 +439,10 @@ class AdMitmProxy(
                 statusCode in 200..299 &&
                 contentType.contains("text/html") &&
                 (contentEncoding.isEmpty() || contentEncoding == "identity" || contentEncoding == "gzip") &&
-                (contentLength == null || contentLength <= MAX_HTML_INJECT_BYTES)
+                (contentLength != null && contentLength in 1..MAX_HTML_INJECT_BYTES)
 
             if (canInjectCosmetic) {
-                val rawBody = readHttpBodyBytes(uIn, contentLength, isChunked, MAX_HTML_INJECT_BYTES)
+                val rawBody = readHttpBodyBytes(uIn, contentLength, isChunked = false, MAX_HTML_INJECT_BYTES)
                 if (rawBody != null) {
                     val plainBody = if (contentEncoding == "gzip") {
                         runCatching { GZIPInputStream(ByteArrayInputStream(rawBody)).readBytes() }.getOrNull()
@@ -754,6 +764,31 @@ class AdMitmProxy(
         return parts.size == 4 && parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }
     }
 
+    private class PrefixInputStream(
+        private val prefix: ByteArray,
+        private val tail: InputStream,
+    ) : InputStream() {
+        private var pos = 0
+
+        override fun read(): Int =
+            if (pos < prefix.size) prefix[pos++].toInt() and 0xFF else tail.read()
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (pos < prefix.size) {
+                val count = minOf(len, prefix.size - pos)
+                System.arraycopy(prefix, pos, b, off, count)
+                pos += count
+                return count
+            }
+            return tail.read(b, off, len)
+        }
+
+        override fun available(): Int = (prefix.size - pos) + tail.available()
+
+        override fun close() = tail.close()
+    }
+
     private class DelegatedInputSocket(
         private val delegate: Socket,
         private val customInput: InputStream,
@@ -804,7 +839,7 @@ class AdMitmProxy(
             "cloudflare-dns.com", "dns.google", "dns.quad9.net", "dns.adguard-dns.com",
             "doh.opendns.com", "dns.nextdns.io",
             // Google / Chrome / Play services (strictly CT/pinned in Chrome & Android; ad domains are blocked at DNS/route level)
-            "google.com", "googleapis.com", "gstatic.com", "googleusercontent.com",
+            "google.com", "google.ru", "googleapis.com", "gstatic.com", "googleusercontent.com",
             "gvt1.com", "gvt2.com", "android.com",
             // Banking, payments, government & auth
             "sberbank.ru", "online.sberbank.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru",
