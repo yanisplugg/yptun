@@ -299,6 +299,16 @@ object SingBoxConfig {
                     }
                 }
                 putJsonArray("rules") {
+                    if (routing.blockAds && routing.adBlockLevel == AdBlockLevel.MaxPlus) {
+                        addJsonObject {
+                            putJsonArray("rule_set") {
+                                adBlockRuleSets(AdBlockLevel.MaxPlus).forEach { (tag, _) ->
+                                    add(tag)
+                                }
+                            }
+                            put("action", "reject")
+                        }
+                    }
                     // Route BOTH A and AAAA to the fake server. Faking AAAA even under ipv4_only is
                     // deliberate: it hands the app a fake IPv6 (fc00::/18) instead of letting it learn the
                     // server's REAL IPv6, which the strict `::/0 reject` would then kill ("ERR_CONNECTION"
@@ -1367,7 +1377,8 @@ object SingBoxConfig {
                 "geosite-ads" to "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs",
                 "adblock-ubo-lite" to "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingboxlite.srs",
             )
-            AdBlockLevel.Strict -> listOf(
+            AdBlockLevel.Strict,
+            AdBlockLevel.MaxPlus -> listOf(
                 "geosite-ads" to "https://raw.githubusercontent.com/lyc8503/sing-box-rules/rule-set-geosite/geosite-category-ads-all.srs",
                 "adblock-ubo-full" to "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingbox.srs",
             )

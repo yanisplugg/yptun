@@ -15,6 +15,8 @@ enum class AdBlockLevel {
     Enhanced,
     /** Maximum domain/SNI coverage: full uBlock / EasyList / AdGuard + full category-ads-all. */
     Strict,
+    /** Full extraction without root: Strict + DNS reject + local CA HTTPS MITM URL & cosmetic filtering. */
+    MaxPlus,
 }
 
 /**
