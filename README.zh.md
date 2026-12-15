@@ -45,19 +45,15 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## 3.7.0 新功能
+## 4.0.4 / 4.0.5 (Beta) 新功能
 
 | | |
 |---|---|
-| **适用于 JSON 订阅的 Cloudflare WARP** | 客户端：订阅中的每个代理都经由 WARP；服务端：出口经 WARP 并带 UDP 中继。支持 Android 与桌面端、WireGuard 与 AmneziaWG。 |
-| **免费服务器 + WARP** | 可为每个找到的服务器或全部启用 WARP：俄罗斯服务器用 AmneziaWG，其余用 WireGuard。 |
-| **AmneziaWG / WireGuard 引擎** | 可选协议，支持 wg-quick 配置或文件；开启“允许编辑配置”后，所有参数（Jc、S1–S4、H1–H4、I1–I5、MTU、DNS…）以独立字段显示。 |
-| **后台搜索免费服务器** | “转入后台”按钮、定时自动更新、停止并保留已找到的结果（#72）、固定服务器、2500 与 5000 的上限。 |
-| **Ping 与订阅** | Ping 可暂停、继续、重启并显示进度；可查看并更换订阅链接，固定项和文件夹随之迁移（#71）；整个订阅可设置级联。 |
-| **隐私** | 新页面：ProviderID 报告（#69）、订阅 User-Agent、设备数据与自定义 HWID（#70）；检查更新时不会向 GitHub 发送 HWID。 |
-| **路由与内核** | `geosite:telegram` 包含 Telegram 数据中心地址（#68）；OpenFlux 0.13.0（Avito、单会话多传输，#66）；csqtt 错误提示更清晰（#67）；桌面端可修改 SOCKS5 端口。 |
-| **更省电** | 免费服务器自动更新仅在窗口打开时进行，Go 内核设置软内存上限，VPN 工作线程固定在较慢的 CPU 核心上。 |
-| **修复** | Cloudflare WARP API 不可用时使用镜像；服务端 WARP AmneziaWG 不再发送 I1–I5 包；桌面端增量更新；列表不再跳回顶部。 |
+| **YPtun 面板（`panel/`）** | 将网页控制面板集成到仓库与客户端（`+ → 手动创建 → YPtun 面板`），支持自定义端口、监听模式（`localhost` / `0.0.0.0`）、域名/URL，以及一键从 GitHub 同步匹配客户端版本的服务端内核。 |
+| **内核更新** | `sing-box` 1.14.9、`Xray-core` 26.11.9、`Turnable` v0.10.10（`374710f`）、`free-turn-proxy` 5.1.0、`qWDTT` 1.5.1、`olcRTC` 0.17.0（DION、Kontur Talk、MTS Link、VK Calls、SaluteJazz、Telemost IPv4-first 修复）、`OpenFlux` 0.17.1（`f492a1a`）、`Mieru` 3.39.0（`1367cf2`）。 |
+| **VK 自动创建通话与 freeturn 加速** | 登录 VK 后 `freeturn` 与 `qWDTT` 自动创建通话（默认开启，通话链接选填），并大幅加快 `freeturn` 启动与连接速度。 |
+| **手动排序（拖拽）** | 桌面端与移动端均支持进入排序编辑模式（**排序 / 完成**），刷新订阅后保留自定义顺序。 |
+| **Windows / 桌面端** | 改用矢量字体 `NotoColorEmoji`（COLRv1，Android AOSP 风格）实现清晰国旗与表情；修复迷你浏览器 VK 登录（`java.net.http` 模块、CDP 绕过代理与自动关闭窗口）。 |
 
 ---
 
