@@ -3889,7 +3889,7 @@ private fun PrivacyContent(
         OutlinedButton(
             onClick = {
                 SettingsPlatform.openInAppBrowser(
-                    "https://oauth.vk.com/authorize?client_id=6121396&scope=offline&redirect_uri=https://oauth.vk.com/blank.html&display=mobile&response_type=token&v=5.199"
+                    "https://oauth.vk.ru/authorize?client_id=6287487&scope=offline&redirect_uri=https://oauth.vk.ru/blank.html&display=mobile&response_type=token&v=5.199"
                 )
             },
             modifier = Modifier.fillMaxWidth()
