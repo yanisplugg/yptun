@@ -309,7 +309,7 @@ class AdMitmProxy(
         } catch (t: Throwable) {
             log("MITM clientSsl setup failed for $sni: ${t.javaClass.simpleName}: ${t.message}")
             autoBypassedHosts.add(sni.lowercase())
-            splice(pushback, clientOut, upIn, upOut)
+            splice(pushback, clientOut, upIn, upOut, client, upstream)
             return
         }
 
@@ -327,7 +327,7 @@ class AdMitmProxy(
         val upstreamSsl = try {
             (upstreamSslFactory.createSocket(upstream, sni, 443, true) as SSLSocket).apply {
                 useClientMode = true
-                sslParameters = SSLParameters().apply {
+                sslParameters = sslParameters.apply {
                     serverNames = listOf(javax.net.ssl.SNIHostName(sni))
                     runCatching { applicationProtocols = arrayOf("http/1.1") }
                 }
@@ -335,7 +335,8 @@ class AdMitmProxy(
                 startHandshake()
             }
         } catch (t: Throwable) {
-            log("MITM upstream handshake failed for $sni: ${t.javaClass.simpleName}: ${t.message}")
+            log("MITM upstream handshake failed for $sni (auto-bypassing): ${t.javaClass.simpleName}: ${t.message}")
+            autoBypassedHosts.add(sni.lowercase())
             runCatching { clientSsl.close() }
             runCatching { upstream.close() }
             return
