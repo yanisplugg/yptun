@@ -125,11 +125,17 @@ func (u *PacketUnderlay) Close() error {
 	default:
 	}
 
-	log.Debugf("Closing %v", u)
+	if u.isClient {
+		log.Debugf("Closing %v", u)
+	} else {
+		log.Infof("Closing %v", u) // Doesn't expose client details.
+	}
 	u.sessionCleanTicker.Stop()
 	// Unblock any pending I/O before closing sessions.
 	u.conn.SetReadDeadline(time.Now())
 	u.baseUnderlay.Close()
+	// The receiver might have rearmed its idle deadline during session cleanup.
+	u.conn.SetReadDeadline(time.Now())
 	return nil
 }
 
@@ -183,6 +189,8 @@ func (u *PacketUnderlay) RunEventLoop(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			// Session shutdown still uses the packet socket to send Close.
+			u.Close()
 			u.cleanSessions()
 			return nil
 		case <-u.done:
@@ -222,7 +230,7 @@ func (u *PacketUnderlay) RunEventLoop(ctx context.Context) error {
 					continue
 				}
 			case closeSessionRequest, closeSessionResponse:
-				if err := u.onCloseSession(seg); err != nil {
+				if err := u.onCloseSessionWithAddr(seg, addr); err != nil {
 					log.Debugf("%v dropped close session message from peer %v: %v", u, addr, err)
 					continue
 				}
@@ -269,6 +277,16 @@ func (u *PacketUnderlay) onOpenSessionRequest(seg *segment, remoteAddr net.Addr)
 		return stderror.ErrInvalidOperation
 	}
 
+	// Serialize admission with other opens and Close. Consumers only remove
+	// ready sessions, so an available slot remains reserved until dispatch.
+	u.closeMutex.Lock()
+	defer u.closeMutex.Unlock()
+	select {
+	case <-u.done:
+		return io.ErrClosedPipe
+	default:
+	}
+
 	// Create a new session.
 	sessionID := seg.metadata.(*sessionStruct).sessionID
 	if sessionID == 0 {
@@ -279,6 +297,12 @@ func (u *PacketUnderlay) onOpenSessionRequest(seg *segment, remoteAddr net.Addr)
 	if found {
 		log.Debugf("%v received openSessionRequest, but session ID %d is already used", u, sessionID)
 		return nil
+	}
+	if len(u.readySessions) == cap(u.readySessions) {
+		// Do not register, acknowledge or authenticate an unadmitted session.
+		// The client can retransmit its open request after Accept frees space,
+		// while this shared receiver keeps processing existing sessions.
+		return fmt.Errorf("session accept backlog is full: %w", stderror.ErrNotReady)
 	}
 	session := newSessionWithServerUserPolicy(sessionID, false, u.MTU(), seg.serverUserPolicy, nil, u.trafficPattern)
 	if err := u.AddSession(session, remoteAddr); err != nil {
@@ -323,6 +347,10 @@ func (u *PacketUnderlay) onOpenSessionResponse(seg *segment) error {
 }
 
 func (u *PacketUnderlay) onCloseSession(seg *segment) error {
+	return u.onCloseSessionWithAddr(seg, nil)
+}
+
+func (u *PacketUnderlay) onCloseSessionWithAddr(seg *segment, addr net.Addr) error {
 	ss := seg.metadata.(*sessionStruct)
 	sessionID := ss.sessionID
 	session, found := u.sessionMap.Load(sessionID)
@@ -330,13 +358,58 @@ func (u *PacketUnderlay) onCloseSession(seg *segment) error {
 		if log.IsLevelEnabled(log.TraceLevel) {
 			log.Tracef("%v received close session request or response, but session ID %d is not found", u, sessionID)
 		}
+		if ss.Protocol() == closeSessionRequest && (u.isClient || seg.block != nil) {
+			u.replyCloseSessionResponse(sessionID, 0, addr, seg.block)
+		}
 		return nil
 	}
 	s := session.(*Session)
-	if !u.deliverSegmentToSession(s, seg) && log.IsLevelEnabled(log.TraceLevel) {
-		log.Tracef("%v ignored closeSessionRequest or closeSessionResponse segment for closed session %d", u, sessionID)
+	if !u.deliverSegmentToSession(s, seg) {
+		if log.IsLevelEnabled(log.TraceLevel) {
+			log.Tracef("%v ignored closeSessionRequest or closeSessionResponse segment for closed session %d", u, sessionID)
+		}
+		if ss.Protocol() == closeSessionRequest {
+			targetAddr := addr
+			if common.IsNilNetAddr(targetAddr) {
+				targetAddr = s.RemoteAddr()
+			}
+			block := seg.block
+			if block == nil {
+				if p := s.block.Load(); p != nil {
+					block = *p
+				}
+			}
+			u.replyCloseSessionResponse(sessionID, s.nextSend.Load(), targetAddr, block)
+		}
 	}
 	return nil
+}
+
+func (u *PacketUnderlay) replyCloseSessionResponse(sessionID, seq uint32, addr net.Addr, block cipher.BlockCipher) {
+	if u.conn == nil || common.IsNilNetAddr(addr) {
+		return
+	}
+	select {
+	case <-u.done:
+		return
+	default:
+	}
+	resp := &segment{
+		metadata: &sessionStruct{
+			baseStruct: baseStruct{
+				protocol: uint8(closeSessionResponse),
+			},
+			sessionID:  sessionID,
+			seq:        seq,
+			statusCode: uint8(statusOK),
+			payloadLen: 0,
+		},
+		transport: u.TransportProtocol(),
+		block:     block,
+	}
+	if err := u.writeOneSegment(resp, addr); err != nil {
+		log.Debugf("%v writeOneSegment(closeSessionResponse) failed: %v", u, err)
+	}
 }
 
 func (u *PacketUnderlay) readOneSegment() (*segment, net.Addr, error) {
@@ -351,6 +424,12 @@ func (u *PacketUnderlay) readOneSegment() (*segment, net.Addr, error) {
 		// Use the largest possible value here to avoid error.
 		b := make([]byte, 1500)
 		common.SetReadTimeout(u.conn, readOneSegmentTimeout)
+		// Close may have finished while the idle deadline was being set.
+		select {
+		case <-u.done:
+			return nil, nil, io.ErrClosedPipe
+		default:
+		}
 		n, addr, err := u.conn.ReadFrom(b)
 		if err != nil {
 			if stderror.IsTimeout(err) {
@@ -828,10 +907,13 @@ func (u *PacketUnderlay) cleanSessions() {
 		session := v.(*Session)
 		select {
 		case <-session.closedChan:
-			log.Debugf("Found closed %v", session)
+			if log.IsLevelEnabled(log.TraceLevel) {
+				log.Tracef("Found closed %v", session)
+			}
 			if err := u.RemoveSession(session); err != nil {
 				log.Debugf("%v RemoveSession() failed: %v", u, err)
 			}
+			return true
 		default:
 		}
 		if session.clock.Now().UnixMicro()-session.lastRXTime.Load() > idleSessionTimeout.Microseconds() {
