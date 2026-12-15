@@ -2,12 +2,12 @@ package org.olcbox.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,8 +65,12 @@ actual fun AdBlockCaInstallSection(modifier: Modifier) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 FilledTonalButton(
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) { installDesktopCa(store) }
@@ -77,7 +81,8 @@ actual fun AdBlockCaInstallSection(modifier: Modifier) {
                 ) {
                     Text(if (isTrusted) "Переустановить сертификат" else "Установить сертификат (CA)")
                 }
-                FilledTonalButton(
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         isTrusted = checkDesktopCaTrusted(store)
                         statusNote = if (isTrusted) {
