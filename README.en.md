@@ -50,7 +50,7 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 | | |
 |---|---|
 | **YPtun Panel (`panel/`)** | Integrated the web control panel into the repository and client (`+ → Create manually → YPtun Panel`) with configurable port, bind mode (`localhost` / `0.0.0.0`), domain/URL, and one-click GitHub server core sync matching the client version. |
-| **Core updates** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, Telemost IPv4-first fix), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.39.0 (`1367cf2`). |
+| **Core updates** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, Telemost IPv4-first fix), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.41.0 (`adc9a97`). |
 | **VK auto call creation & freeturn speed** | Automatic VK call creation for `freeturn` and `qWDTT` when signed in (enabled by default; call link field optional), plus faster `freeturn` startup and connection. |
 | **Manual location order (Drag & Drop)** | Order editing mode (**Order / Done**) on desktop and mobile with order preserved across subscription refreshes. |
 | **Windows / Desktop** | Vector `NotoColorEmoji` (COLRv1, Android AOSP style) for crisp flags and emojis; fixed VK mini-browser login (`java.net.http` module, CDP proxy bypass, reliable window close). |
@@ -68,10 +68,10 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 | [free-turn-proxy (VK-TURN)](https://github.com/hackdiaz-dev/free-turn-proxy) | 5.1.0 | tunnel over VK calls |
 | [qWDTT](https://github.com/makriq-org/qwdtt) | 1.5.1 | TURN tunnel variant |
 | [Turnable](https://github.com/theairblow/turnable) | v0.10.10 (374710f) | TURN relay tunnel (Android) |
-| [Mieru](https://github.com/enfein/mieru) | 3.39.0 (1367cf2) | proxy transport (TCP/UDP) |
+| [Mieru](https://github.com/enfein/mieru) | 3.41.0 (adc9a97) | proxy transport (TCP/UDP) |
 | [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN) | — | DNS tunnel |
 | [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.17.1 (f492a1a) | transport via Yandex Docs / MAX |
-| [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.1.11 | Trust Tunnel protocol |
+| [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.3.0 | Trust Tunnel protocol |
 | [Zapret2](https://github.com/bol-van/zapret2) | 2.0 (zapret2 1.0.8) | local DPI bypass |
 | [csqtt](https://github.com/yanisplugg/yptun/tree/main/csqtt) | 2.5.0 (fd936ef) | third VK-TURN core |
 | [snolc](https://github.com/yanisplugg/yptun/tree/main/snolc) | 0.0.4 | Rust engine |

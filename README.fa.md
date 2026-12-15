@@ -52,7 +52,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 | | |
 |---|---|
 | **پنل YPtun (`panel/`)** | پنل وب مدیریت سرورها و نودها به مخزن و کلاینت (`+ ← ایجاد دستی ← پنل YPtun`) اضافه شد؛ با امکان تنظیم پورت، حالت دسترسی (`localhost` / `0.0.0.0`)، دامنه/URL و همگام‌سازی خودکار هسته‌های لینوکس از گیت‌هاب متناسب با نسخه‌ی کلاینت. |
-| **به‌روزرسانی هسته‌ها** | `sing-box` 1.14.9، `Xray-core` 26.11.9، `Turnable` v0.10.10 (`374710f`)، `free-turn-proxy` 5.1.0، `qWDTT` 1.5.1، `olcRTC` 0.17.0 (DION، Kontur Talk، MTS Link، VK Calls، SaluteJazz و رفع مشکل Telemost)، `OpenFlux` 0.17.1 (`f492a1a`) و `Mieru` 3.39.0 (`1367cf2`). |
+| **به‌روزرسانی هسته‌ها** | `sing-box` 1.14.9، `Xray-core` 26.11.9، `Turnable` v0.10.10 (`374710f`)، `free-turn-proxy` 5.1.0، `qWDTT` 1.5.1، `olcRTC` 0.17.0 (DION، Kontur Talk، MTS Link، VK Calls، SaluteJazz و رفع مشکل Telemost)، `OpenFlux` 0.17.1 (`f492a1a`) و `Mieru` 3.41.0 (`adc9a97`). |
 | **ساخت خودکار تماس VK و سرعت freeturn** | ساخت خودکار تماس برای `freeturn` و `qWDTT` هنگام ورود به VK (پیش‌فرض فعال؛ لینک تماس اختیاری) و راه‌اندازی سریع‌تر `freeturn`. |
 | **مرتب‌سازی دستی (Drag & Drop)** | حالت ویرایش ترتیب (**ترتیب / انجام شد**) در دسکتاپ و موبایل با حفظ ترتیب پس از به‌روزرسانی اشتراک. |
 | **ویندوز / دسکتاپ** | فونت برداری `NotoColorEmoji` (COLRv1، سبک Android AOSP) برای نمایش واضح پرچم‌ها و ایموجی‌ها؛ رفع ورود VK در مرورگر کوچک (`java.net.http` و دور زدن پروکسی در CDP). |
