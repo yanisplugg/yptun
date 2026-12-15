@@ -39,6 +39,8 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.Public
@@ -160,6 +162,8 @@ fun LazyListScope.locationSelectorContent(
     onDeleteFolder: (String) -> Unit = {},
     // Open the "choose folder" picker for the given member keys (move/remove a whole subscription).
     onRequestMoveToFolder: (List<String>) -> Unit = {},
+    reorderMode: Boolean = false,
+    onToggleReorderMode: () -> Unit = {},
     dragReorderState: DragReorderState? = null
 ) {
     if (locations.isEmpty()) {
@@ -219,13 +223,37 @@ fun LazyListScope.locationSelectorContent(
     val customLocations = allCustomLocations.filter { it.storageId !in folderLocIds }
 
     item(key = "configurations-label") {
-        Text(
-            text = org.olcbox.app.ui.i18n.LocalStrings.current.configurations,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 4.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = org.olcbox.app.ui.i18n.LocalStrings.current.configurations,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (locations.size > 1 && !selectionMode) {
+                androidx.compose.material3.TextButton(
+                    onClick = onToggleReorderMode,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Icon(
+                        imageVector = if (reorderMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
+                        contentDescription = if (reorderMode) "Готово" else "Порядок",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (reorderMode) "Готово" else "Порядок",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
     }
 
     // One subscription group (header + rows). A local function so folders can render their member

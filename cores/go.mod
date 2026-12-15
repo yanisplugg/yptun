@@ -3,7 +3,7 @@ module kazcores
 go 1.27
 
 require (
-	github.com/enfein/mieru/v3 v3.39.0
+	github.com/enfein/mieru/v3 v3.41.0
 	github.com/olc/awgproxy v0.0.0
 	github.com/openlibrecommunity/olcrtc v0.0.0
 	github.com/sagernet/sing v0.9.7-0.20261206004712-46da6330808e

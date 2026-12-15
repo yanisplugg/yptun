@@ -414,14 +414,22 @@ pub fn build_value(profile: &ProxyProfile, o: &SingBoxOptions) -> Result<Value, 
         }
     } else {
         rules.extend(parse_json_array(&routing.custom_rules_json));
+        let push_ad_block_rules = |rules: &mut Vec<Value>, level: &str| {
+            // Core Google infrastructure is not ads; the category-ads-all set would take it down.
+            rules.push(json!({ "domain_suffix": ["google.com", "gstatic.com", "googleapis.com"], "outbound": PROXY_TAG }));
+            let tags: Vec<&str> = ad_block_rule_sets(level).into_iter().map(|(tag, _)| tag).collect();
+            if tags.len() == 1 {
+                rules.push(json!({ "rule_set": tags[0], "action": "reject" }));
+            } else {
+                rules.push(json!({ "rule_set": tags, "action": "reject" }));
+            }
+        };
+        if routing.block_ads && routing.block_ads_direct {
+            push_ad_block_rules(&mut rules, &routing.ad_block_level);
+        }
         rules.extend(sbr::manual_rules(&routing.rules, o.match_apps_by_process, direct_tag));
         if !routing.block_domains.is_empty() {
             rules.push(json!({ "domain_suffix": routing.block_domains, "action": "reject" }));
-        }
-        if routing.block_ads {
-            // Core Google infrastructure is not ads; the category-ads-all set would take it down.
-            rules.push(json!({ "domain_suffix": ["google.com", "gstatic.com", "googleapis.com"], "outbound": PROXY_TAG }));
-            rules.push(json!({ "rule_set": "geosite-ads", "action": "reject" }));
         }
         if let Some(p) = rp {
             let hide_v6 = effective_strategy == "prefer_ipv4" || effective_strategy == "prefer_ipv6";
@@ -432,6 +440,9 @@ pub fn build_value(profile: &ProxyProfile, o: &SingBoxOptions) -> Result<Value, 
         }
         if routing.bypass_russia {
             rules.push(json!({ "rule_set": ["geoip-ru", "geosite-ru"], "outbound": direct_tag }));
+        }
+        if routing.block_ads && !routing.block_ads_direct {
+            push_ad_block_rules(&mut rules, &routing.ad_block_level);
         }
     }
     // Broad convenience fallback only: explicit JSON/manual/profile rules must win first-match.
@@ -453,7 +464,9 @@ pub fn build_value(profile: &ProxyProfile, o: &SingBoxOptions) -> Result<Value, 
         sets.extend(sbr::manual_rule_sets(&routing.rules, &o.singbox_geosite_base, &o.singbox_geoip_base, rule_set_detour));
         let remote = |tag: &str, url: &str| json!({ "type": "remote", "tag": tag, "format": "binary", "url": url, "download_detour": rule_set_detour });
         if routing.block_ads {
-            sets.push(remote("geosite-ads", "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs"));
+            for (tag, url) in ad_block_rule_sets(&routing.ad_block_level) {
+                sets.push(remote(tag, url));
+            }
         }
         if routing.bypass_russia {
             sets.push(remote("geoip-ru", "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-ru.srs"));
@@ -869,4 +882,33 @@ fn transport(p: &ProxyProfile) -> Result<Option<Value>, ConfigError> {
         _ => return Ok(None),
     }
     Ok(Some(Value::Object(m)))
+}
+
+fn ad_block_rule_sets(level: &str) -> Vec<(&'static str, &'static str)> {
+    match level.trim().to_ascii_lowercase().as_str() {
+        "enhanced" => vec![
+            (
+                "geosite-ads",
+                "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs",
+            ),
+            (
+                "adblock-ubo-lite",
+                "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingboxlite.srs",
+            ),
+        ],
+        "strict" => vec![
+            (
+                "geosite-ads",
+                "https://raw.githubusercontent.com/lyc8503/sing-box-rules/rule-set-geosite/geosite-category-ads-all.srs",
+            ),
+            (
+                "adblock-ubo-full",
+                "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingbox.srs",
+            ),
+        ],
+        _ => vec![(
+            "geosite-ads",
+            "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs",
+        )],
+    }
 }

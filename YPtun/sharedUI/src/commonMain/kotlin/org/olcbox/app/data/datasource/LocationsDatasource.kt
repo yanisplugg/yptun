@@ -444,6 +444,10 @@ class LocationsRepositoryImpl(
             }
             // The cascade the user set for the whole subscription: the panel knows nothing about it.
             val previousCascadeLink = previousEntries.firstNotNullOfOrNull { it.metadata?.subscription?.cascadeLink }
+            val previousManualOrder = previousEntries.any { it.metadata?.subscription?.manualOrder == true }
+            val previousOrder = if (previousManualOrder) {
+                bundle.locations.withIndex().associate { (idx, entry) -> entry.storageId to idx }
+            } else emptyMap()
             val previousCascade = previousCascadeLink?.let { ShareLinkParser.parse(it) }?.takeIf { it.isComplete() }
             val resolved = resolveParsedImport(
                 text = url,
@@ -516,7 +520,8 @@ class LocationsRepositoryImpl(
                         lastAttemptAtEpochMs = attemptTimestamp,
                         autoUpdateEnabled = previousAutoUpdate,
                         customName = previousCustomName,
-                        cascadeLink = previousCascadeLink
+                        cascadeLink = previousCascadeLink,
+                        manualOrder = previousManualOrder
                     )
                 ).let { if (previousCascade != null) it.withCascade(previousCascade) else it }
                     .withVkLinkOverride(preservedVkLink)
@@ -530,7 +535,12 @@ class LocationsRepositoryImpl(
             if (activeInThisGroup && !activeReusedHere) {
                 activeAfter = reassigned.firstOrNull()?.storageId
             }
-            refreshedLocations += reassigned
+            val orderedReassigned = if (previousManualOrder) {
+                reassigned.withIndex()
+                    .sortedWith(compareBy({ previousOrder[it.value.storageId] ?: Int.MAX_VALUE }, { it.index }))
+                    .map { it.value }
+            } else reassigned
+            refreshedLocations += orderedReassigned
             successfulRefreshes += 1
         }
 
@@ -834,9 +844,17 @@ class LocationsRepositoryImpl(
             val subsetSet = orderedIds.toSet()
             val iter = reorderedSubset.iterator()
             val updated = bundle.locations.map { entry ->
-                if (entry.storageId in subsetSet && iter.hasNext()) iter.next() else entry
+                if (entry.storageId in subsetSet && iter.hasNext()) {
+                    val next = iter.next()
+                    if (next.subscriptionUrl != null) {
+                        val subMeta = (next.metadata?.subscription ?: SubscriptionMetadata()).copy(manualOrder = true)
+                        next.copy(metadata = (next.metadata ?: LocationMetadata()).copy(subscription = subMeta)).normalized()
+                    } else next
+                } else entry
             }
-            if (updated.map { it.storageId } != bundle.locations.map { it.storageId }) {
+            if (updated.map { it.storageId } != bundle.locations.map { it.storageId } ||
+                updated.any { it.storageId in subsetSet && it.subscriptionUrl != null && it.metadata?.subscription?.manualOrder != true }
+            ) {
                 saveBundleUnlocked(bundle.copy(locations = updated))
             }
         }
@@ -3707,7 +3725,8 @@ class LocationsRepositoryImpl(
         lastAttemptAtEpochMs: Long? = lastRefreshAtEpochMs,
         autoUpdateEnabled: Boolean = this?.subscription?.autoUpdateEnabled ?: true,
         customName: String? = this?.subscription?.customName,
-        cascadeLink: String? = this?.subscription?.cascadeLink
+        cascadeLink: String? = this?.subscription?.cascadeLink,
+        manualOrder: Boolean = this?.subscription?.manualOrder ?: false
     ): LocationMetadata {
         val subscription = this?.subscription ?: SubscriptionMetadata()
         return (this ?: LocationMetadata()).copy(
@@ -3717,7 +3736,8 @@ class LocationsRepositoryImpl(
                 lastAttemptAtEpochMs = lastAttemptAtEpochMs,
                 autoUpdateEnabled = autoUpdateEnabled,
                 customName = customName,
-                cascadeLink = cascadeLink
+                cascadeLink = cascadeLink,
+                manualOrder = manualOrder
             )
         ).normalized()
     }

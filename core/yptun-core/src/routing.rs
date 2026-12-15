@@ -684,6 +684,10 @@ pub struct RoutingRules {
     pub bypass_lan: bool,
     pub route_all_system_traffic: bool,
     pub block_ads: bool,
+    #[serde(default = "default_ad_block_level")]
+    pub ad_block_level: String,
+    #[serde(default = "yes")]
+    pub block_ads_direct: bool,
     pub bypass_russia: bool,
     pub direct_domains: Vec<String>,
     pub block_domains: Vec<String>,
@@ -700,6 +704,8 @@ impl Default for RoutingRules {
             bypass_lan: true,
             route_all_system_traffic: false,
             block_ads: false,
+            ad_block_level: default_ad_block_level(),
+            block_ads_direct: true,
             bypass_russia: false,
             direct_domains: vec![],
             block_domains: vec![],
@@ -708,6 +714,10 @@ impl Default for RoutingRules {
             rules: vec![],
         }
     }
+}
+
+fn default_ad_block_level() -> String {
+    "Standard".into()
 }
 
 impl RoutingRules {

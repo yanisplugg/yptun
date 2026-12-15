@@ -294,6 +294,8 @@ fun HomeScreen(
     // Drop selected ids that no longer exist (e.g. after a delete) so the count stays accurate.
     selectedIds.retainAll(locations.map { it.storageId }.toSet())
     val hasSubscriptions = locations.any { !it.subscriptionUrl.isNullOrBlank() }
+    var reorderMode by remember { mutableStateOf(false) }
+    if (locations.size <= 1 && reorderMode) reorderMode = false
     val dragReorderState = org.olcbox.app.ui.features.home.components.rememberDragReorderState(
         onPreviewOrder = { locationViewModel.previewReorderLocations(it) },
         onCommitOrder = { locationViewModel.commitReorderLocations(it) }
@@ -766,7 +768,12 @@ fun HomeScreen(
                 onRenameFolder = { folder -> folderDialog = FolderDialog.Rename(folder.id, folder.name) },
                 onDeleteFolder = { id -> pendingFolderDelete = id },
                 onRequestMoveToFolder = { keys -> chooseFolderForMembers = keys },
-                dragReorderState = dragReorderState
+                reorderMode = reorderMode && !selectionMode,
+                onToggleReorderMode = {
+                    reorderMode = !reorderMode
+                    if (!reorderMode) dragReorderState.cancelDrag()
+                },
+                dragReorderState = if (reorderMode && !selectionMode) dragReorderState else null
             )
 
             item(key = "bottom-spacer") {

@@ -4,6 +4,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 
+@Serializable
+enum class AdBlockLevel {
+    Standard,
+    Enhanced,
+    Strict,
+}
+
 /**
  * Global traffic-routing rules applied to the sing-box / xray config when connecting.
  * Order of evaluation in the generated config: block lists → direct lists → bypass presets → proxy (final).
@@ -16,6 +23,10 @@ data class RoutingRules(
     val routeAllSystemTraffic: Boolean = false,
     /** Block ad/tracker domains (geosite category-ads). */
     val blockAds: Boolean = false,
+    /** Filtering strength when [blockAds] is enabled (no MITM/CA required). */
+    val adBlockLevel: AdBlockLevel = AdBlockLevel.Standard,
+    /** Also filter ads in direct traffic/apps (e.g. Russia direct), not only proxied traffic. */
+    val blockAdsDirect: Boolean = true,
     /** Send Russian sites/IPs directly (geoip-ru + geosite-ru). */
     val bypassRussia: Boolean = false,
     /** User domains routed directly (domain suffixes). */

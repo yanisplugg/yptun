@@ -16,7 +16,7 @@ object CoreVersions {
     /** Desktop: `trustTunnelVersion` in desktopApp/build.gradle.kts. */
     const val TRUSTTUNNEL_DESKTOP = "1.1.11"
     /** mieru/UPSTREAM_COMMIT; upstream release containing this revision. */
-    const val MIERU = "3.39.0 (1367cf2)"
+    const val MIERU = "3.41.0"
     /** turnable/UPSTREAM_COMMIT. */
     const val TURNABLE = "c7b9b92"
 }
