@@ -16,6 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.data.model.AdBlockLevel
 import org.olcbox.app.data.model.AdvancedCoreConfig
 import org.olcbox.app.data.model.FakeDnsSpec
 import org.olcbox.app.data.model.ProxyProfile
@@ -783,7 +784,12 @@ object SingBoxConfig {
                             put("outbound", PROXY_TAG)
                         }
                         addJsonObject {
-                            put("rule_set", "geosite-ads")
+                            val tags = adBlockRuleSets(routing.adBlockLevel).map { it.first }
+                            if (tags.size == 1) {
+                                put("rule_set", tags.first())
+                            } else {
+                                putJsonArray("rule_set") { tags.forEach { add(it) } }
+                            }
                             put("action", "reject")
                         }
                     }
@@ -861,13 +867,15 @@ object SingBoxConfig {
                     SingBoxRouting.manualRuleSets(routing.rules, singboxGeositeBase, singboxGeoipBase, ruleSetDetour)
                         .forEach { (it as? JsonObject)?.let(::add) }
                     if (routing.blockAds) {
-                        add(buildJsonObject {
-                            put("type", "remote")
-                            put("tag", "geosite-ads")
-                            put("format", "binary")
-                            put("url", "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs")
-                            put("download_detour", ruleSetDetour)
-                        })
+                        adBlockRuleSets(routing.adBlockLevel).forEach { (tag, url) ->
+                            add(buildJsonObject {
+                                put("type", "remote")
+                                put("tag", tag)
+                                put("format", "binary")
+                                put("url", url)
+                                put("download_detour", ruleSetDetour)
+                            })
+                        }
                     }
                     if (routing.bypassRussia) {
                         add(buildJsonObject {
@@ -1347,4 +1355,19 @@ object SingBoxConfig {
 
         else -> null // tcp: no transport block
     }
+
+    private fun adBlockRuleSets(level: AdBlockLevel): List<Pair<String, String>> =
+        when (level) {
+            AdBlockLevel.Standard -> listOf(
+                "geosite-ads" to "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs",
+            )
+            AdBlockLevel.Enhanced -> listOf(
+                "geosite-ads" to "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-category-ads-all.srs",
+                "adblock-ubo-lite" to "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingboxlite.srs",
+            )
+            AdBlockLevel.Strict -> listOf(
+                "geosite-ads" to "https://raw.githubusercontent.com/lyc8503/sing-box-rules/rule-set-geosite/geosite-category-ads-all.srs",
+                "adblock-ubo-full" to "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingbox.srs",
+            )
+        }
 }
