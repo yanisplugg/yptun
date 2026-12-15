@@ -197,7 +197,31 @@ private fun exportCaToDownloads(context: Context, store: AdBlockCaStore): String
 
 private fun checkAndroidCaTrusted(store: AdBlockCaStore): Boolean =
     runCatching {
-        val caBytes = store.caDerBytes()
+        val caCert = store.ensureCa().certificate
+        val caBytes = caCert.encoded
+
+        // Primary: query AndroidCAStore directly so user-installed CAs ("user:*") are always
+        // visible even when the app's own NetworkSecurityConfig defaults to system CAs only.
+        val foundInCaStore = runCatching {
+            val ks = KeyStore.getInstance("AndroidCAStore")
+            ks.load(null, null)
+            val aliases = ks.aliases()
+            var matched = false
+            while (aliases.hasMoreElements()) {
+                val alias = aliases.nextElement()
+                val cert = ks.getCertificate(alias) as? X509Certificate ?: continue
+                if (cert.encoded.contentEquals(caBytes) ||
+                    (cert.serialNumber == caCert.serialNumber &&
+                        cert.subjectX500Principal == caCert.subjectX500Principal)
+                ) {
+                    matched = true
+                    break
+                }
+            }
+            matched
+        }.getOrDefault(false)
+        if (foundInCaStore) return@runCatching true
+
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
             init(null as KeyStore?)
         }
