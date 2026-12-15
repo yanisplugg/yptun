@@ -439,10 +439,10 @@ class AdMitmProxy(
                 statusCode in 200..299 &&
                 contentType.contains("text/html") &&
                 (contentEncoding.isEmpty() || contentEncoding == "identity" || contentEncoding == "gzip") &&
-                (contentLength != null && contentLength in 1..MAX_HTML_INJECT_BYTES)
+                (isChunked || (contentLength != null && contentLength in 1..MAX_HTML_INJECT_BYTES))
 
             if (canInjectCosmetic) {
-                val rawBody = readHttpBodyBytes(uIn, contentLength, isChunked = false, MAX_HTML_INJECT_BYTES)
+                val rawBody = readHttpBodyBytes(uIn, contentLength, isChunked, MAX_HTML_INJECT_BYTES)
                 if (rawBody != null) {
                     val plainBody = if (contentEncoding == "gzip") {
                         runCatching { GZIPInputStream(ByteArrayInputStream(rawBody)).readBytes() }.getOrNull()
@@ -832,7 +832,7 @@ class AdMitmProxy(
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val IDLE_TIMEOUT_MS = 120_000
         private const val MAX_HEADER_BYTES = 65_536
-        private const val MAX_HTML_INJECT_BYTES = 1_500_000L
+        private const val MAX_HTML_INJECT_BYTES = 4_000_000L
 
         private val EXEMPT_SUFFIXES = setOf(
             // DoH / DoT DNS providers (browsers pin/enforce CT on these; blocking DNS breaks all browsing)
@@ -854,8 +854,10 @@ class AdMitmProxy(
 
         private val BLOCKED_EXACT_HOSTS = setOf(
             "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-            "an.yandex.ru", "ads.vk.com", "ad.mail.ru", "top-fwz1.mail.ru",
-            "mc.yandex.ru", "pagead2.googlesyndication.com", "adservice.google.com",
+            "an.yandex.ru", "an.yandex.net", "yabs.yandex.ru", "yabs.yandex.net",
+            "bs.yandex.ru", "awaps.yandex.ru", "ads.adfox.ru", "yandexadexchange.net",
+            "ads.vk.com", "ad.mail.ru", "top-fwz1.mail.ru",
+            "mc.yandex.ru", "mc.yandex.com", "pagead2.googlesyndication.com", "adservice.google.com",
             "ads.youtube.com", "app-measurement.com", "firebaselogging-pa.googleapis.com",
         )
 
@@ -863,6 +865,8 @@ class AdMitmProxy(
             "/pagead/", "/ptracking", "/api/stats/ads", "/get_midroll_info",
             "/youtubei/v1/player/ad_break", "/ad_data_204", "/adserver/",
             "/adfox/", "/ads/banner", "/ads/vast", "/vast.xml", "/vmap.xml",
+            "/get-direct/", "/get-yabs_performance/", "/get-adfox/",
+            "/yabs/", "/bs/meta/", "/bs/count/", "/an-yandex/", "/pcode/",
             "/preroll", "/midroll", "/telemetry/", "/metrika/", "/pixel.gif",
             "/doubleclick/", "ad_type=", "&adunit=", "?adunit=", "utm_ad=",
         )
@@ -870,7 +874,10 @@ class AdMitmProxy(
         private const val COSMETIC_STYLE_TAG =
             "<style id=\"yptun-adblock-cosmetic\">" +
                 "[id*=\"yandex_rtb\"],[class*=\"yandex_rtb\"]," +
+                "[id^=\"ya_rtb\"],[class*=\"ya-rtb\"]," +
                 "[id^=\"adfox_\"],[class*=\"adfox\"]," +
+                ".serp-adv__item,[data-fast-name=\"adv\"],.AdvBanner,.adv-banner," +
+                "[class*=\"DirectBanner\"],[class*=\"AdvCard\"]," +
                 ".ytd-ad-slot-renderer,.ytp-ad-module,.ytp-ad-overlay-container," +
                 ".video-ads,[aria-label=\"Реклама\"],[data-ad-slot]," +
                 "ins.adsbygoogle,amp-ad,div[id^=\"google_ads_\"]" +
