@@ -1,12 +1,12 @@
 # Гайд по настройке сервера Turnable &nbsp;·&nbsp; [🇬🇧 EN](SETUP.md)
 ## Быстрый старт
-Напоминаем, что Turnable - это утилита для туннелирования, вам всё равно нужен VPN или proxy клиент. Мы рекомендуем [WireGuard](https://www.wireguard.com/quickstart/).
+Напоминаем, что Turnable - это утилита для туннелирования, тебе всё равно нужен VPN или proxy клиент. Рекомендуем [WireGuard](https://www.wireguard.com/quickstart/).
 
 ## Гайды для конкретной платформы
 - [Настройка на Windows](WINDOWS_RU.md)
 - [Настройка на Linux](LINUX_RU.md)
 
-### 1. Сгенерируй пару ключей
+### 1. Сгенерируй ключи
 ```bash
 ./turnable config keygen
 ```
@@ -18,49 +18,58 @@ pub_key=BWEx0ygunbFJFCrIN...
 ```
 
 ### 2. Создай конфиг сервера
-Создай файл `config.json`:
+Создай файл `config.json`. Интерактивный мастер делает то же самое и сам записывает файл:
+```bash
+./turnable config bootstrap
+```
 ```json
 {
   "servers": {
     "main": {
-      "type": "relay",
-      "platform_id": "vk.com",
-      "call_id": "123456789",
+      "platforms": {
+        "vk-turn": {
+          "platform": "vk",
+          "vk": {
+            "type": "turn"
+          },
+          "turn": {
+            "peers": 10
+          },
+          "public": true
+        }
+      },
       "pub_key": "BWEx0ygunbFJFCrIN...",
       "priv_key": "whH/S/GPFJ37zGv8n...",
-      "proto": "dtls",
       "listen_addr": "0.0.0.0:56000",
-      "public_ip": "203.0.113.45",
-      "cloak": "none",
-      "provider": "provider_main"
+      "gateway": "203.0.113.45",
+      "provider": "provider_main",
+      "cloak": "srtp",
+      "public": true
     }
   },
   "providers": {
     "provider_main": {
       "type": "raw",
-      "routes": [
-        {
-          "id": "https",
-          "address": "127.0.0.1",
-          "port": 443,
+      "routes": {
+        "https": {
+          "target": "127.0.0.1:443",
           "socket": "tcp",
-          "transport": "kcp",
-          "encryption": "handshake",
           "name": "HTTPS сервер"
         }
-      ],
-      "users": [
-        {
-          "uuid": "550e8400-e29b-41d4-a716-446655440000",
-          "allowed_routes": ["https"],
-          "type": "relay",
-          "peers": 5
+      },
+      "users": {
+        "550e8400-e29b-41d4-a716-446655440000": {
+          "routes": {
+            "allowed": ["https"]
+          }
         }
-      ]
+      }
     }
   }
 }
 ```
+
+Это рекомендуемая настройка: VK Teams или VK, маскировка `srtp` и 10-20 пиров на сессию. Используй VK Teams, если не хочешь аккаунт VK. Каждый из двух TURN серверов VK разрешает 10 соединений на IP, поэтому 20 пиров - потолок.
 
 Сгенерируй UUID на [uuidgenerator.net](https://www.uuidgenerator.net/).
 
@@ -78,16 +87,17 @@ pub_key=BWEx0ygunbFJFCrIN...
 ### 4. Сгенерируй конфигурации для клиентов
 Создай конфиг для каждого пользователя:
 ```bash
-./turnable config generate <server-id> <user-uuid> <route-id1> [route-id2 ...]
+./turnable config generate <user-uuid> [route-id1 route-id2 ...]
 ```
 
 Флаги:
 ```
 -c, --config string   путь к JSON конфигу сервера (по умолчанию "config.json")
+-s, --server string   включить только этот сервер (можно повторять)
 -j, --json            вывести конфиг в формате JSON
 ```
 
 Сгенерированный URL или JSON - это всё, что нужно отправить пользователю.
 
 ## Подробная конфигурация
-Для подробной информации о параметрах конфигурации сервера смотри [CONFIG.md](CONFIG.md).
+Для подробной информации о параметрах конфигурации сервера смотри [справку по конфигурации сервера](CONFIG_RU.md).

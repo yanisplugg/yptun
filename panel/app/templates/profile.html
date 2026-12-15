@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
+<div class="page-head"><div><h1>Мой профиль</h1><p class="lead">Вы вошли как <b class="mono" style="color:var(--text-strong)">{{ a.login }}</b> · {{ 'администратор' if role == 'admin' else 'оператор' }}</p></div></div>
+<div class="grid">
+ <div class="card fade"><h3>Сменить пароль</h3>
+  <form method="post" action="/admin/profile/password">
+   <input type="text" name="username" value="{{ a.login }}" autocomplete="username" hidden>
+   <div class="field"><label for="p-cur">Текущий пароль</label><input id="p-cur" name="current" type="password" autocomplete="current-password" required></div>
+   <div class="field"><label for="p-new">Новый пароль</label><input id="p-new" name="new" type="password" autocomplete="new-password" minlength="10" required><span class="hint">Не короче 10 символов, не совпадает с логином и старым паролем.</span></div>
+   <div class="field"><label for="p-rep">Повторите новый пароль</label><input id="p-rep" name="repeat" type="password" autocomplete="new-password" minlength="10" required></div>
+   <button>{{ icon('key', 16) }}Сменить пароль</button>
+   <p class="hint" style="margin-top:12px">После смены остальные сеансы входа в панель будут завершены.</p>
+  </form></div>
+ <div class="card fade"><h3>Сменить логин</h3>
+  <form method="post" action="/admin/profile/login">
+   <div class="field"><label for="l-new">Новый логин</label><input id="l-new" name="new_login" value="{{ a.login }}" autocomplete="username" pattern="[A-Za-z0-9_.\-]{3,32}" required><span class="hint">3–32 символа: латиница, цифры, точка, дефис, подчёркивание.</span></div>
+   <div class="field"><label for="l-cur">Текущий пароль</label><input id="l-cur" name="current" type="password" autocomplete="current-password" required></div>
+   <button>{{ icon('user', 16) }}Сменить логин</button>
+  </form></div>
+</div>{% endblock %}

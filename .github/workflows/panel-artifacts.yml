@@ -1,0 +1,102 @@
+name: Panel server artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional GitHub release tag (e.g. v4.0.5) to attach yptun-panel-artifacts-linux.tar.gz to
+        required: false
+        default: ""
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-panel-artifacts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.3"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+
+      - name: Install musl/cross tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools gcc-aarch64-linux-gnu
+
+      - name: Build Linux amd64 & arm64 server cores
+        run: |
+          set -euo pipefail
+          OUT="$PWD/panel-artifacts-out"
+          mkdir -p "$OUT"
+
+          pack_gz() {
+            local src="$1" dst="$2"
+            gzip -9 -c "$src" > "$OUT/$dst"
+            rm -f "$src"
+          }
+
+          for pair in "amd64:amd64" "arm64:arm64"; do
+            arch="${pair%%:*}"
+            goarch="${pair##*:}"
+
+            (cd free-turn-proxy && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/freeturn-server" ./cmd/server)
+            pack_gz "$OUT/freeturn-server" "freeturn-server-linux-$arch.gz"
+
+            (cd wdtt && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/wdtt-server" ./server) || \
+              (cd wdtt && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/wdtt-server" .)
+            pack_gz "$OUT/wdtt-server" "wdtt-server-linux-$arch.gz"
+
+            (cd turnable && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/turnable-server" ./cmd)
+            pack_gz "$OUT/turnable-server" "turnable-server-linux-$arch.gz"
+
+            (cd olcrtc && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/olcrtc" ./cmd/olcrtc) || \
+              (cd olcrtc && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/olcrtc" .)
+            pack_gz "$OUT/olcrtc" "olcrtc-linux-$arch.gz"
+
+            (cd openflux && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/openflux-server" .)
+            pack_gz "$OUT/openflux-server" "openflux-server-linux-$arch.gz"
+
+            (cd masterdns && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/masterdns-server" ./cmd/server) || \
+              (cd masterdns && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/masterdns-server" .)
+            pack_gz "$OUT/masterdns-server" "masterdns-server-linux-$arch.gz"
+
+            (cd mieru && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/mita" ./cmd/mita)
+            pack_gz "$OUT/mita" "mita-linux-$arch.gz"
+
+            (cd mieru && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/mieru" ./cmd/mieru)
+            pack_gz "$OUT/mieru" "mieru-linux-$arch.gz"
+          done
+
+          # Rust server cores (snolc-server)
+          (cd snolc && cargo build --release --target x86_64-unknown-linux-musl)
+          pack_gz "snolc/target/x86_64-unknown-linux-musl/release/snolc-server" "snolc-server-linux-amd64.gz" || true
+          if [ -f snolc/target/x86_64-unknown-linux-musl/release/snolc ]; then
+            pack_gz "snolc/target/x86_64-unknown-linux-musl/release/snolc" "snolc-server-linux-amd64.gz"
+          fi
+
+          ls -lh "$OUT"
+          tar -C "$OUT" -czf yptun-panel-artifacts-linux.tar.gz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yptun-panel-artifacts-linux
+          path: yptun-panel-artifacts-linux.tar.gz
+
+      - name: Attach bundle to GitHub release
+        if: github.event_name == 'release' || github.event.inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.release.tag_name || github.event.inputs.release_tag }}"
+          if [ -n "$TAG" ]; then
+            gh release upload "$TAG" yptun-panel-artifacts-linux.tar.gz --clobber
+          fi

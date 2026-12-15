@@ -24,7 +24,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 ![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-Android%206.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-Windows%2010%2B-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-Linux%20.deb-fcc624?style=flat-square&logo=linux&logoColor=black)
-[![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-iOS%20TestFlight-007aff?style=flat-square&logo=apple&logoColor=white)](https://testflight.apple.com/join/XqRGaz8p)
+![Платформа](https://img.shields.io/badge/%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0-iOS%20%D0%B1%D0%B5%D1%82%D0%B0-8e8e93?style=flat-square&logo=apple&logoColor=white)
 ![Ядра](https://img.shields.io/badge/%D1%8F%D0%B4%D1%80%D0%B0-Xray%20%2B%20sing--box-blueviolet?style=flat-square)
 ![Лицензия](https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-GPL--3.0-blue?style=flat-square)
 
@@ -48,16 +48,15 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## Что нового в 4.0.3
+## Что нового в 4.0.4 / 4.0.5 (Beta)
 
 | | |
 |---|---|
-| **MasterDNS Smart Pool (`resolvers=auto`)** | Автопоиск и пробинг DNS-резолверов, отключение батчинга ACK и адаптивный polling — ускорение DNS-туннеля в 2–3× (#97). |
-| **olcRTC (Ghostlane) v0.17.0** | Добавлены провайдеры **DION** (`vp8channel`) и **Контур Толк** (`datachannel`) (#98). |
-| **qWDTT 1.5.1 и free-turn-proxy 5.1.0** | Режим маскировки **«Голос + видео (unified)»**, выбор провайдера VK Teams / VK Calls (#102), гостевой VK WorkSpace и исправление `qWDTT` Raw SOCKS5 (`netstack` → `Dispatcher`). |
-| **Управление сервером с клиента** | Кнопки перезагрузки, обновления/переустановки и удаления с VPS для всех 8 серверных движков (#100). |
-| **iOS (TestFlight)** | Нативный `NEPacketTunnelProvider` под лимит 50 МБ Jetsam, `NWPathMonitor` + детектор сна для стабильного Wi-Fi ↔ LTE, qWDTT (`VK Teams / VK Calls`, Raw-режим), MasterDNS Smart Pool, OpenVPN, AmneziaWG 1.5/2.0 и тумблер маршрутизации пушей Apple (APNs) для сетей с белыми списками. |
-| **Платформы и исправления** | Встроенный мини-браузер VK-авторизации на ПК, автоочистка удалённых приложений в Split Tunneling на Android (#99), фикс `libjpeg62-turbo` для `.deb` на Ubuntu 24.04 (#103) и санитайзер `geosite:`/`geoip:` в Xray. |
+| **Панель YPtun (`panel/`)** | Веб-панель управления серверами и нодами добавлена в репозиторий и в клиент (`+ → Создать вручную → Панель YPtun`) с настройкой порта, режима доступа (`localhost` / `0.0.0.0`), домена/URL и автозагрузкой серверных ядер с GitHub под версию клиента. |
+| **Обновление ядер** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, фикс Телемоста IPv4-first), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.39.0 (`1367cf2`). |
+| **Автосоздание звонка VK и скорость freeturn** | Для `freeturn` и `qWDTT` добавлено автоматическое создание звонка при авторизации в VK (включено по умолчанию; ссылка на звонок необязательна), ускорен запуск и подключение `freeturn`. |
+| **Ручной порядок локаций (Drag & Drop)** | Режим редактирования порядка (**Порядок / Готово**) для ПК и мобильных устройств с сохранением порядка после обновления подписок. |
+| **Windows / Desktop** | Векторный шрифт `NotoColorEmoji` (COLRv1, стиль Android AOSP) для чётких флагов и эмодзи; исправлена авторизация VK через мини-браузер (`java.net.http`, обход прокси для CDP, корректное закрытие окна). |
 
 ---
 
@@ -66,22 +65,23 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 | Ядро | Версия | Для чего |
 |---|---|---|
 | [Xray-core](https://github.com/XTLS/Xray-core) | 26.11.9 (локальные патчи) | VLESS · Reality · XHTTP |
-| [sing-box](https://github.com/SagerNet/sing-box) | 1.14.4 | OpenVPN, Hysteria2, TUN, маршрутизация |
-| [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go | обфусцированный WireGuard |
-| [olcRTC](https://github.com/ghostlane-project/olcrtc) | форк ghostlane | трафик поверх видеозвонков |
-| [free-turn-proxy (VK-TURN)](https://github.com/samosvalishe/free-turn-proxy) | 5.1.0 | туннель через звонки VK / VK Workspace |
-| [qWDTT](https://github.com/SpaceNeuroX/proxy-turn-vk-android) | 1.5.1 | вариант TURN-туннеля (VK Teams) |
-| [Turnable](https://github.com/theairblow/turnable) | 0.9.0 | TURN-релей с поддержкой WireGuard |
+| [sing-box](https://github.com/SagerNet/sing-box) | 1.14.9 | OpenVPN, Hysteria2, TUN, маршрутизация |
+| [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go v3.1.20261116 | обфусцированный WireGuard |
+| [olcRTC](https://github.com/ghostlane-project/olcrtc) | 0.17.0 (форк ghostlane) | трафик поверх видеозвонков |
+| [free-turn-proxy (VK-TURN)](https://github.com/hackdiaz-dev/free-turn-proxy) | 5.1.0 | туннель через звонки VK |
+| [qWDTT](https://github.com/makriq-org/qwdtt) | 1.5.1 | вариант TURN-туннеля |
+| [Turnable](https://github.com/theairblow/turnable) | v0.10.10 (374710f) | релейный TURN-туннель (Android) |
+| [Mieru](https://github.com/enfein/mieru) | 3.39.0 (1367cf2) | прокси-транспорт (TCP/UDP) |
 | [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN) | — | DNS-туннель |
-| [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.13.0 (4f9c786) | транспорт через Яндекс Документы / MAX |
+| [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.17.1 (f492a1a) | транспорт через Яндекс Документы / MAX |
 | [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.1.11 | протокол Trust Tunnel |
+| [Zapret2](https://github.com/bol-van/zapret2) | 2.0 (zapret2 1.0.8) | локальный обход DPI |
 | [csqtt](https://github.com/yanisplugg/yptun/tree/main/csqtt) | 2.5.0 (fd936ef) | третье ядро VK-TURN |
 | [snolc](https://github.com/yanisplugg/yptun/tree/main/snolc) | 0.0.4 | Rust-движок |
 | [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) | — | TUN → SOCKS5 (Android) |
 | [tun2socks](https://github.com/xjasonlyu/tun2socks) | — | TUN → SOCKS5 (ПК) |
 
 ---
-
 ## Возможности
 
 | | |
@@ -116,10 +116,6 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 Минимум — **Android 6.0** (API 23).
 
-### iOS (TestFlight)
-
-Клиент для **iOS 16.0+** развивается на ветке `feat/testflight-deploy` и доступен через **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)**. Работает через нативный `NEPacketTunnelProvider` (Swift + Rust FFI + единый `Coreapi.xcframework`) с поддержкой Xray (VLESS / Reality / XHTTP), sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0), qWDTT (WireGuard и Raw, VK Teams / VK Calls), FreeTurn, Turnable, Mieru, TrustTunnel и MasterDNS. Подробности архитектуры и сборки — в [docs/ios.md](docs/ios.md).
-
 ---
 
 ## Разрешения и зачем они нужны
@@ -148,15 +144,6 @@ YPtun запрашивает только то, без чего не работ�
 | **Администратор** (UAC) | Только для режима «Туннель»: создать сетевой адаптер (wintun) и прописать маршруты. Запрос появляется один раз при запуске, если выбран этот режим. В режиме «Прокси» права администратора не нужны. |
 | **Системный прокси** | В режиме «Прокси» приложение прописывает прокси Windows для текущего пользователя и возвращает прежние настройки при отключении. Если приложение упало, оставшийся прокси убирается при следующем запуске. |
 | **Список процессов** | Разделение по процессам — и поиск другого запущенного VPN-клиента, который мешает подключению. Закрыть его приложение предложит, но без вашего согласия ничего не завершает. |
-
-### iOS
-
-| Разрешение | Зачем |
-|---|---|
-| **Конфигурация VPN** (`NETunnelProviderManager`) | Системный запрос «Разрешить добавление конфигураций VPN» при первом подключении. Нужен для запуска нативного `NEPacketTunnelProvider`. |
-| **App Group** (`group.org.yptun.app`) | Локальный обмен настройками, логами и статусом между основным приложением и сетевым расширением. Данные не покидают устройство. |
-| **Камера** (`NSCameraUsageDescription`) | Сканер QR-кодов для импорта серверов. Запрашивается только при открытии сканера; обработка идёт локально на устройстве. |
-| **Системный браузер** (`SFSafariViewController`) | Необязательный вход в сессию VK при использовании VK-TURN; приложение не использует скрытые WebView и не перехватывает пароли. |
 
 ### Куда приложение обращается, кроме ваших серверов
 
@@ -324,16 +311,13 @@ PR и issue приветствуются. Перед началом заглян
 
 ## Политика подписи кода
 
-> [!NOTE]
-> Подключение к SignPath Foundation находится в процессе финальной проверки и настройки CI; до выдачи production-сертификата Windows-сборки публикуются без Authenticode-подписи.
-
 Бесплатная подпись кода — [SignPath.io](https://about.signpath.io), сертификат — [SignPath Foundation](https://signpath.org).
 Подписываются Windows-установщик и portable, собранные в [GitHub Actions](.github/workflows/windows-desktop.yml) из этого репозитория.
 
 - Коммиттеры и ревьюеры: [участники репозитория](https://github.com/yanisplugg/yptun/graphs/contributors)
 - Утверждение подписи: [владелец репозитория](https://github.com/yanisplugg)
 
-Конфиденциальность: приложение само не передаёт данные в другие сетевые системы, кроме тех, что выбрал пользователь (его серверы, подписки, выбранные им сервисы подключения), и проверки обновлений на GitHub. Подробности — в [политике приватности](PRIVACY.md), [архитектуре iOS](docs/ios.md) и разделе [«Разрешения и зачем они нужны»](#разрешения-и-зачем-они-нужны).
+Конфиденциальность: приложение само не передаёт данные в другие сетевые системы, кроме тех, что выбрал пользователь (его серверы, подписки, выбранные им сервисы подключения), и проверки обновлений на GitHub. Подробности — в разделе [«Разрешения и зачем они нужны»](#разрешения-и-зачем-они-нужны).
 
 ## Лицензия
 

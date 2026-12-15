@@ -15,15 +15,17 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/theairblow/turnable/pkg/common"
 	"github.com/theairblow/turnable/pkg/version"
 )
 
 const (
-	repoSlug      = "TheAirBlow/Turnable"
-	updateTmpGlob = ".turnable-update-*"
-	oldSuffix     = ".old"
+	repoSlug      = "TheAirBlow/Turnable" // GitHub repository releases are fetched from
+	updateTmpGlob = ".turnable-update-*"  // glob of temporary files a failed update leaves behind
+	oldSuffix     = ".old"                // suffix of the replaced binary kept until the next start
 )
 
+// releaseVersion matches a release tag like v1.2.3
 var releaseVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
 // updateOptions holds CLI flags for the update subcommand
@@ -45,7 +47,7 @@ func newUpdateCommand() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().BoolVarP(&opts.force, "force", "f", false, "update even on dev builds or when already up to date")
+	cmd.Flags().BoolVar(&opts.force, "force", false, "update dev builds and current versions too")
 	cmd.Flags().BoolVarP(&opts.clean, "clean", "c", false, "remove leftover update files and exit")
 
 	return cmd
@@ -120,7 +122,7 @@ func assetName() string {
 
 // fetchLatestVersion returns the tag of the latest GitHub release
 func fetchLatestVersion() (string, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: newUpdateTransport()}
 	resp, err := client.Get("https://api.github.com/repos/" + repoSlug + "/releases/latest")
 	if err != nil {
 		return "", err
@@ -144,12 +146,19 @@ func fetchLatestVersion() (string, error) {
 	return release.TagName, nil
 }
 
+// newUpdateTransport returns the transport for release lookups and downloads
+func newUpdateTransport() *http.Transport {
+	return &http.Transport{
+		Proxy:                 common.HTTPProxy,
+		TLSClientConfig:       common.ProxyTLSConfig(),
+		ForceAttemptHTTP2:     true,
+		ResponseHeaderTimeout: 30 * time.Second,
+	}
+}
+
 // download writes the response body of url to dst
 func download(url string, dst io.Writer) error {
-	client := &http.Client{Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		ResponseHeaderTimeout: 30 * time.Second,
-	}}
+	client := &http.Client{Transport: newUpdateTransport()}
 
 	resp, err := client.Get(url)
 	if err != nil {
@@ -174,7 +183,7 @@ func download(url string, dst io.Writer) error {
 	return nil
 }
 
-// progress prints download progress to stderr, redrawing one line on a terminal and logging every 10% otherwise
+// progress prints download progress to stderr
 type progress struct {
 	total   int64 // expected size, -1 when unknown
 	done    int64

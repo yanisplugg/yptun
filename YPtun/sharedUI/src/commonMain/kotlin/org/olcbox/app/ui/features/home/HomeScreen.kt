@@ -85,6 +85,7 @@ import org.olcbox.app.ui.features.home.components.folderMemberKey
 import org.olcbox.app.ui.components.StartButton
 import org.olcbox.app.ui.i18n.LocalStrings
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
+import org.olcbox.app.ui.features.home.components.PanelInstallDialog
 import org.olcbox.app.ui.features.home.components.FreeServersSheet
 import org.olcbox.app.ui.features.home.components.HomeScreenAppBar
 import org.olcbox.app.ui.features.home.components.ListViewSheet
@@ -884,6 +885,8 @@ fun HomeScreen(
             )
         }
 
+        var isPanelInstallOpen by remember { mutableStateOf(false) }
+
         if (isAddSheetOpen) {
             AddConfigurationSheet(
                 canScanQr = canScanQr,
@@ -966,9 +969,17 @@ fun HomeScreen(
                         }
                     )
                 },
+                onOpenPanel = {
+                    isAddSheetOpen = false
+                    isPanelInstallOpen = true
+                },
                 freeServersSettings = appBehavior,
                 onFreeServersSettingsChanged = onAppBehaviorChanged
             )
+        }
+
+        if (isPanelInstallOpen) {
+            PanelInstallDialog(onDismiss = { isPanelInstallOpen = false })
         }
 
         if (state.isFreeServersLoading) {

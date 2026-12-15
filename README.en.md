@@ -2,9 +2,9 @@
 
 # YPtun
 
-### Multi-protocol open-source network client · Android, Windows, Linux & iOS (TestFlight)
+### Multi-protocol network client · Android, Windows and Linux · iOS in beta
 
-*VLESS · Reality · XHTTP over **Xray** and **sing-box**, **OpenVPN**, **Hysteria2** (QUIC), **NaiveProxy**, **SSTP**, obfuscated **AmneziaWG**, **MasterDNS** DNS tunnel, **WARP** cascade — plus optional WebRTC/TURN relay transports for allow-list networks.*
+*VLESS · Reality · XHTTP over **Xray** and **sing-box**, **OpenVPN**, **Hysteria2** (QUIC), obfuscated **AmneziaWG**, a tunnel through **VK-TURN** calls, the **MasterDNS** DNS tunnel, a standalone Telegram proxy over **WARP** — and **olcRTC**, a transport over video-conferencing services.*
 
 <br>
 
@@ -21,7 +21,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 ![Platform](https://img.shields.io/badge/platform-Android%206.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2B-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Linux%20.deb-fcc624?style=flat-square&logo=linux&logoColor=black)
-[![Platform](https://img.shields.io/badge/platform-iOS%20TestFlight-007aff?style=flat-square&logo=apple&logoColor=white)](https://testflight.apple.com/join/XqRGaz8p)
+![Platform](https://img.shields.io/badge/platform-iOS%20beta-8e8e93?style=flat-square&logo=apple&logoColor=white)
 ![Cores](https://img.shields.io/badge/cores-Xray%20%2B%20sing--box-blueviolet?style=flat-square)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)
 
@@ -45,16 +45,15 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 
 ---
 
-## What's new in 4.0.3
+## What's new in 4.0.4 / 4.0.5 (Beta)
 
 | | |
 |---|---|
-| **MasterDNS Smart Pool (`resolvers=auto`)** | Automatic DNS resolver discovery and probing, disabled ACK batching, and adaptive polling — 2–3× faster DNS tunnel throughput (#97). |
-| **olcRTC (Ghostlane) v0.17.0** | Added **DION** (`vp8channel`) and **Kontur Talk** (`datachannel`) providers (#98). |
-| **qWDTT 1.5.1 & free-turn-proxy 5.1.0** | Added **Voice + video (unified)** RTP camouflage, VK Teams / VK Calls provider selector (#102), guest VK WorkSpace mode, and `qWDTT` Raw SOCKS5 `netstack` → `Dispatcher` fix. |
-| **Client-side VPS management** | Restart, reinstall/update, and uninstall controls across all 8 self-hosted server installers (#100). |
-| **iOS NetworkExtension & TestFlight** | Native Swift/Rust `NEPacketTunnelProvider` tuned for iOS 50 MiB Jetsam limits, `NWPathMonitor` + sleep-wake recovery for Wi-Fi ↔ LTE stability, qWDTT (`VK Teams / VK Calls`, Raw mode), MasterDNS Smart Pool, OpenVPN, AmneziaWG 1.5/2.0, and an optional APNs/system-traffic routing toggle for allow-list networks. |
-| **Platform fixes & routing** | Desktop embedded VK session helper, Android Split Tunneling auto-pruning of uninstalled apps (#99), Ubuntu 24.04 `.deb` `libjpeg62-turbo` fix (#103), and Xray `geosite:`/`geoip:` selector sanitization. |
+| **YPtun Panel (`panel/`)** | Integrated the web control panel into the repository and client (`+ → Create manually → YPtun Panel`) with configurable port, bind mode (`localhost` / `0.0.0.0`), domain/URL, and one-click GitHub server core sync matching the client version. |
+| **Core updates** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, Telemost IPv4-first fix), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.39.0 (`1367cf2`). |
+| **VK auto call creation & freeturn speed** | Automatic VK call creation for `freeturn` and `qWDTT` when signed in (enabled by default; call link field optional), plus faster `freeturn` startup and connection. |
+| **Manual location order (Drag & Drop)** | Order editing mode (**Order / Done**) on desktop and mobile with order preserved across subscription refreshes. |
+| **Windows / Desktop** | Vector `NotoColorEmoji` (COLRv1, Android AOSP style) for crisp flags and emojis; fixed VK mini-browser login (`java.net.http` module, CDP proxy bypass, reliable window close). |
 
 ---
 
@@ -62,15 +61,18 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 
 | Core | Version | Purpose |
 |---|---|---|
-| [Xray-core](https://github.com/XTLS/Xray-core) | 26.9.30 (local patches) | VLESS · Reality · XHTTP |
-| [sing-box](https://github.com/SagerNet/sing-box) | 1.14.4 | OpenVPN, Hysteria2, TUN, routing |
-| [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go | obfuscated WireGuard |
-| [olcRTC](https://github.com/ghostlane-project/olcrtc) | ghostlane fork | traffic over video calls |
-| [free-turn-proxy (VK-TURN)](https://github.com/samosvalishe/free-turn-proxy) | 1.3.2 | tunnel over VK calls |
-| [qWDTT](https://github.com/SpaceNeuroX/proxy-turn-vk-android) | 1.4.4 | TURN tunnel variant |
+| [Xray-core](https://github.com/XTLS/Xray-core) | 26.11.9 (local patches) | VLESS · Reality · XHTTP |
+| [sing-box](https://github.com/SagerNet/sing-box) | 1.14.9 | OpenVPN, Hysteria2, TUN, routing |
+| [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go v3.1.20261116 | obfuscated WireGuard |
+| [olcRTC](https://github.com/ghostlane-project/olcrtc) | 0.17.0 (ghostlane fork) | traffic over video calls |
+| [free-turn-proxy (VK-TURN)](https://github.com/hackdiaz-dev/free-turn-proxy) | 5.1.0 | tunnel over VK calls |
+| [qWDTT](https://github.com/makriq-org/qwdtt) | 1.5.1 | TURN tunnel variant |
+| [Turnable](https://github.com/theairblow/turnable) | v0.10.10 (374710f) | TURN relay tunnel (Android) |
+| [Mieru](https://github.com/enfein/mieru) | 3.39.0 (1367cf2) | proxy transport (TCP/UDP) |
 | [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN) | — | DNS tunnel |
-| [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.13.0 (4f9c786) | transport via Yandex Docs / MAX |
+| [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.17.1 (f492a1a) | transport via Yandex Docs / MAX |
 | [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.1.11 | Trust Tunnel protocol |
+| [Zapret2](https://github.com/bol-van/zapret2) | 2.0 (zapret2 1.0.8) | local DPI bypass |
 | [csqtt](https://github.com/yanisplugg/yptun/tree/main/csqtt) | 2.5.0 (fd936ef) | third VK-TURN core |
 | [snolc](https://github.com/yanisplugg/yptun/tree/main/snolc) | 0.0.4 | Rust engine |
 | [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) | — | TUN → SOCKS5 (Android) |
@@ -112,10 +114,6 @@ Grab the latest signed APK from the **[releases page](https://github.com/yanispl
 
 Minimum is **Android 6.0** (API 23).
 
-### iOS (TestFlight)
-
-The **iOS 16.0+** client is developed on the `feat/testflight-deploy` branch and available via **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)**. It runs a native `NEPacketTunnelProvider` (Swift + Rust FFI + unified `Coreapi.xcframework`) supporting Xray (VLESS / Reality / XHTTP), sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0), qWDTT (WireGuard & Raw, VK Teams / VK Calls), FreeTurn, Turnable, Mieru, TrustTunnel, and MasterDNS. See [docs/ios.md](docs/ios.md) for architecture and build details.
-
 ---
 
 ## Permissions and why they are needed
@@ -144,15 +142,6 @@ YPtun asks only for what a specific feature cannot work without. Camera, notific
 | **Administrator** (UAC) | Only for "Tunnel" mode: creating the network adapter (wintun) and adding routes. The prompt appears once at launch when that mode is selected. "Proxy" mode needs no administrator rights. |
 | **System proxy** | In "Proxy" mode the app sets the Windows proxy for the current user and restores the previous settings on disconnect. If the app crashed, the leftover proxy is removed on the next launch. |
 | **Process list** | Per-process split tunneling — and detecting another running VPN client that breaks the connection. The app offers to close it but never terminates anything without your consent. |
-
-### iOS
-
-| Permission | Why |
-|---|---|
-| **VPN Configuration** (`NETunnelProviderManager`) | System "Allow VPN Configuration" prompt on first connect. Required to run the native `NEPacketTunnelProvider`. |
-| **App Group** (`group.org.yptun.app`) | Local IPC and settings/log sync between the host app and Packet Tunnel Extension. Data never leaves the device. |
-| **Camera** (`NSCameraUsageDescription`) | QR code scanner for importing servers. Requested only when opening the scanner; frames are processed locally on-device. |
-| **System Browser** (`SFSafariViewController`) | Optional VK session auth for VK-TURN; no hidden WebViews and no credential capture. |
 
 ### What the app contacts besides your servers
 
@@ -302,16 +291,13 @@ Standing on the shoulders of giants:
 
 ## Code signing policy
 
-> [!NOTE]
-> SignPath Foundation onboarding is currently in review/setup; until the production certificate is issued, Windows builds are published unsigned.
-
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 Signed are the Windows installer and portable built by [GitHub Actions](.github/workflows/windows-desktop.yml) from this repository.
 
 - Committers and reviewers: [repository contributors](https://github.com/yanisplugg/yptun/graphs/contributors)
 - Approvers: [repository owner](https://github.com/yanisplugg)
 
-Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user (their servers, subscriptions and the connection services they choose), apart from checking GitHub for updates. Details are in [PRIVACY.md](PRIVACY.md), [iOS architecture](docs/ios.md), and [Permissions and why they are needed](#permissions-and-why-they-are-needed).
+Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user (their servers, subscriptions and the connection services they choose), apart from checking GitHub for updates. Details are in [Permissions and why they are needed](#permissions-and-why-they-are-needed).
 
 ## License
 

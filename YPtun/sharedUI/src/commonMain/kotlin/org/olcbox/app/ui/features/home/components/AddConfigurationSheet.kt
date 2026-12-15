@@ -96,6 +96,7 @@ fun AddConfigurationSheet(
     onCreateTurnable: () -> Unit = {},
     hasZapretLocation: Boolean = false,
     onCreateZapret: () -> Unit = {},
+    onOpenPanel: () -> Unit = {},
     // The free-servers options (how many, which source); null starts the search with the saved ones.
     freeServersSettings: AppBehaviorSettings? = null,
     onFreeServersSettingsChanged: (AppBehaviorSettings) -> Unit = {}
@@ -149,6 +150,7 @@ fun AddConfigurationSheet(
                         onPickTurnable = onCreateTurnable,
                         hasZapretLocation = hasZapretLocation,
                         onPickZapret = onCreateZapret,
+                        onOpenPanel = onOpenPanel,
                     )
                 }
             }
@@ -424,6 +426,7 @@ private fun ManualTypePage(
     onPickTurnable: () -> Unit,
     hasZapretLocation: Boolean = false,
     onPickZapret: () -> Unit = {},
+    onOpenPanel: () -> Unit = {},
 ) {
     val s = LocalStrings.current
     // OpenFlux and Snolc have no iOS engine (same rule as the engine picker in the location screen).
@@ -478,6 +481,17 @@ private fun ManualTypePage(
         }
         SettingsCardDivider()
         SettingsCardRow("MasterDNS", s.engineMasterDnsDesc, icon = Icons.Outlined.Public) { onPick(EngineType.MasterDns, false) }
+    }
+
+    if (!ios && platform != "macos") {
+        SettingsCaption("Панель YPtun")
+        SettingsCard {
+            SettingsCardRow(
+                "Установить панель YPtun",
+                "Развернуть веб-панель управления серверами и нодами на своём VPS",
+                icon = Icons.Outlined.Build,
+            ) { onOpenPanel() }
+        }
     }
 
     Spacer(Modifier.height(8.dp))

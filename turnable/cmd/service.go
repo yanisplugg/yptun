@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,8 +21,9 @@ import (
 	"github.com/chzyer/readline"
 	"github.com/google/shlex"
 	"github.com/spf13/cobra"
-	"github.com/theairblow/turnable/pkg/common"
 	"github.com/theairblow/turnable/pkg/config"
+	"github.com/theairblow/turnable/pkg/flags"
+	"github.com/theairblow/turnable/pkg/platform/vk"
 	"github.com/theairblow/turnable/pkg/service"
 	pb "github.com/theairblow/turnable/pkg/service/proto"
 )
@@ -28,7 +31,7 @@ import (
 // serviceServerOptions holds CLI flags for the service server subcommand
 type serviceServerOptions struct {
 	configPath string // service config path
-	persistDir string // directory for persisted state
+	persist    bool   // persist state to the data directory
 	verbose    bool   // enable debug logging
 }
 
@@ -46,7 +49,7 @@ type serviceClientOptions struct {
 func newServiceCommand() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "service",
-		Short: "Service mode server and client",
+		Short: "Run or control the service",
 	}
 
 	root.AddCommand(newServiceServerCommand())
@@ -60,15 +63,15 @@ func newServiceServerCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "server",
-		Short: "Starts the service server",
+		Short: "Start the service",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return serviceServerMain(opts)
 		},
 	}
 
-	cmd.Flags().StringVarP(&opts.configPath, "config", "c", "service.json", "service config JSON file path")
-	cmd.Flags().StringVarP(&opts.persistDir, "persist", "p", "", "directory to persist instance configs for auto-restart on startup")
-	cmd.Flags().BoolVarP(&opts.verbose, "verbose", "V", false, "enable verbose debug logging")
+	cmd.Flags().StringVarP(&opts.configPath, "config", "c", "service.json", "service config path")
+	cmd.Flags().BoolVarP(&opts.persist, "persist", "p", false, "save instances to the data directory and restore them on start")
+	cmd.Flags().BoolVarP(&opts.verbose, "verbose", "V", false, "log debug output")
 	return cmd
 }
 
@@ -78,28 +81,32 @@ func newServiceClientCommand() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "client [command]",
-		Short: "Starts the service REPL client",
+		Short: "Open the service console",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.command = strings.Join(args, " ")
 			return serviceClientMain(opts)
 		},
 	}
 
-	cmd.Flags().StringVarP(&opts.unixSocket, "unix", "u", "", "unix socket file path to connect to")
-	cmd.Flags().StringVarP(&opts.serverAddr, "address", "a", "", "TCP address and port to connect to")
-	cmd.Flags().StringVarP(&opts.pubKey, "pub-key", "p", "", "client public ML-KEM-768 key for auth")
-	cmd.Flags().StringVarP(&opts.privKey, "priv-key", "k", "", "client private ML-KEM-768 key for auth")
-	cmd.Flags().StringVarP(&opts.serverKey, "server-key", "s", "", "service public ML-KEM-768 key to pin, protects against impersonation")
+	cmd.Flags().StringVarP(&opts.unixSocket, "unix", "u", "", "unix socket to connect to")
+	cmd.Flags().StringVarP(&opts.serverAddr, "address", "a", "", "TCP address to connect to")
+	cmd.Flags().StringVarP(&opts.pubKey, "pub-key", "p", "", "your public key for auth")
+	cmd.Flags().StringVarP(&opts.privKey, "priv-key", "k", "", "your private key for auth")
+	cmd.Flags().StringVarP(&opts.serverKey, "server-key", "s", "", "service public key to pin")
 	return cmd
 }
 
 // serviceServerMain runs the service server command
 func serviceServerMain(opts *serviceServerOptions) error {
 	if opts.verbose {
-		common.SetLogLevel(int(slog.LevelDebug))
+		if err := flags.Set("logging.min_level", "debug"); err != nil {
+			return err
+		}
 	}
 
-	config.Options.Interactive = false
+	_ = flags.Force("non_interactive", "true")
+
+	vk.StartBackgroundRefresh()
 
 	configData, err := os.ReadFile(opts.configPath)
 	if err != nil {
@@ -116,19 +123,14 @@ func serviceServerMain(opts *serviceServerOptions) error {
 		return fmt.Errorf("failed to validate service cfg: %w", err)
 	}
 
+	if opts.persist {
+		cfg.Persist = true
+	}
+
 	slog.Info("starting service server")
 	server, err := service.NewServer(cfg)
 	if err != nil {
 		return fmt.Errorf("invalid service cfg: %w", err)
-	}
-
-	if opts.persistDir != "" {
-		persistDir := resolve(opts.persistDir)
-		if cfg.PersistDir != "" && resolve(cfg.PersistDir) != persistDir {
-			slog.Warn("--persist overrides persist_dir from the service config", "config", cfg.PersistDir, "flag", persistDir)
-		}
-
-		server.SetPersistDir(persistDir)
 	}
 
 	if err := server.Start(); err != nil {
@@ -205,6 +207,38 @@ func parseAutostart(parts []string) (bool, error) {
 	return strconv.ParseBool(parts[5])
 }
 
+// extractOption removes a --name=value token from parts and returns its value
+func extractOption(parts []string, name string) (string, []string) {
+	prefix := "--" + name + "="
+	rest := make([]string, 0, len(parts))
+	value := ""
+	for _, p := range parts {
+		if v, ok := strings.CutPrefix(p, prefix); ok {
+			value = v
+			continue
+		}
+		rest = append(rest, p)
+	}
+
+	return value, rest
+}
+
+// extractFlag removes a bare --name token from parts and reports whether it was present
+func extractFlag(parts []string, name string) (bool, []string) {
+	token := "--" + name
+	rest := make([]string, 0, len(parts))
+	present := false
+	for _, p := range parts {
+		if p == token {
+			present = true
+			continue
+		}
+		rest = append(rest, p)
+	}
+
+	return present, rest
+}
+
 // loadConfig loads config from file if path starts with @
 func loadConfig(input string) (string, error) {
 	if strings.HasPrefix(input, "@") {
@@ -218,6 +252,96 @@ func loadConfig(input string) (string, error) {
 	}
 
 	return input, nil
+}
+
+// printGroup shows a group, its members and its subscription
+func printGroup(g *pb.GroupInfo) {
+	kind := "group"
+	if g.Type != "" {
+		kind = g.Type + " group"
+	}
+	fmt.Printf("%s %s (%s)\n", kind, g.Id, g.Name)
+	for _, id := range g.InstanceIds {
+		fmt.Printf("  instance %s\n", id)
+	}
+	if g.Subscription != nil {
+		printSubscriptionInfo(g.Subscription)
+	}
+}
+
+// printSubscriptionInfo shows a subscription and what the service knows about it
+func printSubscriptionInfo(sub *pb.SubscriptionInfo) {
+	fmt.Printf("Subscription: %s\n", sub.Url)
+	if sub.Title != "" {
+		fmt.Printf("  Title:    %s\n", sub.Title)
+	}
+	if sub.Filename != "" {
+		fmt.Printf("  Profile:  %s\n", sub.Filename)
+	}
+	used := sub.Upload + sub.Download
+	if sub.Total > 0 {
+		fmt.Printf("  Traffic:  %s of %s used\n", formatBytes(used), formatBytes(sub.Total))
+	} else {
+		fmt.Printf("  Traffic:  %s used, unlimited\n", formatBytes(used))
+	}
+	if sub.Expire > 0 {
+		fmt.Printf("  Expires:  %s\n", time.Unix(sub.Expire, 0).Format("2006-01-02 15:04"))
+	}
+	if sub.SupportUrl != "" {
+		fmt.Printf("  Support:  %s\n", sub.SupportUrl)
+	}
+	if sub.WebPageUrl != "" {
+		fmt.Printf("  Web page: %s\n", sub.WebPageUrl)
+	}
+	if sub.Announce != "" {
+		fmt.Printf("  Notice:   %s\n", sub.Announce)
+	}
+	if sub.UpdateIntervalHours > 0 {
+		fmt.Printf("  Server asks for updates every %d h\n", sub.UpdateIntervalHours)
+	}
+	if sub.Routing != "" {
+		fmt.Printf("  Routing:  %s\n", sub.Routing)
+	}
+	for _, key := range slices.Sorted(maps.Keys(sub.Headers)) {
+		fmt.Printf("  %s: %s\n", key, sub.Headers[key])
+	}
+	if sub.FetchedAt > 0 {
+		fmt.Printf("  Fetched:  %s\n", time.Unix(sub.FetchedAt, 0).Format("2006-01-02 15:04:05"))
+	}
+	if sub.RefreshMinutes > 0 {
+		next := "off"
+		if sub.AutoRefresh {
+			next = "every " + strconv.Itoa(int(sub.RefreshMinutes)) + " min, next " + time.Unix(sub.NextRefresh, 0).Format("15:04:05")
+		}
+		fmt.Printf("  Refresh:  %s\n", next)
+	}
+	if sub.Error != "" {
+		fmt.Printf("  Last refresh failed: %s\n", sub.Error)
+	}
+
+	for i, opt := range sub.Options {
+		name := opt.Name
+		if name == "" {
+			name = "Connection " + strconv.Itoa(i+1)
+		}
+		fmt.Printf("  %d. %s\n", i, name)
+	}
+}
+
+// printVkAccounts shows VK accounts in the order they are tried
+func printVkAccounts(accounts []*pb.VkAccountInfo) {
+	if len(accounts) == 0 {
+		fmt.Println("No VK accounts")
+		return
+	}
+
+	for i, acct := range accounts {
+		status := "ok"
+		if acct.Bad != "" {
+			status = "bad: " + acct.Bad
+		}
+		fmt.Printf("%2d. %-16s %-24s %s\n", i+1, acct.Id, acct.Name, status)
+	}
 }
 
 // serviceClientMain runs the service CLI REPL
@@ -285,6 +409,16 @@ func serviceClientMain(opts *serviceClientOptions) error {
 				case service.EventInstanceFailed:
 					ev := event.InstanceEvent
 					fmt.Printf("\n[instance failed: id=%s name=%s]\n", ev.InstanceId, ev.Name)
+				case service.EventGroup:
+					ev := event.Group
+					fmt.Printf("\n[group %s: id=%s name=%s members=%d]\n", ev.EventType, ev.Group.Id, ev.Group.Name, len(ev.Group.InstanceIds))
+				case service.EventVkAccount:
+					ev := event.VkAccount
+					if ev.Account == nil {
+						fmt.Printf("\n[vk accounts: %s]\n", ev.EventType)
+					} else {
+						fmt.Printf("\n[vk account %s: id=%s name=%s %s]\n", ev.EventType, ev.Account.Id, ev.Account.Name, ev.Account.Bad)
+					}
 				case service.EventDisconnected:
 					clientMu.Lock()
 					if client == activeClient {
@@ -329,7 +463,7 @@ func serviceClientMain(opts *serviceClientOptions) error {
 		} else {
 			startWatcher(client)
 			if opts.command == "" {
-				fmt.Println("Successfully connected to", opts.serverAddr)
+				fmt.Println("Successfully connected to", opts.serverAddr+serviceVersionNote(client))
 			}
 
 			refreshIDs()
@@ -345,7 +479,7 @@ func serviceClientMain(opts *serviceClientOptions) error {
 		} else {
 			startWatcher(client)
 			if opts.command == "" {
-				fmt.Println("Successfully connected to", opts.unixSocket)
+				fmt.Println("Successfully connected to", opts.unixSocket+serviceVersionNote(client))
 			}
 
 			refreshIDs()
@@ -361,11 +495,28 @@ func serviceClientMain(opts *serviceClientOptions) error {
 		readline.PcItem("list"),
 		readline.PcItem("get", readline.PcItemDynamic(instanceIDs)),
 		readline.PcItem("start-server"),
-		readline.PcItem("start-client"),
+		readline.PcItem("add-client"),
+		readline.PcItem("start-client", readline.PcItemDynamic(instanceIDs)),
 		readline.PcItem("stop", readline.PcItemDynamic(instanceIDs, readline.PcItem("keep"))),
 		readline.PcItem("delete-instance", readline.PcItemDynamic(instanceIDs)),
 		readline.PcItem("restart", readline.PcItemDynamic(instanceIDs)),
 		readline.PcItem("update-instance", readline.PcItemDynamic(instanceIDs)),
+		readline.PcItem("fetch-subscription"),
+		readline.PcItem("groups"),
+		readline.PcItem("create-group"),
+		readline.PcItem("update-group"),
+		readline.PcItem("delete-group"),
+		readline.PcItem("refresh-group"),
+		readline.PcItem("vk-accounts"),
+		readline.PcItem("vk-reorder"),
+		readline.PcItem("vk-delete"),
+		readline.PcItem("vk-refresh"),
+		readline.PcItem("version"),
+		readline.PcItem("generate-config"),
+		readline.PcItem("keygen"),
+		readline.PcItem("mtu"),
+		readline.PcItem("cache-dns"),
+		readline.PcItem("probe"),
 		readline.PcItem("list-providers"),
 		readline.PcItem("add-provider"),
 		readline.PcItem("get-provider", readline.PcItemDynamic(providerIDs)),
@@ -387,6 +538,8 @@ func serviceClientMain(opts *serviceClientOptions) error {
 		readline.PcItem("validate-server"),
 		readline.PcItem("validate-client"),
 		readline.PcItem("convert"),
+		readline.PcItem("flags"),
+		readline.PcItem("set-flag"),
 		readline.PcItem("logs",
 			readline.PcItem("true"),
 			readline.PcItem("false"),
@@ -487,7 +640,7 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			clientMu.Unlock()
 
 			startWatcher(newClient)
-			fmt.Println("Successfully connected to", parts[2])
+			fmt.Println("Successfully connected to", parts[2]+serviceVersionNote(newClient))
 			refreshIDs()
 		case "disconnect":
 			clientMu.Lock()
@@ -600,6 +753,32 @@ func serviceClientMain(opts *serviceClientOptions) error {
 				fmt.Printf("Listen:   %s\n", strings.Join(detail.ListenAddrs, ", "))
 			}
 
+			if detail.GroupId != "" {
+				fmt.Printf("Group:    %s\n", detail.GroupId)
+			}
+
+			if detail.ServerId != "" {
+				fmt.Printf("Server:   %s\n", detail.ServerId)
+			}
+
+			if detail.ProviderUuid != "" {
+				fmt.Printf("Provider: %s\n", detail.ProviderUuid)
+			}
+
+			if detail.Info.Type == pb.InstanceType_INSTANCE_TYPE_CLIENT {
+				platformSpec := detail.PlatformId
+				if platformSpec == "" {
+					platformSpec = "@"
+				}
+				fmt.Printf("Platform: %s (force: %t)\n", platformSpec, detail.ForcePlatform)
+				if detail.Retries != nil {
+					fmt.Printf("Retries:  %d\n", *detail.Retries)
+				}
+				if detail.GroupId != "" {
+					fmt.Printf("Option:   %d\n", detail.SubscriptionOption)
+				}
+			}
+
 			fmt.Printf("Config:   %s\n", detail.Config)
 		case "start-server":
 			c := getClient()
@@ -608,8 +787,11 @@ func serviceClientMain(opts *serviceClientOptions) error {
 				continue
 			}
 
+			var serverID string
+			serverID, parts = extractOption(parts, "server")
+
 			if len(parts) < 3 {
-				fmt.Println("usage: start-server <config_json|@file> <provider_uuid> [instance_id] [name] [autostart]")
+				fmt.Println("usage: start-server <config_json|@file> <provider_uuid> [instance_id] [name] [autostart] [--server=<id>]")
 				continue
 			}
 
@@ -634,13 +816,102 @@ func serviceClientMain(opts *serviceClientOptions) error {
 				continue
 			}
 
-			id, err := c.StartServer(configStr, instanceID, name, parts[2], autostart)
+			id, err := c.StartServer(configStr, instanceID, name, parts[2], serverID, autostart)
 			if err != nil {
 				fmt.Println("Failed to start server:", err)
 				continue
 			}
 
 			fmt.Println("Started server instance:", id)
+			refreshIDs()
+		case "add-client":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			var serverID, platformID, retriesStr string
+			serverID, parts = extractOption(parts, "server")
+			platformID, parts = extractOption(parts, "platform")
+			retriesStr, parts = extractOption(parts, "retries")
+			optionStr, parts := extractOption(parts, "option")
+			groupID, parts := extractOption(parts, "group")
+			forcePlatform, parts := extractFlag(parts, "force-platform")
+
+			var retries *int
+			if retriesStr != "" {
+				n, err := strconv.Atoi(retriesStr)
+				if err != nil {
+					fmt.Println("Invalid --retries value:", err)
+					continue
+				}
+				retries = &n
+			}
+
+			if len(parts) < 3 {
+				fmt.Println("usage: add-client <config_json_or_url|@file> <listen_addr> [instance_id] [name] [autostart] [--server=<id>] [--platform=<id1,!id2,@,...>] [--force-platform] [--retries=<n>] [--option=<n|name>] --group=<id>")
+				continue
+			}
+
+			if groupID == "" {
+				fmt.Println("--group is required, every client belongs to a group (see groups and create-group)")
+				continue
+			}
+
+			var instanceID, name string
+			if len(parts) >= 4 {
+				instanceID = parts[3]
+			}
+			if len(parts) >= 5 {
+				name = parts[4]
+			}
+
+			autostart, err := parseAutostart(parts)
+			if err != nil {
+				fmt.Println("Invalid autostart value:", err)
+				continue
+			}
+
+			configStr := ""
+			if parts[1] != "-" {
+				var err error
+				if configStr, err = loadConfig(parts[1]); err != nil {
+					fmt.Println("Failed to load config:", err)
+					continue
+				}
+			}
+
+			req := &pb.AddClientRequest{
+				Config:        configStr,
+				ListenAddrs:   splitAddrs(parts[2]),
+				InstanceId:    instanceID,
+				Name:          name,
+				Autostart:     autostart,
+				ServerId:      serverID,
+				PlatformId:    platformID,
+				ForcePlatform: forcePlatform,
+				GroupId:       groupID,
+			}
+			if retries != nil {
+				n := int32(*retries)
+				req.Retries = &n
+			}
+			if optionStr != "" {
+				if n, err := strconv.Atoi(optionStr); err == nil {
+					req.SubscriptionOption = int32(n)
+				} else {
+					req.SubscriptionOptionName = optionStr
+				}
+			}
+
+			id, err := c.AddClient(req)
+			if err != nil {
+				fmt.Println("Failed to add client:", err)
+				continue
+			}
+
+			fmt.Println("Added client instance:", id)
 			refreshIDs()
 		case "start-client":
 			c := getClient()
@@ -649,39 +920,17 @@ func serviceClientMain(opts *serviceClientOptions) error {
 				continue
 			}
 
-			if len(parts) < 3 {
-				fmt.Println("usage: start-client <config_json_or_url|@file> <listen_addr> [instance_id] [name] [autostart]")
+			if len(parts) != 2 {
+				fmt.Println("usage: start-client <id>")
 				continue
 			}
 
-			var instanceID, name string
-			if len(parts) >= 4 {
-				instanceID = parts[3]
-			}
-			if len(parts) >= 5 {
-				name = parts[4]
-			}
-
-			autostart, err := parseAutostart(parts)
-			if err != nil {
-				fmt.Println("Invalid autostart value:", err)
-				continue
-			}
-
-			configStr, err := loadConfig(parts[1])
-			if err != nil {
-				fmt.Println("Failed to load config:", err)
-				continue
-			}
-
-			id, err := c.StartClient(configStr, splitAddrs(parts[2]), instanceID, name, autostart)
-			if err != nil {
+			if err := c.StartClient(parts[1]); err != nil {
 				fmt.Println("Failed to start client:", err)
 				continue
 			}
 
-			fmt.Println("Started client instance:", id)
-			refreshIDs()
+			fmt.Println("Started client instance:", parts[1])
 		case "stop", "delete-instance":
 			c := getClient()
 			if c == nil {
@@ -733,7 +982,7 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			}
 
 			if len(parts) < 3 {
-				fmt.Println("usage: update-instance <id> [name=<name>] [autostart=<true/false>] [config=<config|@file>] [listen=<addr,addr>]")
+				fmt.Println("usage: update-instance <id> [name=<name>] [autostart=<true/false>] [config=<config|@file>] [listen=<addr,addr>] [group=<id>] [platform=<spec>] [force-platform=<true/false>] [retries=<n|default>] [option=<n|name>] [server=<id>] [provider=<uuid>]")
 				continue
 			}
 
@@ -749,6 +998,345 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			}
 
 			fmt.Println("Updated instance:", parts[1])
+		case "fetch-subscription":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if len(parts) < 2 {
+				fmt.Println("usage: fetch-subscription <url>")
+				continue
+			}
+
+			sub, err := c.FetchSubscription(parts[1])
+			if err != nil {
+				fmt.Println("Failed to fetch subscription:", err)
+				continue
+			}
+
+			printSubscriptionInfo(sub)
+		case "groups":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			groups, err := c.ListGroups()
+			if err != nil {
+				fmt.Println("Failed to list groups:", err)
+				continue
+			}
+
+			if len(groups) == 0 {
+				fmt.Println("No groups")
+			}
+			for _, g := range groups {
+				printGroup(g)
+			}
+		case "create-group":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			refreshStr, parts := extractOption(parts, "refresh")
+			noRefresh, parts := extractFlag(parts, "no-refresh")
+			if len(parts) < 2 {
+				fmt.Println("usage: create-group <name> [subscription_url] [--refresh=<minutes>] [--no-refresh]")
+				continue
+			}
+
+			req := &pb.CreateGroupRequest{Name: parts[1]}
+			if len(parts) > 2 {
+				req.SubscriptionUrl = parts[2]
+			}
+			if refreshStr != "" {
+				n, err := strconv.Atoi(refreshStr)
+				if err != nil {
+					fmt.Println("Invalid --refresh value:", err)
+					continue
+				}
+				m := int32(n)
+				req.SubscriptionRefreshMinutes = &m
+			}
+			if noRefresh {
+				off := false
+				req.SubscriptionAutoRefresh = &off
+			}
+
+			g, err := c.CreateGroup(req)
+			if err != nil {
+				fmt.Println("Failed to create group:", err)
+				continue
+			}
+
+			printGroup(g)
+		case "update-group":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if len(parts) < 3 {
+				fmt.Println("usage: update-group <id> [name=<name>] [auto-refresh=<true/false>] [refresh=<minutes>] [url=<subscription_url>]")
+				continue
+			}
+
+			req, err := parseGroupUpdate(parts[1], parts[2:])
+			if err != nil {
+				fmt.Println("Failed to update group:", err)
+				continue
+			}
+
+			if err := c.UpdateGroup(req); err != nil {
+				fmt.Println("Failed to update group:", err)
+				continue
+			}
+
+			fmt.Println("Updated group:", parts[1])
+		case "delete-group":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if len(parts) < 2 {
+				fmt.Println("usage: delete-group <id> [instances]")
+				continue
+			}
+
+			if err := c.DeleteGroup(parts[1], len(parts) > 2 && parts[2] == "instances"); err != nil {
+				fmt.Println("Failed to delete group:", err)
+				continue
+			}
+
+			fmt.Println("Deleted group:", parts[1])
+		case "refresh-group":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if len(parts) < 2 {
+				fmt.Println("usage: refresh-group <id>")
+				continue
+			}
+
+			g, err := c.RefreshGroup(parts[1])
+			if g != nil {
+				printGroup(g)
+			}
+			if err != nil {
+				fmt.Println("Failed to refresh group:", err)
+			}
+		case "vk-accounts":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			accounts, err := c.ListVkAccounts()
+			if err != nil {
+				fmt.Println("Failed to list vk accounts:", err)
+				continue
+			}
+
+			printVkAccounts(accounts)
+		case "vk-delete":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if len(parts) < 2 {
+				fmt.Println("usage: vk-delete <account_id>")
+				continue
+			}
+
+			if err := c.DeleteVkAccount(parts[1]); err != nil {
+				fmt.Println("Failed to delete vk account:", err)
+				continue
+			}
+
+			fmt.Println("Deleted vk account:", parts[1])
+		case "vk-refresh":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			accounts, failed, err := c.RefreshVkAccounts(parts[1:])
+			if err != nil {
+				fmt.Println("Failed to refresh vk accounts:", err)
+				continue
+			}
+
+			for id, reason := range failed {
+				fmt.Printf("Account %s failed to refresh: %s\n", id, reason)
+			}
+			printVkAccounts(accounts)
+		case "version":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			v, err := c.Version()
+			if err != nil {
+				fmt.Println("Failed to get version:", err)
+				continue
+			}
+
+			fmt.Println("Service version:", v)
+		case "generate-config":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			var serverIDs []string
+			var serversStr string
+			serversStr, parts = extractOption(parts, "server")
+			if serversStr != "" {
+				serverIDs = splitAddrs(serversStr)
+			}
+			asJSON, parts := extractFlag(parts, "json")
+
+			if len(parts) < 2 {
+				fmt.Println("usage: generate-config <user_uuid> [route_id...] [--server=<id,id>] [--json]")
+				continue
+			}
+
+			cfg, err := c.GenerateClientConfig(parts[1], parts[2:], serverIDs, asJSON)
+			if err != nil {
+				fmt.Println("Failed to generate config:", err)
+				continue
+			}
+
+			fmt.Println(cfg)
+		case "keygen":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			pub, priv, err := c.GenerateKeypair()
+			if err != nil {
+				fmt.Println("Failed to generate keys:", err)
+				continue
+			}
+
+			fmt.Printf("priv_key=%s\npub_key=%s\n", priv, pub)
+		case "mtu":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if len(parts) < 2 || len(parts) > 3 {
+				fmt.Println("usage: mtu [config|@file] <base_mtu>")
+				continue
+			}
+
+			base, err := strconv.Atoi(parts[len(parts)-1])
+			if err != nil {
+				fmt.Println("Invalid base MTU:", parts[len(parts)-1])
+				continue
+			}
+
+			configStr := ""
+			if len(parts) == 3 {
+				if configStr, err = loadConfig(parts[1]); err != nil {
+					fmt.Println("Failed to load config:", err)
+					continue
+				}
+			}
+
+			res, err := c.CalculateMTU(configStr, base)
+			if err != nil {
+				fmt.Println("Failed to calculate MTU:", err)
+				continue
+			}
+
+			printServiceMTU(res)
+		case "cache-dns":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if err := c.CacheDNS(); err != nil {
+				fmt.Println("Failed to warm up the DNS cache:", err)
+				continue
+			}
+
+			fmt.Println("Warmed up the DNS cache")
+		case "probe":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			force, parts := extractFlag(parts, "force")
+			if len(parts) != 2 {
+				fmt.Println("usage: probe <services_file|@file> [--force]")
+				continue
+			}
+
+			text, err := loadConfig(parts[1])
+			if err != nil {
+				fmt.Println("Failed to load services:", err)
+				continue
+			}
+
+			// Ctrl+C stops the probe and keeps what it found
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+			results, err := c.Probe(ctx, &pb.ProbeRequest{Services: text, Force: force}, func(p *pb.ProbeProgress) {
+				if p.Result == "" {
+					fmt.Fprintf(os.Stderr, "\rchecked %d/%d", p.Done, p.Total)
+				}
+			})
+			stop()
+			fmt.Fprintln(os.Stderr)
+			fmt.Print(results)
+			if err != nil {
+				fmt.Println("Probe failed:", err)
+			}
+		case "vk-reorder":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if len(parts) < 2 {
+				fmt.Println("usage: vk-reorder <account_id> [account_id...]")
+				continue
+			}
+
+			accounts, err := c.ReorderVkAccounts(parts[1:])
+			if err != nil {
+				fmt.Println("Failed to reorder vk accounts:", err)
+				continue
+			}
+
+			printVkAccounts(accounts)
 		case "validate-server":
 			c := getClient()
 			if c == nil {
@@ -832,6 +1420,44 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			}
 
 			fmt.Println(result)
+		case "flags":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			list, err := c.ListFlags()
+			if err != nil {
+				fmt.Println("Failed to list flags:", err)
+				continue
+			}
+
+			for _, f := range list {
+				state := ""
+				if f.Locked {
+					state = " (locked)"
+				}
+				fmt.Printf("  %s=%s  [%s, default %s]%s  %s\n", f.Key, f.Value, f.Kind, f.Default, state, f.Description)
+			}
+		case "set-flag":
+			c := getClient()
+			if c == nil {
+				fmt.Println("Not currently connected to a server")
+				continue
+			}
+
+			if len(parts) < 3 {
+				fmt.Println("usage: set-flag <key> <value>")
+				continue
+			}
+
+			if err := c.SetFlag(parts[1], parts[2]); err != nil {
+				fmt.Println("Failed to set flag:", err)
+				continue
+			}
+
+			fmt.Println("Set flag:", parts[1])
 		case "list-providers":
 			c := getClient()
 			if c == nil {
@@ -978,7 +1604,7 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			}
 
 			if len(parts) < 4 {
-				fmt.Printf("usage: %s <provider_uuid> <route_id> <address:port> [socket] [transport] [encryption] [name]\n", parts[0])
+				fmt.Printf("usage: %s <provider_uuid> <route_id> <address:port> [socket] [name] [port_hint] [public]\n", parts[0])
 				continue
 			}
 
@@ -1038,7 +1664,7 @@ func serviceClientMain(opts *serviceClientOptions) error {
 
 			fmt.Printf("Routes in provider %s:\n", parts[1])
 			for _, route := range routes {
-				fmt.Printf("  %s: %s:%d (%s/%s)\n", route.Id, route.Address, route.Port, route.Socket, route.Transport)
+				fmt.Printf("  %s: %s (%s)\n", route.Id, route.Target, route.Socket)
 			}
 		case "add-user", "update-user":
 			c := getClient()
@@ -1048,7 +1674,7 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			}
 
 			if len(parts) < 3 {
-				fmt.Printf("usage: %s <provider_uuid> <user_uuid> [type] [peers] [allowed_routes] [forceturn]\n", parts[0])
+				fmt.Printf("usage: %s <provider_uuid> <user_uuid> [allowed_routes] [disallowed_routes] [server.<id>.allowed=<list>] [server.<id>.disallowed=<list>]\n", parts[0])
 				continue
 			}
 
@@ -1108,7 +1734,7 @@ func serviceClientMain(opts *serviceClientOptions) error {
 
 			fmt.Printf("Users in provider %s:\n", parts[1])
 			for _, user := range users {
-				fmt.Printf("  %s (type: %s, peers: %d)\n", user.Uuid, user.Type, user.Peers)
+				fmt.Printf("  %s (routes: %s, servers: %d)\n", user.Uuid, strings.Join(user.GetRoutes().GetAllowed(), ","), len(user.Servers))
 			}
 		case "stats":
 			c := getClient()
@@ -1144,6 +1770,12 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			}
 
 			t := stats.Totals
+			if slices.ContainsFunc(cachedInstances, func(i *pb.InstanceInfo) bool {
+				return i.Id == parts[1] && i.Type == pb.InstanceType_INSTANCE_TYPE_CLIENT
+			}) {
+				fmt.Printf("Instance %s: %d connections, up %d B, down %d B\n", parts[1], t.Channels, t.Usage.Up, t.Usage.Down)
+				continue
+			}
 			fmt.Printf("Instance %s: %d users online, %d sessions, %d tunnels, up %d B, down %d B\n",
 				parts[1], t.Users, t.Sessions, t.Channels, t.Usage.Up, t.Usage.Down)
 			for _, u := range stats.Users {
@@ -1234,12 +1866,37 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			fmt.Println("Instance Management:")
 			fmt.Println("  list                                                       list all managed instances")
 			fmt.Println("  get <id>                                                   get full details + config for an instance")
-			fmt.Println("  start-server <config|@file> <provider_uuid> [id] [name] [autostart]    start a server instance")
-			fmt.Println("  start-client <config|@file> <listen_addr> [id] [name] [autostart]      start a client instance")
+			fmt.Println("  start-server <config|@file> <provider_uuid> [id] [name] [autostart] [--server=<id>]   start a server instance")
+			fmt.Println("  add-client <config|@file> <listen_addr> [id] [name] [autostart] [--server=<id>] [--platform=<id1,!id2,@,...>] [--force-platform] [--retries=<n>] [--option=<n|name>] --group=<id>   add a client instance to a group without connecting it, leave the config as - in a subscription group and pick its connection with --option")
+			fmt.Println("  start-client <id>   connect a client instance")
 			fmt.Println("  stop <id> [keep]                                           stop and remove an instance, keep leaves it stopped")
 			fmt.Println("  delete-instance <id>                                       stop and remove an instance with its saved state")
 			fmt.Println("  restart <id>                                               restart an instance, also revives stopped and failed ones")
-			fmt.Println("  update-instance <id> [name=] [autostart=] [config=] [listen=]    change an instance, config and listen restart it")
+			fmt.Println("  update-instance <id> [name=] [autostart=] [config=] [listen=] [group=] [platform=] [force-platform=] [retries=] [option=] [server=] [provider=]")
+			fmt.Println("                                                             change an instance, everything but name, autostart, group and option restarts it")
+			fmt.Println()
+			fmt.Println("Subscriptions:")
+			fmt.Println("  fetch-subscription <url>       download a subscription and show what it offers, nothing is started")
+			fmt.Println("Groups:")
+			fmt.Println("  groups                         list groups with their members, there are none by default")
+			fmt.Println("  create-group <name> [subscription_url] [--refresh=<minutes>] [--no-refresh]   create a group, a subscription URL makes it a subscription group")
+			fmt.Println("  update-group <id> [name=] [auto-refresh=] [refresh=]   rename a group or change how its subscription is refreshed")
+			fmt.Println("  delete-group <id> [instances]  delete a group, its instances stay unless instances is given")
+			fmt.Println("  refresh-group <id>             refresh a subscription group now")
+			fmt.Println()
+			fmt.Println("VK Accounts:")
+			fmt.Println("  vk-accounts                       list VK accounts in the order they are tried")
+			fmt.Println("  vk-reorder <id> [id...]           move the listed accounts to the front in that order")
+			fmt.Println("  vk-delete <id>                    remove an account")
+			fmt.Println("  vk-refresh [id...]                refresh the listed accounts, all when none is given")
+			fmt.Println("  version                           print the service version")
+			fmt.Println()
+			fmt.Println("Tools:")
+			fmt.Println("  generate-config <user_uuid> [route_id...] [--server=<id,id>] [--json]   build a client config for a user out of the running servers")
+			fmt.Println("  keygen                            generate an ML-KEM-768 key pair")
+			fmt.Println("  mtu [config|@file] <base_mtu>     print the MTU left for tunneled traffic")
+			fmt.Println("  cache-dns                         warm up the DNS cache")
+			fmt.Println("  probe <services_file|@file> [--force]   check which services are reachable from the service, results are JSON lines")
 			fmt.Println()
 			fmt.Println("Provider Management:")
 			fmt.Println("  list-providers                                list all managed providers")
@@ -1250,14 +1907,14 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			fmt.Println("  validate-provider <config|@file>              validate a provider config")
 			fmt.Println()
 			fmt.Println("Provider Routes:")
-			fmt.Println("  add-route <provider_uuid> <route_id> <address:port> [socket] [transport] [encryption] [name]")
-			fmt.Println("  update-route <provider_uuid> <route_id> <address:port> [socket] [transport] [encryption] [name]")
+			fmt.Println("  add-route <provider_uuid> <route_id> <address:port> [socket] [name] [port_hint] [public]")
+			fmt.Println("  update-route <provider_uuid> <route_id> <address:port> [socket] [name] [port_hint] [public]")
 			fmt.Println("                                         add or replace a route, defaults: udp none handshake")
 			fmt.Println("  delete-route <provider_uuid> <route_id>                remove a route from a provider")
 			fmt.Println("  list-routes <provider_uuid>                            list routes in a provider")
 			fmt.Println()
 			fmt.Println("Provider Users:")
-			fmt.Println("  add-user <provider_uuid> <user_uuid> [type] [peers] [allowed_routes] [forceturn]")
+			fmt.Println("  add-user <provider_uuid> <user_uuid> [allowed_routes] [disallowed_routes] [server.<id>.allowed=<list>]...")
 			fmt.Println("  update-user <provider_uuid> <user_uuid> [type] [peers] [allowed_routes] [forceturn]")
 			fmt.Println("                                             add or replace a user, defaults: client 1, routes comma separated")
 			fmt.Println("  delete-user <provider_uuid> <user_uuid>    remove a user from a provider")
@@ -1275,6 +1932,10 @@ func serviceClientMain(opts *serviceClientOptions) error {
 			fmt.Println("  validate-client <config|@file>   validate a client config")
 			fmt.Println("  convert <config|@file>           convert config between JSON and URL")
 			fmt.Println()
+			fmt.Println("Runtime Flags:")
+			fmt.Println("  flags                   list every runtime flag, its value, type and default")
+			fmt.Println("  set-flag <key> <value>  set a runtime flag live, fails if it is locked")
+			fmt.Println()
 			fmt.Println("Other:")
 			fmt.Println("  logs <true/false>   toggle server log forwarding")
 			fmt.Println("  help                show this help")
@@ -1291,63 +1952,84 @@ func serviceClientMain(opts *serviceClientOptions) error {
 	}
 }
 
-// parseRoute builds a route from <route_id> <address:port> [socket] [transport] [encryption] [name]
+// parseRoute builds a route from <route_id> <address:port> [socket] [name] [port_hint] [public]
 func parseRoute(args []string) (*pb.RouteInfo, error) {
-	host, portStr, err := net.SplitHostPort(args[1])
-	if err != nil {
-		return nil, fmt.Errorf("address must be <address:port>: %w", err)
-	}
-
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		return nil, fmt.Errorf("invalid port number %q", portStr)
+	if _, _, err := net.SplitHostPort(args[1]); err != nil {
+		return nil, fmt.Errorf("target must be <address:port>: %w", err)
 	}
 
 	route := &pb.RouteInfo{
-		Id:         args[0],
-		Address:    host,
-		Port:       int32(port),
-		Socket:     "udp",
-		Transport:  "none",
-		Encryption: "handshake",
-		Name:       args[0],
+		Id:     args[0],
+		Target: args[1],
+		Socket: "udp",
+		Name:   args[0],
 	}
 
-	for i, dst := range []*string{&route.Socket, &route.Transport, &route.Encryption, &route.Name} {
+	for i, dst := range []*string{&route.Socket, &route.Name} {
 		if len(args) > i+2 {
 			*dst = args[i+2]
 		}
 	}
 
+	if len(args) > 4 {
+		hint, err := strconv.Atoi(args[4])
+		if err != nil {
+			return nil, fmt.Errorf("invalid port hint %q", args[4])
+		}
+		route.PortHint = int32(hint)
+	}
+
+	if len(args) > 5 {
+		public, err := strconv.ParseBool(args[5])
+		if err != nil {
+			return nil, fmt.Errorf("invalid public %q", args[5])
+		}
+		route.Public = public
+	}
+
 	return route, nil
 }
 
-// parseUser builds a user from <user_uuid> [type] [peers] [allowed_routes] [forceturn]
+// parseUser builds a user from add-user arguments
 func parseUser(args []string) (*pb.UserInfo, error) {
-	user := &pb.UserInfo{Uuid: args[0], Type: "client", Peers: 1}
+	user := &pb.UserInfo{Uuid: args[0], Routes: &pb.AccessInfo{}}
 
-	if len(args) > 1 {
-		user.Type = args[1]
-	}
-
-	if len(args) > 2 {
-		peers, err := strconv.Atoi(args[2])
-		if err != nil {
-			return nil, fmt.Errorf("invalid peers %q", args[2])
+	var positional []string
+	servers := map[string]*pb.AccessInfo{}
+	for _, arg := range args[1:] {
+		key, value, ok := strings.Cut(arg, "=")
+		if !ok || !strings.HasPrefix(key, "server.") {
+			positional = append(positional, arg)
+			continue
 		}
-		user.Peers = int32(peers)
-	}
 
-	if len(args) > 3 {
-		user.AllowedRoutes = splitAddrs(args[3])
-	}
-
-	if len(args) > 4 {
-		forceTurn, err := strconv.ParseBool(args[4])
-		if err != nil {
-			return nil, fmt.Errorf("invalid forceturn %q", args[4])
+		idx := strings.LastIndex(key, ".")
+		serverID, field := strings.TrimPrefix(key[:idx], "server."), key[idx+1:]
+		access := servers[serverID]
+		if access == nil {
+			access = &pb.AccessInfo{}
+			servers[serverID] = access
 		}
-		user.Forceturn = forceTurn
+
+		switch field {
+		case "allowed":
+			access.Allowed = splitAddrs(value)
+		case "disallowed":
+			access.Disallowed = splitAddrs(value)
+		default:
+			return nil, fmt.Errorf("unknown server option %q", key)
+		}
+	}
+
+	if len(positional) > 0 {
+		user.Routes.Allowed = splitAddrs(positional[0])
+	}
+	if len(positional) > 1 {
+		user.Routes.Disallowed = splitAddrs(positional[1])
+	}
+
+	for id, access := range servers {
+		user.Servers = append(user.Servers, &pb.ServerAccessInfo{ServerId: id, Access: access})
 	}
 
 	return user, nil
@@ -1394,6 +2076,73 @@ func parseInstanceUpdate(id string, args []string) (*pb.UpdateInstanceRequest, e
 			req.Config = &cfg
 		case "listen":
 			req.ListenAddrs = splitAddrs(v)
+		case "group":
+			req.GroupId = &v
+		case "platform":
+			req.PlatformId = &v
+		case "force-platform":
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return nil, fmt.Errorf("invalid force-platform %q", v)
+			}
+			req.ForcePlatform = &b
+		case "retries":
+			if v == "default" {
+				req.ResetRetries = true
+				break
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return nil, fmt.Errorf("invalid retries %q", v)
+			}
+			m := int32(n)
+			req.Retries = &m
+		case "option":
+			if n, err := strconv.Atoi(v); err == nil {
+				m := int32(n)
+				req.SubscriptionOption = &m
+			} else {
+				req.SubscriptionOptionName = &v
+			}
+		case "server":
+			req.ServerId = &v
+		case "provider":
+			req.ProviderUuid = &v
+		default:
+			return nil, fmt.Errorf("unknown option %q", k)
+		}
+	}
+
+	return req, nil
+}
+
+// parseGroupUpdate builds a group update from key=value arguments
+func parseGroupUpdate(id string, args []string) (*pb.UpdateGroupRequest, error) {
+	opts, err := splitOptions(args)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &pb.UpdateGroupRequest{GroupId: id}
+	for k, v := range opts {
+		switch k {
+		case "name":
+			req.Name = &v
+		case "auto-refresh":
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return nil, fmt.Errorf("invalid auto-refresh %q", v)
+			}
+			req.SubscriptionAutoRefresh = &b
+		case "refresh":
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return nil, fmt.Errorf("invalid refresh %q", v)
+			}
+			m := int32(n)
+			req.SubscriptionRefreshMinutes = &m
+		case "url":
+			req.SubscriptionUrl = &v
 		default:
 			return nil, fmt.Errorf("unknown option %q", k)
 		}
@@ -1426,4 +2175,33 @@ func parseProviderUpdate(uuid string, args []string) (*pb.UpdateProviderRequest,
 	}
 
 	return req, nil
+}
+
+// printServiceMTU prints each report's breakdown and the worst case across them
+func printServiceMTU(res *pb.CalculateMtuResponse) {
+	for i, r := range res.Reports {
+		if i > 0 {
+			fmt.Println()
+		}
+		if r.ServerId != "" {
+			fmt.Printf("%s / %s\n", r.ServerId, r.PlatformId)
+		}
+		fmt.Printf("  %-18s %5d\n", "link", r.LinkMtu)
+		for _, l := range r.Layers {
+			fmt.Printf("  %-18s %5s\n", l.Name, "-"+strconv.Itoa(int(l.Overhead)))
+		}
+		fmt.Printf("  %s\n  %-18s %5d\n", strings.Repeat("-", 24), "datagram", r.Datagram)
+	}
+
+	fmt.Println()
+	fmt.Printf("Largest datagram: %d\n", res.Datagram)
+	fmt.Printf("WireGuard MTU: %d\n", res.WireguardMtu)
+}
+
+// serviceVersionNote describes the version a service announced, empty when it did not say
+func serviceVersionNote(c *service.Client) string {
+	if v := c.ServerVersion(); v != "" {
+		return " (service version " + v + ")"
+	}
+	return ""
 }

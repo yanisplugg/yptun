@@ -3,6 +3,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -53,7 +54,7 @@ func (s *EventStream) Publish(ev ConnectEvent) {
 	}
 }
 
-// Close closes the stream; safe to call more than once or concurrently
+// Close closes the stream, safe to call more than once
 func (s *EventStream) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -82,7 +83,7 @@ const ReconnectBackoffInit = 5 * time.Second
 // ReconnectBackoffMax is the maximum wait between platform-error reconnect attempts
 const ReconnectBackoffMax = 5 * time.Minute
 
-// reconnectImmediateWait is the fixed (non-growing) wait used for transient network errors
+// reconnectImmediateWait is the fixed wait after a transient network error
 const reconnectImmediateWait = 1 * time.Second
 
 // reconnectAction describes how a failed connection attempt should be retried
@@ -96,7 +97,7 @@ const (
 
 // classifyReconnectError decides the retry strategy for a failed connection attempt
 func classifyReconnectError(err error) reconnectAction {
-	if errors.Is(err, ErrFatal) {
+	if errors.Is(err, ErrFatal) || errors.Is(err, ErrQuitAfterAuth) {
 		return reconnectFatal
 	}
 	if isTransientNetworkError(err) {
@@ -132,8 +133,11 @@ func isTransientNetworkError(err error) bool {
 	return false
 }
 
-// RunReconnectLoop retries connect until it succeeds, backing off or giving up by error class; ctx must outlive sessions, since connect may cancel the current one
-func RunReconnectLoop(ctx context.Context, log *slog.Logger, reconnecting *atomic.Bool, events *EventStream, reason string, connect func() error) {
+// ReasonInitialConnect is the reason of the first connection attempt of a handler
+const ReasonInitialConnect = "initial connect"
+
+// RunReconnectLoop retries connect in the background until it succeeds or gives up
+func RunReconnectLoop(ctx context.Context, log *slog.Logger, reconnecting *atomic.Bool, events *EventStream, reason string, maxRetries int, connect func() error) {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -143,13 +147,14 @@ func RunReconnectLoop(ctx context.Context, log *slog.Logger, reconnecting *atomi
 
 	go func() {
 		defer reconnecting.Store(false)
-		if reason == "initial connect" {
+		if reason == ReasonInitialConnect {
 			log.Debug("starting reconnect", "reason", reason)
 		} else {
 			log.Info("starting reconnect", "reason", reason)
 		}
 
 		delay := ReconnectBackoffInit
+		failures := 0
 		for {
 			err := connect()
 			if err == nil {
@@ -158,10 +163,22 @@ func RunReconnectLoop(ctx context.Context, log *slog.Logger, reconnecting *atomi
 			}
 
 			action := classifyReconnectError(err)
-			events.Publish(ConnectEvent{Connected: false, Err: err})
+			failures++
+			exhausted := action != reconnectFatal && maxRetries >= 0 && failures > maxRetries
+			reported := err
+			if exhausted {
+				reported = fmt.Errorf("%w: %w", ErrRetriesExhausted, err)
+			}
+			events.Publish(ConnectEvent{Connected: false, Err: reported})
 
 			if action == reconnectFatal {
 				log.Error("reconnect stopped: fatal error", "error", err)
+				events.Close()
+				return
+			}
+
+			if exhausted {
+				log.Error("reconnect stopped: retries exhausted", "retries", maxRetries, "error", err)
 				events.Close()
 				return
 			}

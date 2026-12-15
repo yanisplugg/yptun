@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_ui.html" import meter with context %}{% block body %}
+<div class="page-head"><div><h1>Узлы</h1><p class="lead">Серверы протоколов, их состояние и доступ групп</p></div><a class="btn ghost" href="/admin/groups">{{ icon('layers', 16) }}Группы</a></div>
+<div class="card fade"><div class="tablewrap"><table><thead><tr><th>Узел</th><th>Протокол</th><th>Версия</th><th>Состояние</th><th>Нагрузка</th><th>Служба</th><th>Трафик</th><th>Группы</th><th></th></tr></thead>
+{% for n in nodes %}{% set s = n.stats %}<tr><td><a href="/admin/nodes/{{ n.id }}">{% if n.country %}<span class="badge plain">{{ n.country }}</span> {% endif %}{{ n.name }}</a><br><small class="mono dim">{{ n.host }}:{{ n|pport }}</small>{% if n.tags %}<br>{% for t in n.tags.split(',') if t.strip() %}<span class="badge plain">{{ t.strip() }}</span> {% endfor %}{% endif %}</td><td><span class="badge acc plain">{{ protocols[n.protocol][0] }}</span></td>
+<td class="mono">{{ n.version }}{% if n.applied_version != n.version %} <span class="badge warn plain" title="версия на узле">на узле {{ n.applied_version }}</span>{% endif %}</td>
+<td>{% if not n.enabled %}<span class="badge bad">выключен</span>{% elif n.online %}<span class="badge ok">на связи</span>{% else %}<span class="badge warn">{{ 'нет ответа' if n.last_seen else 'агента нет' }}</span>{% endif %}{% if n.last_error %}<br><small class="bad">{{ n.last_error }}</small>{% endif %}<br><small class="dim">{{ ago(n.last_seen) }}</small></td>
+<td style="min-width:120px">{% if s.cpu is defined %}<div class="ld"><small class="dim">ЦП</small>{{ meter(s.cpu) }}</div>{% if s.mem_total %}<div class="ld"><small class="dim">ОЗУ</small>{{ meter(s.mem_used * 100 // s.mem_total) }}</div>{% endif %}{% else %}<small class="dim">нет данных</small>{% endif %}</td>
+<td>{% if forms[n.protocol].deploy %}<span class="badge {{ {'running':'ok','failed':'bad'}.get(n.service, '') }}">{{ {'running':'работает','stopped':'остановлена','failed':'сбой','unknown':'не установлена'}[n.service] }}</span>{% else %}<small class="dim">вручную</small>{% endif %}</td>
+<td class="mono"><small>{{ fb(n.traffic_used_bytes) }}{% if n.traffic_limit_bytes %} / {{ fb(n.traffic_limit_bytes) }}{% endif %}</small></td>
+<td>{% for g in n.groups %}<span class="badge plain">{{ g }}</span> {% endfor %}</td>
+<td style="text-align:right"><form class="inline" method="post" action="/admin/nodes/{{ n.id }}/toggle" style="margin:0"><input type="hidden" name="enabled" value="{{ 0 if n.enabled else 1 }}"><button class="ghost sm">{{ 'Выключить' if n.enabled else 'Включить' }}</button></form></td></tr>
+{% else %}<tr><td colspan="9"><div class="empty">{{ icon('server', 28) }}<div>Узлов пока нет. Добавьте первый ниже.</div></div></td></tr>{% endfor %}</table></div></div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr))">
+<div class="card fade"><h3>Добавить узел</h3><form method="post" action="/admin/nodes/new">
+<div class="inline"><input name="name" placeholder="имя, например NL-snolc" required aria-label="Имя"><select name="protocol" aria-label="Протокол">{% for k,v in protocols.items() if k not in hidden_protocols %}<option value="{{ k }}">{{ v[0] }}{{ ' — ставится из панели' if forms[k].deploy }}</option>{% endfor %}</select></div>
+<div class="inline"><input name="host" placeholder="адрес сервера" required aria-label="Адрес"><input name="port" type="number" placeholder="порт (по умолчанию свой у протокола)" style="width:260px" aria-label="Порт"></div>
+<p class="hint">Дальше откроется страница узла: настройка протокола, установка службы и подключение агента.</p><button>{{ icon('plus', 16) }}Создать узел</button></form></div>
+<div class="card fade"><h3>Доступ групп к узлам</h3>{% for g in groups %}<form method="post" action="/admin/groups/{{ g.code }}/nodes" style="margin-bottom:16px">
+<div style="margin-bottom:8px"><span class="badge acc plain">{{ g.code }}</span> <span class="dim">{{ g.title }}</span></div>
+<div class="inline">{% for n in nodes %}<label><input type="checkbox" name="node_id" value="{{ n.id }}" {{ 'checked' if g.code in n.groups }}> {{ n.name }}</label>{% else %}<small class="dim">нет узлов</small>{% endfor %}<button class="ghost sm">Применить</button></div></form>{% endfor %}</div>
+</div>{% endblock %}
