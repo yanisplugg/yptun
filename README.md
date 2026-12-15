@@ -53,7 +53,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 | | |
 |---|---|
 | **Панель YPtun (`panel/`)** | Веб-панель управления серверами и нодами добавлена в репозиторий и в клиент (`+ → Создать вручную → Панель YPtun`) с настройкой порта, режима доступа (`localhost` / `0.0.0.0`), домена/URL и автозагрузкой серверных ядер с GitHub под версию клиента. |
-| **Обновление ядер** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, фикс Телемоста IPv4-first), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.39.0 (`1367cf2`). |
+| **Обновление ядер** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, фикс Телемоста IPv4-first), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.41.0 (`adc9a97`). |
 | **Автосоздание звонка VK и скорость freeturn** | Для `freeturn` и `qWDTT` добавлено автоматическое создание звонка при авторизации в VK (включено по умолчанию; ссылка на звонок необязательна), ускорен запуск и подключение `freeturn`. |
 | **Ручной порядок локаций (Drag & Drop)** | Режим редактирования порядка (**Порядок / Готово**) для ПК и мобильных устройств с сохранением порядка после обновления подписок. |
 | **Windows / Desktop** | Векторный шрифт `NotoColorEmoji` (COLRv1, стиль Android AOSP) для чётких флагов и эмодзи; исправлена авторизация VK через мини-браузер (`java.net.http`, обход прокси для CDP, корректное закрытие окна). |
@@ -71,10 +71,10 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 | [free-turn-proxy (VK-TURN)](https://github.com/hackdiaz-dev/free-turn-proxy) | 5.1.0 | туннель через звонки VK |
 | [qWDTT](https://github.com/makriq-org/qwdtt) | 1.5.1 | вариант TURN-туннеля |
 | [Turnable](https://github.com/theairblow/turnable) | v0.10.10 (374710f) | релейный TURN-туннель (Android) |
-| [Mieru](https://github.com/enfein/mieru) | 3.39.0 (1367cf2) | прокси-транспорт (TCP/UDP) |
+| [Mieru](https://github.com/enfein/mieru) | 3.41.0 (adc9a97) | прокси-транспорт (TCP/UDP) |
 | [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN) | — | DNS-туннель |
 | [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.17.1 (f492a1a) | транспорт через Яндекс Документы / MAX |
-| [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.1.11 | протокол Trust Tunnel |
+| [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.3.0 | протокол Trust Tunnel |
 | [Zapret2](https://github.com/bol-van/zapret2) | 2.0 (zapret2 1.0.8) | локальный обход DPI |
 | [csqtt](https://github.com/yanisplugg/yptun/tree/main/csqtt) | 2.5.0 (fd936ef) | третье ядро VK-TURN |
 | [snolc](https://github.com/yanisplugg/yptun/tree/main/snolc) | 0.0.4 | Rust-движок |
