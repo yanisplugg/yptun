@@ -38,6 +38,7 @@ class AdMitmProxy(
     private val caStore: AdBlockCaStore,
     private val upstreamUsername: String = "",
     private val upstreamPassword: String = "",
+    private val upstreamSslFactory: SSLSocketFactory = SSLSocketFactory.getDefault() as SSLSocketFactory,
     private val log: (String) -> Unit = {},
 ) {
     private val running = AtomicBoolean(false)
@@ -233,10 +234,10 @@ class AdMitmProxy(
             clientOut.flush()
 
             if (repHead[1].toInt() != 0x00 || cmd != 0x01) {
-                // Non-CONNECT (e.g. UDP ASSOCIATE) or failed connect: raw relay.
-                client.soTimeout = IDLE_TIMEOUT_MS
-                upstream.soTimeout = IDLE_TIMEOUT_MS
-                splice(clientIn, clientOut, upIn, upOut)
+                // Non-CONNECT (e.g. UDP ASSOCIATE) or failed connect: keep control socket open without idle timeout.
+                client.soTimeout = 0
+                upstream.soTimeout = 0
+                splice(clientIn, clientOut, upIn, upOut, client, upstream)
                 return
             }
 
@@ -246,9 +247,11 @@ class AdMitmProxy(
             when (targetPort) {
                 80 -> handlePlainHttp(clientIn, clientOut, upIn, upOut, targetHost)
                 443 -> handleHttpsOrBypass(client, clientIn, clientOut, upstream, upIn, upOut, targetHost)
-                else -> splice(clientIn, clientOut, upIn, upOut)
+                else -> splice(clientIn, clientOut, upIn, upOut, client, upstream)
             }
         } catch (_: Throwable) {
+            // Connection closed or reset.
+        } finally {
             runCatching { client.close() }
             runCatching { upstream?.close() }
         }
@@ -296,12 +299,15 @@ class AdMitmProxy(
             val ctx = caStore.sslContextForHost(sni)
             (ctx.socketFactory.createSocket(clientWrapped, sni, 443, true) as SSLSocket).apply {
                 useClientMode = false
-                sslParameters = sslParameters.apply {
-                    applicationProtocols = arrayOf("http/1.1")
+                runCatching {
+                    sslParameters = sslParameters.apply {
+                        applicationProtocols = arrayOf("http/1.1")
+                    }
                 }
                 soTimeout = IDLE_TIMEOUT_MS
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("MITM clientSsl setup failed for $sni: ${t.javaClass.simpleName}: ${t.message}")
             autoBypassedHosts.add(sni.lowercase())
             splice(pushback, clientOut, upIn, upOut)
             return
@@ -309,8 +315,9 @@ class AdMitmProxy(
 
         try {
             clientSsl.startHandshake()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             // Client rejected local CA (certificate pinning or strict trust store).
+            log("MITM client handshake failed for $sni (auto-bypassing): ${t.javaClass.simpleName}: ${t.message}")
             autoBypassedHosts.add(sni.lowercase())
             runCatching { clientSsl.close() }
             runCatching { upstream.close() }
@@ -318,17 +325,17 @@ class AdMitmProxy(
         }
 
         val upstreamSsl = try {
-            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            (factory.createSocket(upstream, sni, 443, true) as SSLSocket).apply {
+            (upstreamSslFactory.createSocket(upstream, sni, 443, true) as SSLSocket).apply {
                 useClientMode = true
                 sslParameters = SSLParameters().apply {
                     serverNames = listOf(javax.net.ssl.SNIHostName(sni))
-                    applicationProtocols = arrayOf("http/1.1")
+                    runCatching { applicationProtocols = arrayOf("http/1.1") }
                 }
                 soTimeout = IDLE_TIMEOUT_MS
                 startHandshake()
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("MITM upstream handshake failed for $sni: ${t.javaClass.simpleName}: ${t.message}")
             runCatching { clientSsl.close() }
             runCatching { upstream.close() }
             return
@@ -674,14 +681,16 @@ class AdMitmProxy(
         cOut: OutputStream,
         uIn: InputStream,
         uOut: OutputStream,
+        clientSock: Socket? = null,
+        upstreamSock: Socket? = null,
     ) {
         val pool = executor ?: return
         val upFuture = pool.submit {
             runCatching { copyUntilEof(cIn, uOut) }
-            runCatching { uOut.close() }
+            runCatching { upstreamSock?.shutdownOutput() }
         }
         runCatching { copyUntilEof(uIn, cOut) }
-        runCatching { cOut.close() }
+        runCatching { clientSock?.shutdownOutput() }
         runCatching { upFuture.get() }
     }
 
@@ -756,10 +765,30 @@ class AdMitmProxy(
         override fun getLocalPort(): Int = delegate.localPort
         override fun getRemoteSocketAddress(): SocketAddress = delegate.remoteSocketAddress
         override fun getLocalSocketAddress(): SocketAddress = delegate.localSocketAddress
+        override fun getChannel() = delegate.channel
         override fun isConnected(): Boolean = delegate.isConnected
+        override fun isBound(): Boolean = delegate.isBound
         override fun isClosed(): Boolean = delegate.isClosed
+        override fun isInputShutdown(): Boolean = delegate.isInputShutdown
+        override fun isOutputShutdown(): Boolean = delegate.isOutputShutdown
+        override fun shutdownInput() = delegate.shutdownInput()
+        override fun shutdownOutput() = delegate.shutdownOutput()
         override fun setSoTimeout(timeout: Int) { delegate.soTimeout = timeout }
         override fun getSoTimeout(): Int = delegate.soTimeout
+        override fun setTcpNoDelay(on: Boolean) { delegate.tcpNoDelay = on }
+        override fun getTcpNoDelay(): Boolean = delegate.tcpNoDelay
+        override fun setKeepAlive(on: Boolean) { delegate.keepAlive = on }
+        override fun getKeepAlive(): Boolean = delegate.keepAlive
+        override fun setReceiveBufferSize(size: Int) { delegate.receiveBufferSize = size }
+        override fun getReceiveBufferSize(): Int = delegate.receiveBufferSize
+        override fun setSendBufferSize(size: Int) { delegate.sendBufferSize = size }
+        override fun getSendBufferSize(): Int = delegate.sendBufferSize
+        override fun setSoLinger(on: Boolean, linger: Int) = delegate.setSoLinger(on, linger)
+        override fun getSoLinger(): Int = delegate.soLinger
+        override fun setOOBInline(on: Boolean) { delegate.oobInline = on }
+        override fun getOOBInline(): Boolean = delegate.oobInline
+        override fun setTrafficClass(tc: Int) { delegate.trafficClass = tc }
+        override fun getTrafficClass(): Int = delegate.trafficClass
         override fun close() = delegate.close()
     }
 
