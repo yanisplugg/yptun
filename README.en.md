@@ -45,12 +45,11 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 
 ---
 
-## What's new in 4.0.4 / 4.0.5 (Beta)
+## What's new in 4.0.4
 
 | | |
 |---|---|
-| **YPtun Panel (`panel/`)** | Integrated the web control panel into the repository and client (`+ → Create manually → YPtun Panel`) with configurable port, bind mode (`localhost` / `0.0.0.0`), domain/URL, and one-click GitHub server core sync matching the client version. |
-| **Core updates** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, Telemost IPv4-first fix), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.39.0 (`1367cf2`). |
+| **Core updates** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` 0.9.1, `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, Telemost IPv4-first fix), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.39.0 (`1367cf2`). |
 | **VK auto call creation & freeturn speed** | Automatic VK call creation for `freeturn` and `qWDTT` when signed in (enabled by default; call link field optional), plus faster `freeturn` startup and connection. |
 | **Manual location order (Drag & Drop)** | Order editing mode (**Order / Done**) on desktop and mobile with order preserved across subscription refreshes. |
 | **Windows / Desktop** | Vector `NotoColorEmoji` (COLRv1, Android AOSP style) for crisp flags and emojis; fixed VK mini-browser login (`java.net.http` module, CDP proxy bypass, reliable window close). |
@@ -67,7 +66,7 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 | [olcRTC](https://github.com/ghostlane-project/olcrtc) | 0.17.0 (ghostlane fork) | traffic over video calls |
 | [free-turn-proxy (VK-TURN)](https://github.com/hackdiaz-dev/free-turn-proxy) | 5.1.0 | tunnel over VK calls |
 | [qWDTT](https://github.com/makriq-org/qwdtt) | 1.5.1 | TURN tunnel variant |
-| [Turnable](https://github.com/theairblow/turnable) | v0.10.10 (374710f) | TURN relay tunnel (Android) |
+| [Turnable](https://github.com/theairblow/turnable) | 0.9.1 | TURN relay tunnel (Android) |
 | [Mieru](https://github.com/enfein/mieru) | 3.39.0 (1367cf2) | proxy transport (TCP/UDP) |
 | [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN) | — | DNS tunnel |
 | [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.17.1 (f492a1a) | transport via Yandex Docs / MAX |

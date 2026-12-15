@@ -45,12 +45,11 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## 4.0.4 / 4.0.5 (Beta) 新功能
+## 4.0.4 新功能
 
 | | |
 |---|---|
-| **YPtun 面板（`panel/`）** | 将网页控制面板集成到仓库与客户端（`+ → 手动创建 → YPtun 面板`），支持自定义端口、监听模式（`localhost` / `0.0.0.0`）、域名/URL，以及一键从 GitHub 同步匹配客户端版本的服务端内核。 |
-| **内核更新** | `sing-box` 1.14.9、`Xray-core` 26.11.9、`Turnable` v0.10.10（`374710f`）、`free-turn-proxy` 5.1.0、`qWDTT` 1.5.1、`olcRTC` 0.17.0（DION、Kontur Talk、MTS Link、VK Calls、SaluteJazz、Telemost IPv4-first 修复）、`OpenFlux` 0.17.1（`f492a1a`）、`Mieru` 3.39.0（`1367cf2`）。 |
+| **内核更新** | `sing-box` 1.14.9、`Xray-core` 26.11.9、`Turnable` 0.9.1、`free-turn-proxy` 5.1.0、`qWDTT` 1.5.1、`olcRTC` 0.17.0（DION、Kontur Talk、MTS Link、VK Calls、SaluteJazz、Telemost IPv4-first 修复）、`OpenFlux` 0.17.1（`f492a1a`）、`Mieru` 3.39.0（`1367cf2`）。 |
 | **VK 自动创建通话与 freeturn 加速** | 登录 VK 后 `freeturn` 与 `qWDTT` 自动创建通话（默认开启，通话链接选填），并大幅加快 `freeturn` 启动与连接速度。 |
 | **手动排序（拖拽）** | 桌面端与移动端均支持进入排序编辑模式（**排序 / 完成**），刷新订阅后保留自定义顺序。 |
 | **Windows / 桌面端** | 改用矢量字体 `NotoColorEmoji`（COLRv1，Android AOSP 风格）实现清晰国旗与表情；修复迷你浏览器 VK 登录（`java.net.http` 模块、CDP 绕过代理与自动关闭窗口）。 |
