@@ -740,16 +740,8 @@ if (currentBuildOs.isLinux) {
         outputFile.set(generatedNativeResources.map { it.file("native/trusttunnel-client-linux-$hostDesktopArch") })
     }
 
-    val extractTrustTunnelWizardLinux = tasks.register<ExtractTarGzEntryTask>("extractTrustTunnelWizardLinux") {
-        tarGzFile.set(downloadTrustTunnelLinux.flatMap { it.outputFile })
-        entrySuffix.set("/setup_wizard")
-        outputFile.set(generatedNativeResources.map { it.file("native/trusttunnel-wizard-linux-$hostDesktopArch") })
-    }
-
     desktopNativeAssetTasks.add(extractTrustTunnelClientLinux)
-    desktopNativeAssetTasks.add(extractTrustTunnelWizardLinux)
     hostDesktopNativeAssetTasks.add(extractTrustTunnelClientLinux)
-    hostDesktopNativeAssetTasks.add(extractTrustTunnelWizardLinux)
 }
 
 // Windows natives are built/downloaded for the HOST arch only: the cores are CGo (a c-shared .dll),
@@ -818,22 +810,12 @@ if (currentBuildOs.isWindows) {
         )
     }
 
-    val extractTrustTunnelWizardWindows = tasks.register<ExtractZipEntryTask>("extractTrustTunnelWizardWindows") {
-        zipFile.set(downloadTrustTunnelWindows.flatMap { it.outputFile })
-        entrySuffix.set("setup_wizard.exe")
-        outputFile.set(
-            generatedNativeResources.map { it.file("native/trusttunnel-wizard-windows-$hostDesktopArch.exe") }
-        )
-    }
-
     desktopNativeAssetTasks.add(extractTun2SocksWindows)
     desktopNativeAssetTasks.add(extractWintunWindows)
     desktopNativeAssetTasks.add(extractTrustTunnelClientWindows)
-    desktopNativeAssetTasks.add(extractTrustTunnelWizardWindows)
     hostDesktopNativeAssetTasks.add(extractTun2SocksWindows)
     hostDesktopNativeAssetTasks.add(extractWintunWindows)
     hostDesktopNativeAssetTasks.add(extractTrustTunnelClientWindows)
-    hostDesktopNativeAssetTasks.add(extractTrustTunnelWizardWindows)
 
     if (hostDesktopArch == "amd64") {
         val winDivertVersion = "2.2.2"
@@ -908,7 +890,6 @@ fun requiredHostNativeResourcePaths(): List<String> = buildList {
             add("native/wintun.dll")
             add("native/yptuncore-windows-$hostDesktopArch.dll")
             add("native/trusttunnel-client-windows-$hostDesktopArch.exe")
-            add("native/trusttunnel-wizard-windows-$hostDesktopArch.exe")
             add("native/openflux-windows-$hostDesktopArch.exe")
             add("native/mieru-windows-$hostDesktopArch.exe")
             if (hostDesktopArch == "amd64") {
@@ -930,7 +911,6 @@ fun requiredHostNativeResourcePaths(): List<String> = buildList {
             add("native/hev-socks5-tunnel-linux-$hostDesktopArch")
             add("native/yptuncore-linux-$hostDesktopArch.so")
             add("native/trusttunnel-client-linux-$hostDesktopArch")
-            add("native/trusttunnel-wizard-linux-$hostDesktopArch")
         }
     }
 }
