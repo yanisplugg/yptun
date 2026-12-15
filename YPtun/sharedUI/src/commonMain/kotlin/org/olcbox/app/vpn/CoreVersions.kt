@@ -11,12 +11,12 @@ object CoreVersions {
     const val SNOLC = "0.0.4"
     /** csqtt/rust-client/Cargo.toml + the upstream commit it was vendored at (csqtt/UPSTREAM.txt). */
     const val CSQTT = "2.5.0 (fd936ef)"
-    /** Android: sharedUI/libs/trusttunnel-client-android-*.aar. */
-    const val TRUSTTUNNEL_ANDROID = "1.1.11"
+    /** Android: trusttunnel/prebuilt/trusttunnel-client-android-arm64. */
+    const val TRUSTTUNNEL_ANDROID = "1.3.0"
     /** Desktop: `trustTunnelVersion` in desktopApp/build.gradle.kts. */
-    const val TRUSTTUNNEL_DESKTOP = "1.1.11"
+    const val TRUSTTUNNEL_DESKTOP = "1.3.0"
     /** mieru/UPSTREAM_COMMIT; upstream release containing this revision. */
-    const val MIERU = "3.39.0 (1367cf2)"
+    const val MIERU = "3.41.0 (adc9a97)"
     /** free-turn-proxy/UPSTREAM.txt — https://github.com/hackdiaz-dev/free-turn-proxy */
     const val FREETURN = "5.1.0"
     /** turnable (https://github.com/theairblow/turnable — v0.10.10, commit 374710f). */
