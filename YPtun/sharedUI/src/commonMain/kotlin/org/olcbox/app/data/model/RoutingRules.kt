@@ -5,6 +5,19 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 
 /**
+ * Certificate-free, root-free ad/tracker filtering level for [RoutingRules.blockAds].
+ */
+@Serializable
+enum class AdBlockLevel {
+    /** Lightweight built-in category-ads-all rule-set. */
+    Standard,
+    /** Balanced uBlock / EasyList / AdGuard Lite domain rule-set on top of category-ads-all. */
+    Enhanced,
+    /** Maximum domain/SNI coverage: full uBlock / EasyList / AdGuard + full category-ads-all. */
+    Strict,
+}
+
+/**
  * Global traffic-routing rules applied to the sing-box / xray config when connecting.
  * Order of evaluation in the generated config: block lists → direct lists → bypass presets → proxy (final).
  */
@@ -12,8 +25,10 @@ import kotlinx.serialization.json.jsonArray
 data class RoutingRules(
     /** Send private/LAN ranges straight out (not through the proxy). */
     val bypassLan: Boolean = true,
-    /** Block ad/tracker domains (geosite category-ads). */
+    /** Block ad/tracker domains (geosite category-ads / uBO domain lists). */
     val blockAds: Boolean = false,
+    /** Filtering strength when [blockAds] is enabled (no MITM/CA required). */
+    val adBlockLevel: AdBlockLevel = AdBlockLevel.Standard,
     /** Send Russian sites/IPs directly (geoip-ru + geosite-ru). */
     val bypassRussia: Boolean = false,
     /** Send Chinese sites/IPs directly (AliDNS + geoip-cn + geosite-cn). */
