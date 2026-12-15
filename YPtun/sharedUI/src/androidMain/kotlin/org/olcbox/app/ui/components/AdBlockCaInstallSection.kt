@@ -1,18 +1,24 @@
 package org.olcbox.app.ui.components
 
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
 import android.security.KeyChain
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -45,10 +50,8 @@ actual fun AdBlockCaInstallSection(modifier: Modifier) {
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
         isTrusted = checkAndroidCaTrusted(store)
-        statusNote = if (isTrusted) {
-            "Сертификат установлен и доверен системой."
-        } else {
-            "Если установка не завершилась, откройте Настройки -> Безопасность -> Шифрование и учетные данные -> Установить сертификат -> Сертификат ЦС и выберите ${store.caPemFile().name}."
+        if (isTrusted) {
+            statusNote = "Сертификат установлен и активен."
         }
     }
 
@@ -65,51 +68,73 @@ actual fun AdBlockCaInstallSection(modifier: Modifier) {
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
+            Text(
+                text = if (isTrusted) "Сертификат установлен — Максимальный+ готов" else "Зачем нужен сертификат для Максимальный+",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = if (isTrusted) {
+                    "Теперь YPtun может вырезать рекламу даже внутри зашифрованных страниц и видео (YouTube, сайты, баннеры), а не только блокировать рекламные домены. Банки и приложения с собственной защитой обходятся автоматически."
+                } else {
+                    "Обычная блокировка видит только адрес сайта, поэтому не может убрать рекламу, которая грузится с того же адреса (например, прероллы и баннеры на сайтах).\n\n" +
+                        "Локальный сертификат создаётся прямо на вашем телефоне (без root) и позволяет приложению аккуратно вырезать рекламные куски и пустые рамки внутри страниц. Банковские приложения и мессенджеры при этом не затрагиваются. Удалить сертификат можно в любой момент в настройках телефона."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isTrusted) "Сертификат установлен — Максимальный+ готов" else "Зачем нужен сертификат для Максимальный+",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = if (isTrusted) {
-                            "Теперь YPtun может вырезать рекламу даже внутри зашифрованных страниц и видео (YouTube, сайты, баннеры), а не только блокировать рекламные домены. Банки и приложения с собственной защитой обходятся автоматически."
-                        } else {
-                            "Обычная блокировка видит только адрес сайта, поэтому не может убрать рекламу, которая грузится с того же адреса (например, прероллы и баннеры на сайтах).\n\n" +
-                                "Локальный сертификат создаётся прямо на вашем телефоне (без root) и позволяет приложению аккуратно вырезать рекламные куски и пустые рамки внутри страниц. Банковские приложения и мессенджеры при этом не затрагиваются. Удалить сертификат можно в любой момент в настройках телефона."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilledTonalButton(
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        runCatching {
-                            val certBytes = store.caDerBytes()
-                            val intent = KeyChain.createInstallIntent().apply {
-                                putExtra(KeyChain.EXTRA_CERTIFICATE, certBytes)
-                                putExtra(KeyChain.EXTRA_NAME, "YPtun AdBlock CA")
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val savedLabel = exportCaToDownloads(context, store)
+                            statusNote = if (savedLabel != null) {
+                                "Файл сохранён в Загрузки ($savedLabel).\n" +
+                                    "В настройках откройте: Шифрование и учётные данные → Установить сертификат → Сертификат ЦС → «Всё равно установить» → выберите $savedLabel."
+                            } else {
+                                "Не удалось сохранить файл в Загрузки. Попробуйте ещё раз."
                             }
-                            installLauncher.launch(intent)
-                        }.onFailure { err ->
-                            statusNote = "Не удалось открыть установщик: ${err.message}"
+                            runCatching {
+                                val secIntent = Intent(Settings.ACTION_SECURITY_SETTINGS)
+                                installLauncher.launch(secIntent)
+                            }.onFailure {
+                                runCatching {
+                                    installLauncher.launch(Intent(Settings.ACTION_SETTINGS))
+                                }
+                            }
+                        } else {
+                            runCatching {
+                                val certBytes = store.caDerBytes()
+                                val intent = KeyChain.createInstallIntent().apply {
+                                    putExtra(KeyChain.EXTRA_CERTIFICATE, certBytes)
+                                    putExtra(KeyChain.EXTRA_NAME, "YPtun AdBlock CA")
+                                }
+                                installLauncher.launch(intent)
+                            }.onFailure { err ->
+                                statusNote = "Не удалось открыть установщик: ${err.message}"
+                            }
                         }
                     },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                 ) {
-                    Text(if (isTrusted) "Переустановить сертификат" else "Установить сертификат (CA)")
+                    Text(
+                        if (isTrusted) {
+                            "Переустановить сертификат"
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            "Сохранить сертификат и открыть Настройки"
+                        } else {
+                            "Установить сертификат (CA)"
+                        },
+                    )
                 }
-                FilledTonalButton(
+
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         isTrusted = checkAndroidCaTrusted(store)
                         statusNote = if (isTrusted) {
@@ -122,6 +147,7 @@ actual fun AdBlockCaInstallSection(modifier: Modifier) {
                     Text("Проверить")
                 }
             }
+
             statusNote?.let { note ->
                 Text(
                     text = note,
@@ -132,6 +158,42 @@ actual fun AdBlockCaInstallSection(modifier: Modifier) {
         }
     }
 }
+
+private fun exportCaToDownloads(context: Context, store: AdBlockCaStore): String? =
+    runCatching {
+        store.ensureCa()
+        val pemBytes = store.caPemFile().readBytes()
+        val fileName = "yptun-adblock-ca.crt"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            // Remove any previous copy with the same name so Android doesn't create (1), (2)...
+            runCatching {
+                resolver.delete(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    "${MediaStore.Downloads.DISPLAY_NAME} = ?",
+                    arrayOf(fileName),
+                )
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "application/x-x509-ca-cert")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching null
+            resolver.openOutputStream(uri)?.use { it.write(pemBytes) }
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            fileName
+        } else {
+            @Suppress("DEPRECATION")
+            val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            downloads.mkdirs()
+            File(downloads, fileName).writeBytes(pemBytes)
+            fileName
+        }
+    }.getOrNull()
 
 private fun checkAndroidCaTrusted(store: AdBlockCaStore): Boolean =
     runCatching {
