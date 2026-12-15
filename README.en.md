@@ -45,19 +45,15 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 
 ---
 
-## What's new in 3.7.0
+## What's new in 4.0.4 / 4.0.5 (Beta)
 
 | | |
 |---|---|
-| **Cloudflare WARP for JSON subscriptions** | Client side: every proxy of the subscription goes through WARP; server side: egress through WARP with a UDP relay. Android and desktop, WireGuard and AmneziaWG. |
-| **Free servers + WARP** | WARP for each found server or all at once: AmneziaWG for Russian servers, WireGuard for the rest. |
-| **AmneziaWG / WireGuard engine** | Pick the protocol, wg-quick config or a file; the "Allow editing configurations" switch exposes every parameter (Jc, S1–S4, H1–H4, I1–I5, MTU, DNS…) as separate fields. |
-| **Free servers search in the background** | "To background" button, scheduled auto-refresh, stop and keep what was found (#72), pin a server, limits of 2500 and 5000. |
-| **Ping and subscriptions** | Pause, resume and restart ping with progress; view and change the subscription link, pins and folders move along (#71); cascade for a whole subscription. |
-| **Privacy** | New page: ProviderID report (#69), subscription User-Agent, device data and own HWID (#70); HWID is not sent to GitHub on update checks. |
-| **Routing and cores** | `geosite:telegram` includes Telegram data-center addresses (#68); OpenFlux 0.13.0 (Avito, several transports per session, #66); clearer csqtt errors (#67); SOCKS5 port can be changed on desktop. |
-| **Lighter on the phone** | Free-server auto-refresh only while the window is open, soft memory limit for Go cores, VPN worker threads pinned to the slower CPU cores. |
-| **Fixes** | Mirror when the Cloudflare WARP API is down; server-side WARP AmneziaWG without I1–I5 packets; delta update on desktop; lists no longer jump to the top. |
+| **YPtun Panel (`panel/`)** | Integrated the web control panel into the repository and client (`+ → Create manually → YPtun Panel`) with configurable port, bind mode (`localhost` / `0.0.0.0`), domain/URL, and one-click GitHub server core sync matching the client version. |
+| **Core updates** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, Telemost IPv4-first fix), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.39.0 (`1367cf2`). |
+| **VK auto call creation & freeturn speed** | Automatic VK call creation for `freeturn` and `qWDTT` when signed in (enabled by default; call link field optional), plus faster `freeturn` startup and connection. |
+| **Manual location order (Drag & Drop)** | Order editing mode (**Order / Done**) on desktop and mobile with order preserved across subscription refreshes. |
+| **Windows / Desktop** | Vector `NotoColorEmoji` (COLRv1, Android AOSP style) for crisp flags and emojis; fixed VK mini-browser login (`java.net.http` module, CDP proxy bypass, reliable window close). |
 
 ---
 
@@ -65,15 +61,18 @@ Most VPN clients give you one core and one way to connect. **YPtun gives you a t
 
 | Core | Version | Purpose |
 |---|---|---|
-| [Xray-core](https://github.com/XTLS/Xray-core) | 26.9.30 (local patches) | VLESS · Reality · XHTTP |
-| [sing-box](https://github.com/SagerNet/sing-box) | 1.14.4 | OpenVPN, Hysteria2, TUN, routing |
-| [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go | obfuscated WireGuard |
-| [olcRTC](https://github.com/ghostlane-project/olcrtc) | ghostlane fork | traffic over video calls |
-| [free-turn-proxy (VK-TURN)](https://github.com/samosvalishe/free-turn-proxy) | 1.3.2 | tunnel over VK calls |
-| [qWDTT](https://github.com/SpaceNeuroX/proxy-turn-vk-android) | 1.4.4 | TURN tunnel variant |
+| [Xray-core](https://github.com/XTLS/Xray-core) | 26.11.9 (local patches) | VLESS · Reality · XHTTP |
+| [sing-box](https://github.com/SagerNet/sing-box) | 1.14.9 | OpenVPN, Hysteria2, TUN, routing |
+| [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go v3.1.20261116 | obfuscated WireGuard |
+| [olcRTC](https://github.com/ghostlane-project/olcrtc) | 0.17.0 (ghostlane fork) | traffic over video calls |
+| [free-turn-proxy (VK-TURN)](https://github.com/hackdiaz-dev/free-turn-proxy) | 5.1.0 | tunnel over VK calls |
+| [qWDTT](https://github.com/makriq-org/qwdtt) | 1.5.1 | TURN tunnel variant |
+| [Turnable](https://github.com/theairblow/turnable) | v0.10.10 (374710f) | TURN relay tunnel (Android) |
+| [Mieru](https://github.com/enfein/mieru) | 3.39.0 (1367cf2) | proxy transport (TCP/UDP) |
 | [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN) | — | DNS tunnel |
-| [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.13.0 (4f9c786) | transport via Yandex Docs / MAX |
+| [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.17.1 (f492a1a) | transport via Yandex Docs / MAX |
 | [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.1.11 | Trust Tunnel protocol |
+| [Zapret2](https://github.com/bol-van/zapret2) | 2.0 (zapret2 1.0.8) | local DPI bypass |
 | [csqtt](https://github.com/yanisplugg/yptun/tree/main/csqtt) | 2.5.0 (fd936ef) | third VK-TURN core |
 | [snolc](https://github.com/yanisplugg/yptun/tree/main/snolc) | 0.0.4 | Rust engine |
 | [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) | — | TUN → SOCKS5 (Android) |
