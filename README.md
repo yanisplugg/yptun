@@ -48,19 +48,15 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## Что нового в 3.7.0
+## Что нового в 4.0.4 / 4.0.5 (Beta)
 
 | | |
 |---|---|
-| **Cloudflare WARP для JSON-подписок** | Клиентская сторона: каждый прокси подписки идёт через WARP; серверная — выход через WARP с UDP-релеем. Android и ПК, WireGuard и AmneziaWG. |
-| **Бесплатные серверы + WARP** | WARP для каждого найденного сервера или сразу для всех: AmneziaWG для российских, WireGuard для остальных. |
-| **Движок AmneziaWG / WireGuard** | Выбор протокола, конфиг wg-quick или файлом; тумблер «Разрешить редактирование конфигураций» открывает все параметры (Jc, S1–S4, H1–H4, I1–I5, MTU, DNS…) отдельными полями. |
-| **Поиск бесплатных серверов в фоне** | Кнопка «В фон», автообновление по расписанию, остановка с сохранением найденного (#72), закрепление сервера, лимиты 2500 и 5000. |
-| **Пинг и подписки** | Пауза, продолжение и перезапуск пинга с прогрессом; ссылку подписки можно посмотреть и поменять, закрепления и папки переезжают (#71); каскад для всей подписки. |
-| **Приватность** | Новая страница: отчёт ProviderID (#69), User-Agent подписки, данные об устройстве и свой HWID (#70); при проверке обновлений HWID на GitHub не уходит. |
-| **Маршрутизация и ядра** | `geosite:telegram` включает адреса дата-центров Telegram (#68); OpenFlux 0.13.0 (Avito, несколько транспортов в сессии, #66); понятнее ошибки csqtt (#67); на ПК можно сменить порт SOCKS5. |
-| **Меньше нагрузки** | Автообновление бесплатных серверов только при открытом окне, мягкий лимит памяти ядер Go, рабочие потоки VPN — на менее мощных ядрах CPU. |
-| **Исправления** | Зеркало при недоступном API Cloudflare WARP; серверный WARP AmneziaWG без пакетов I1–I5; обновление по дельте на ПК; списки больше не прыгают в начало. |
+| **Панель YPtun (`panel/`)** | Веб-панель управления серверами и нодами добавлена в репозиторий и в клиент (`+ → Создать вручную → Панель YPtun`) с настройкой порта, режима доступа (`localhost` / `0.0.0.0`), домена/URL и автозагрузкой серверных ядер с GitHub под версию клиента. |
+| **Обновление ядер** | `sing-box` 1.14.9, `Xray-core` 26.11.9, `Turnable` v0.10.10 (`374710f`), `free-turn-proxy` 5.1.0, `qWDTT` 1.5.1, `olcRTC` 0.17.0 (DION, Kontur Talk, MTS Link, VK Calls, SaluteJazz, фикс Телемоста IPv4-first), `OpenFlux` 0.17.1 (`f492a1a`), `Mieru` 3.39.0 (`1367cf2`). |
+| **Автосоздание звонка VK и скорость freeturn** | Для `freeturn` и `qWDTT` добавлено автоматическое создание звонка при авторизации в VK (включено по умолчанию; ссылка на звонок необязательна), ускорен запуск и подключение `freeturn`. |
+| **Ручной порядок локаций (Drag & Drop)** | Режим редактирования порядка (**Порядок / Готово**) для ПК и мобильных устройств с сохранением порядка после обновления подписок. |
+| **Windows / Desktop** | Векторный шрифт `NotoColorEmoji` (COLRv1, стиль Android AOSP) для чётких флагов и эмодзи; исправлена авторизация VK через мини-браузер (`java.net.http`, обход прокси для CDP, корректное закрытие окна). |
 
 ---
 
@@ -69,21 +65,23 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 | Ядро | Версия | Для чего |
 |---|---|---|
 | [Xray-core](https://github.com/XTLS/Xray-core) | 26.11.9 (локальные патчи) | VLESS · Reality · XHTTP |
-| [sing-box](https://github.com/SagerNet/sing-box) | 1.14.4 | OpenVPN, Hysteria2, TUN, маршрутизация |
-| [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go | обфусцированный WireGuard |
-| [olcRTC](https://github.com/ghostlane-project/olcrtc) | форк ghostlane | трафик поверх видеозвонков |
-| [free-turn-proxy (VK-TURN)](https://github.com/samosvalishe/free-turn-proxy) | 1.3.2 | туннель через звонки VK |
-| [qWDTT](https://github.com/SpaceNeuroX/proxy-turn-vk-android) | 1.4.4 | вариант TURN-туннеля |
+| [sing-box](https://github.com/SagerNet/sing-box) | 1.14.9 | OpenVPN, Hysteria2, TUN, маршрутизация |
+| [AmneziaWG](https://github.com/amnezia-vpn/amneziawg-go) | amneziawg-go v3.1.20261116 | обфусцированный WireGuard |
+| [olcRTC](https://github.com/ghostlane-project/olcrtc) | 0.17.0 (форк ghostlane) | трафик поверх видеозвонков |
+| [free-turn-proxy (VK-TURN)](https://github.com/hackdiaz-dev/free-turn-proxy) | 5.1.0 | туннель через звонки VK |
+| [qWDTT](https://github.com/makriq-org/qwdtt) | 1.5.1 | вариант TURN-туннеля |
+| [Turnable](https://github.com/theairblow/turnable) | v0.10.10 (374710f) | релейный TURN-туннель (Android) |
+| [Mieru](https://github.com/enfein/mieru) | 3.39.0 (1367cf2) | прокси-транспорт (TCP/UDP) |
 | [MasterDnsVPN](https://github.com/masterking32/MasterDnsVPN) | — | DNS-туннель |
-| [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.13.0 (4f9c786) | транспорт через Яндекс Документы / MAX |
+| [OpenFlux](https://github.com/p1neappleXpress/OpenFlux) | 0.17.1 (f492a1a) | транспорт через Яндекс Документы / MAX |
 | [TrustTunnel](https://github.com/TrustTunnel/TrustTunnelClient) | 1.1.11 | протокол Trust Tunnel |
+| [Zapret2](https://github.com/bol-van/zapret2) | 2.0 (zapret2 1.0.8) | локальный обход DPI |
 | [csqtt](https://github.com/yanisplugg/yptun/tree/main/csqtt) | 2.5.0 (fd936ef) | третье ядро VK-TURN |
 | [snolc](https://github.com/yanisplugg/yptun/tree/main/snolc) | 0.0.4 | Rust-движок |
 | [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) | — | TUN → SOCKS5 (Android) |
 | [tun2socks](https://github.com/xjasonlyu/tun2socks) | — | TUN → SOCKS5 (ПК) |
 
 ---
-
 ## Возможности
 
 | | |
