@@ -285,17 +285,6 @@ func (m *Mux) SetServerUsers(users map[string]*appctlpb.User) *Mux {
 	return m
 }
 
-// SetServerUserHintIsMandatory atomically sets whether the user hint is
-// mandatory.
-func (m *Mux) SetServerUserHintIsMandatory(userHintIsMandatory bool) *Mux {
-	if m.isClient {
-		panic("Can't set server user hint is mandatory in client mux")
-	}
-	m.serverUsers.SetHintMandatory(userHintIsMandatory)
-	log.Infof("Mux user hint is mandatory is set to %v", userHintIsMandatory)
-	return m
-}
-
 // SetServerTCPIdleTimeout sets how long a server TCP underlay can be idle in
 // both directions before it is closed. Zero disables the timeout. Changes apply
 // to existing and new underlays at the next maintenance cycle.
@@ -536,7 +525,9 @@ func (m *Mux) acceptUnderlayLoop(ctx context.Context, properties UnderlayPropert
 			// A new underlay should be established.
 			underlay, err := m.acceptTCPUnderlay(rawListener, properties)
 			if err != nil {
-				log.Debugf("%v", err)
+				if ctx.Err() == nil && !stderror.IsEOF(err) && !stderror.IsClosed(err) {
+					log.Debugf("%v", err)
+				}
 				break
 			}
 			log.Debugf("Created new server underlay %v", underlay)
@@ -665,18 +656,24 @@ func (m *Mux) acceptTCPUnderlay(rawListener net.Listener, properties UnderlayPro
 }
 
 func (m *Mux) serverWrapTCPConn(rawConn net.Conn, mtu int, trafficPattern *appctlpb.TrafficPattern) Underlay {
+	var remote net.Addr
 	var source serveruser.Source
 	if rawConn != nil {
-		source = serveruser.SourceFromAddr(rawConn.RemoteAddr())
+		remote = rawConn.RemoteAddr()
+		source = serveruser.SourceFromAddr(remote)
 		rawConn = common.NewIdleTrackingConn(rawConn)
 	}
-	return &StreamUnderlay{
+	underlay := &StreamUnderlay{
 		baseUnderlay:       *newBaseUnderlay(false, mtu, trafficPattern),
 		conn:               rawConn,
 		sessionCleanTicker: time.NewTicker(sessionCleanInterval),
 		serverUsers:        &m.serverUsers,
 		serverUserSource:   source,
 	}
+	if remote != nil {
+		underlay.clientAddrString = remote.String()
+	}
+	return underlay
 }
 
 // newUnderlay returns a new underlay.

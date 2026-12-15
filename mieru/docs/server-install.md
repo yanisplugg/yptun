@@ -18,32 +18,32 @@ Or you can manually install and configure proxy server using the steps below.
 
 ```sh
 # Debian / Ubuntu - X86_64
-curl -LSO https://github.com/enfein/mieru/releases/download/v3.39.0/mita_3.39.0_amd64.deb
+curl -LSO https://github.com/enfein/mieru/releases/download/v3.41.0/mita_3.41.0_amd64.deb
 
 # Debian / Ubuntu - ARM 64
-curl -LSO https://github.com/enfein/mieru/releases/download/v3.39.0/mita_3.39.0_arm64.deb
+curl -LSO https://github.com/enfein/mieru/releases/download/v3.41.0/mita_3.41.0_arm64.deb
 
 # RedHat / CentOS / Rocky Linux - X86_64
-curl -LSO https://github.com/enfein/mieru/releases/download/v3.39.0/mita-3.39.0-1.x86_64.rpm
+curl -LSO https://github.com/enfein/mieru/releases/download/v3.41.0/mita-3.41.0-1.x86_64.rpm
 
 # RedHat / CentOS / Rocky Linux - ARM 64
-curl -LSO https://github.com/enfein/mieru/releases/download/v3.39.0/mita-3.39.0-1.aarch64.rpm
+curl -LSO https://github.com/enfein/mieru/releases/download/v3.41.0/mita-3.41.0-1.aarch64.rpm
 ```
 
 ## Install mita package
 
 ```sh
 # Debian / Ubuntu - X86_64
-sudo dpkg -i mita_3.39.0_amd64.deb
+sudo dpkg -i mita_3.41.0_amd64.deb
 
 # Debian / Ubuntu - ARM 64
-sudo dpkg -i mita_3.39.0_arm64.deb
+sudo dpkg -i mita_3.41.0_arm64.deb
 
 # RedHat / CentOS / Rocky Linux - X86_64
-sudo rpm -Uvh --force mita-3.39.0-1.x86_64.rpm
+sudo rpm -Uvh --force mita-3.41.0-1.x86_64.rpm
 
 # RedHat / CentOS / Rocky Linux - ARM 64
-sudo rpm -Uvh --force mita-3.39.0-1.aarch64.rpm
+sudo rpm -Uvh --force mita-3.41.0-1.aarch64.rpm
 ```
 
 Those instructions can also be used to upgrade the version of mita software package.
@@ -341,20 +341,6 @@ We can use the `users` -> `quotas` property to limit the amount of traffic a use
             "password": "caiyouxinzhongguo"
         }
     ]
-}
-```
-
-### User Hint
-
-Starting from v3.31.0 release, mieru client send user hint to accelerate the decryption of network packets in mita server. This is especially helpful when the number of proxy users is large.
-
-Because mita server will have higher CPU consumption when the user hint is not available, you can apply the following configuration to block old mieru clients.
-
-```
-{
-    "advancedSettings": {
-        "userHintIsMandatory": true
-    }
 }
 ```
 
