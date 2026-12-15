@@ -3103,6 +3103,7 @@ private fun RoutingContent(
                             org.olcbox.app.data.model.AdBlockLevel.Standard to "Обычная",
                             org.olcbox.app.data.model.AdBlockLevel.Enhanced to "Усиленная",
                             org.olcbox.app.data.model.AdBlockLevel.Strict to "Максимальная",
+                            org.olcbox.app.data.model.AdBlockLevel.MaxPlus to "Максимальный+",
                         ).forEach { (lvl, label) ->
                             FilterChip(
                                 selected = adBlockLevel == lvl,
@@ -3110,6 +3111,9 @@ private fun RoutingContent(
                                 label = { Text(label) },
                             )
                         }
+                    }
+                    if (adBlockLevel == org.olcbox.app.data.model.AdBlockLevel.MaxPlus) {
+                        org.olcbox.app.ui.components.AdBlockCaInstallSection()
                     }
                     RoutingToggleRow(
                         "Фильтрация трафика напрямую от рекламы",
