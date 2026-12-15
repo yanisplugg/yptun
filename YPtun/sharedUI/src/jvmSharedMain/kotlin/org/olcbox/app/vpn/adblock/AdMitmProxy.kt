@@ -800,13 +800,19 @@ class AdMitmProxy(
         private const val MAX_HTML_INJECT_BYTES = 1_500_000L
 
         private val EXEMPT_SUFFIXES = setOf(
+            // DoH / DoT DNS providers (browsers pin/enforce CT on these; blocking DNS breaks all browsing)
+            "cloudflare-dns.com", "dns.google", "dns.quad9.net", "dns.adguard-dns.com",
+            "doh.opendns.com", "dns.nextdns.io",
+            // Google / Chrome / Play services (strictly CT/pinned in Chrome & Android; ad domains are blocked at DNS/route level)
+            "google.com", "googleapis.com", "gstatic.com", "googleusercontent.com",
+            "gvt1.com", "gvt2.com", "android.com",
             // Banking, payments, government & auth
             "sberbank.ru", "online.sberbank.ru", "tbank.ru", "tinkoff.ru", "alfabank.ru",
             "vtb.ru", "gazprombank.ru", "raiffeisen.ru", "gosuslugi.ru", "nalog.gov.ru",
             "paypal.com", "stripe.com", "visa.com", "mastercard.com",
             // Messengers & app stores with strict pinning
-            "telegram.org", "t.me", "whatsapp.com", "signal.org",
-            "play.googleapis.com", "android.clients.google.com", "apple.com", "icloud.com",
+            "telegram.org", "t.me", "whatsapp.com", "whatsapp.net", "signal.org",
+            "fbcdn.net", "instagram.com", "apple.com", "icloud.com",
             // Banking / crypto / password managers
             "1password.com", "bitwarden.com", "binance.com", "bybit.com",
         )
