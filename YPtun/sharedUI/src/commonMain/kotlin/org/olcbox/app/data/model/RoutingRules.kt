@@ -29,6 +29,8 @@ data class RoutingRules(
     val blockAds: Boolean = false,
     /** Filtering strength when [blockAds] is enabled (no MITM/CA required). */
     val adBlockLevel: AdBlockLevel = AdBlockLevel.Standard,
+    /** Also filter ads in direct traffic/apps (e.g. Russia direct), not only proxied traffic. */
+    val blockAdsDirect: Boolean = true,
     /** Send Russian sites/IPs directly (geoip-ru + geosite-ru). */
     val bypassRussia: Boolean = false,
     /** Send Chinese sites/IPs directly (AliDNS + geoip-cn + geosite-cn). */
