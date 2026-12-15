@@ -1,0 +1,2 @@
+Twemoji Country Flags: flag graphics (c) Twitter, Inc and other contributors, CC-BY 4.0 (https://github.com/twitter/twemoji).
+Font file packaged by country-flag-emoji-polyfill (MIT), https://github.com/talkjs/country-flag-emoji-polyfill

@@ -1,0 +1,69 @@
+{% from "_icons.html" import icon, brand_logo %}<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<script>try{var t=localStorage.getItem("yptun-theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){document.documentElement.dataset.theme="dark"}</script><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<title>{{ info.title }} — ваша подписка</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="preload" href="/static/fonts/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/fonts.css?v=2"><link rel="stylesheet" href="/static/panel.css?v=33"><link rel="stylesheet" href="/static/motion.css?v=3"></head>
+<body class="pub">
+<div class="ambient" aria-hidden="true"><div class="amb amb-grid"></div><div class="amb amb-blue"><i></i></div><div class="amb amb-violet"><i></i></div><div class="amb amb-cyan"><i></i></div><div class="amb amb-rose"><i></i></div><div class="amb amb-dots-a"></div><div class="amb amb-noise"></div></div>
+<main class="pub-main">
+  <header class="pub-brand"><span class="mark">{{ brand_logo(info.logo_url, 34, info.title) }}</span><b>{{ info.title }}</b></header>
+
+  <section class="card fade pub-hero">
+    <span class="badge {{ 'ok' if v.status == 'active' and not v.limited else 'warn' if v.limited else 'bad' }}">{{ 'подписка активна' if v.status == 'active' and not v.limited else 'лимит трафика исчерпан' if v.limited and v.status == 'active' else 'срок истёк' if v.status == 'expired' else 'доступ закрыт' }}</span>
+    <h1>{% if v.access %}Всё готово к подключению{% elif v.status == 'expired' %}Срок подписки истёк{% elif v.status == 'disabled' %}Доступ закрыт{% else %}Лимит трафика исчерпан{% endif %}</h1>
+    <p class="lead">{% if v.status == 'expired' %}Действовала до {{ v.expires_at|d }}.{% else %}Действует до <b>{{ v.expires_at|d }}</b>{% if days_left is not none %} · {{ ('остался ' ~ days_left ~ ' дн.') if days_left < 31 else ('ещё ' ~ days_left ~ ' дн.') }}{% endif %}{% endif %}</p>
+    {% if reason %}<p class="pub-why">{{ reason }}</p>{% endif %}
+    <div class="pub-meters">
+      <div><div class="pm-h"><span>Трафик</span><b>{% if v.traffic_limit_bytes %}{{ gib(v.traffic_used_bytes) }} из {{ gib(v.traffic_limit_bytes) }} ГиБ{% else %}{{ gib(v.traffic_used_bytes) }} ГиБ · без лимита{% endif %}</b></div>
+        {% if v.traffic_limit_bytes %}{% set pct = (v.traffic_used_bytes / v.traffic_limit_bytes * 100) %}<div class="bar {{ 'full' if pct>=100 else 'mid' if pct>=80 }}"><i style="width:{{ [pct,100]|min }}%"></i></div>{% endif %}</div>
+      <div class="pm-h"><span>Устройства</span><b>{{ v.devices_used }} из {{ v.device_limit if v.device_limit else '∞' }}</b></div>
+    </div>
+  </section>
+
+  {% if info.announce %}<section class="card fade pub-note">{{ icon('info', 18) }}<p>{{ info.announce }}</p></section>{% endif %}
+
+  {% if v.access and not protocols %}
+  <section class="card fade"><h3>Подключения пока не назначены</h3><p>Подписка активна, но администратор ещё не добавил в неё протоколы. Как только они появятся, придут в приложение сами.</p></section>
+  {% elif v.access %}
+  <section class="card fade">
+    <h3>Как подключиться</h3>
+    {% if desktop %}<ol class="steps">
+      <li><span>Установите приложение <b>YPtun</b> на компьютер.</span></li>
+      <li><span>Нажмите кнопку ниже: адрес подписки скопируется.</span></li>
+      <li><span>В YPtun нажмите «Добавить локацию», вставьте адрес и подтвердите. Подключения появятся в списке.</span></li>
+    </ol>
+    <button type="button" class="bigbtn" data-copy="{{ sub_url }}">{{ icon('copy', 18) }}Скопировать адрес подписки</button>
+    <details class="pub-more"><summary>Подключиться с телефона</summary>
+      <p class="hint">Отсканируйте QR-код камерой телефона или откройте эту страницу на нём: там будет кнопка «Открыть в YPtun».</p>
+      <button type="button" class="ghost" data-qr="{{ page_url }}">QR-код этой страницы</button>
+      <p class="hint" style="margin-top:12px">Если на компьютере YPtun зарегистрирован для ссылок <code>yptun://</code>, можно попробовать <a href="yptun://import/{{ sub_url }}">открыть сразу в приложении</a>.</p>
+    </details>{% else %}<ol class="steps">
+      <li><span>Установите приложение <b>YPtun</b> на телефон.</span></li>
+      <li><span>Нажмите кнопку ниже: подписка добавится в приложение сама.</span></li>
+      <li><span>Выберите подключение в списке и включите его.</span></li>
+    </ol>
+    <a class="btn bigbtn" href="yptun://import/{{ sub_url }}">{{ icon('download', 18) }}Открыть в YPtun</a>
+    <details class="pub-more"><summary>Кнопка не сработала?</summary>
+      <p class="hint">Скопируйте адрес и в YPtun нажмите «Добавить локацию».</p>
+      <div class="copyrow"><code>{{ sub_url }}</code><button type="button" class="ghost sm" data-copy="{{ sub_url }}" aria-label="Копировать адрес подписки">{{ icon('copy', 14) }}</button></div>
+      <button type="button" class="ghost" data-qr="{{ sub_url }}" style="margin-top:8px">QR-код</button>
+    </details>{% endif %}
+  </section>
+  {% if protocols %}<section class="card fade"><h3>Доступные подключения</h3><div class="chips">{% for p in protocols %}<span class="chip">{{ p }}</span>{% endfor %}</div>
+    <p class="hint" style="margin-top:12px">Устройствами управляйте в Telegram-боте, в разделе «Мои устройства».</p></section>{% endif %}
+  {% else %}
+  <section class="card fade"><h3>Что делать</h3><p>{% if v.status == 'expired' %}Продлите подписку в Telegram-боте: после оплаты доступ вернётся сам, ничего перенастраивать не нужно.{% elif v.limited %}Трафик обновится в начале следующего периода. Чтобы не ждать, обратитесь в поддержку.{% else %}Если вы считаете, что это ошибка, обратитесь в поддержку.{% endif %}</p></section>
+  {% endif %}
+
+  {% if info.support_url %}<a class="btn ghost bigbtn" href="{{ info.support_url }}" target="_blank" rel="noopener noreferrer">Написать в поддержку</a>{% endif %}
+</main>
+
+<dialog class="modal" id="qrdlg" aria-labelledby="qrdlg-t"><div class="modal-box">
+  <div class="modal-head"><h3 id="qrdlg-t">QR-код</h3><button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon('x', 18) }}</button></div>
+  <div class="qrbox" id="qrbox" aria-label="QR-код"></div>
+  <p class="hint" style="text-align:center;margin-top:10px;word-break:break-all" id="qrurl"></p>
+</div></dialog>
+<script src="/static/qr.js?v=1"></script><script src="/static/panel.js?v=16"></script><script src="/static/motion.js?v=3"></script>
+</body></html>

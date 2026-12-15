@@ -49,7 +49,7 @@ internal class TurnableProcess(
         if (trimmed.startsWith("{")) {
             val configFile = File(workDir, "client-$listenPort.json")
             configFile.writeText(trimmed)
-            args += listOf("--config", configFile.absolutePath)
+            args += configFile.absolutePath
         } else {
             require(trimmed.startsWith("turnable://", ignoreCase = true)) {
                 "Turnable: expected turnable:// URL or JSON config"

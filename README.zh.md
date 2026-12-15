@@ -21,7 +21,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 ![平台](https://img.shields.io/badge/platform-Android%206.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%2B-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![平台](https://img.shields.io/badge/platform-Linux%20.deb-fcc624?style=flat-square&logo=linux&logoColor=black)
-[![平台](https://img.shields.io/badge/platform-iOS%20TestFlight-007aff?style=flat-square&logo=apple&logoColor=white)](https://testflight.apple.com/join/XqRGaz8p)
+![平台](https://img.shields.io/badge/platform-iOS%20%E6%B5%8B%E8%AF%95%E7%89%88-8e8e93?style=flat-square&logo=apple&logoColor=white)
 ![内核](https://img.shields.io/badge/cores-Xray%20%2B%20sing--box-blueviolet?style=flat-square)
 ![许可证](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)
 
@@ -45,16 +45,15 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## 4.0.3 新功能
+## 4.0.4 / 4.0.5 (Beta) 新功能
 
 | | |
 |---|---|
-| **MasterDNS Smart Pool（`resolvers=auto`）** | 自动发现与探测 DNS 解析器，禁用 ACK 批处理并启用自适应轮询 —— DNS 隧道吞吐提升 2–3×（#97）。 |
-| **olcRTC（Ghostlane）v0.17.0** | 新增 **DION**（`vp8channel`）与 **Kontur Talk**（`datachannel`）提供方（#98）。 |
-| **qWDTT 1.5.1 与 free-turn-proxy 5.1.0** | 新增 **语音 + 视频（unified）** RTP 伪装模式、VK Teams / VK Calls 提供方切换（#102）、VK WorkSpace 访客模式，并修复 `qWDTT` Raw SOCKS5 转发。 |
-| **客户端 VPS 服务端管理** | 为全部 8 种服务端安装器新增重启、更新/重装与卸载按钮（#100）。 |
-| **更多协议与 iOS（TestFlight）** | 支持手动创建 **Hysteria2**、**NaiveProxy**、**SSTP** 与 **OpenVPN**；iOS 原生 `NEPacketTunnelProvider` 适配 50 MiB Jetsam 内存上限、`NWPathMonitor` + 休眠恢复（Wi-Fi ↔ LTE）、qWDTT（VK Teams / VK Calls、Raw 模式）及白名单网络下的 Apple 推送（APNs）路由开关。 |
-| **平台与路由修复** | Xray 自动清理缺失的 `geosite:`/`geoip:` 规则，Android 分应用自动清理已卸载应用（#99），修复 Ubuntu 24.04 `.deb` 的 `libjpeg62-turbo` 依赖（#103）。 |
+| **YPtun 面板（`panel/`）** | 将网页控制面板集成到仓库与客户端（`+ → 手动创建 → YPtun 面板`），支持自定义端口、监听模式（`localhost` / `0.0.0.0`）、域名/URL，以及一键从 GitHub 同步匹配客户端版本的服务端内核。 |
+| **内核更新** | `sing-box` 1.14.9、`Xray-core` 26.11.9、`Turnable` v0.10.10（`374710f`）、`free-turn-proxy` 5.1.0、`qWDTT` 1.5.1、`olcRTC` 0.17.0（DION、Kontur Talk、MTS Link、VK Calls、SaluteJazz、Telemost IPv4-first 修复）、`OpenFlux` 0.17.1（`f492a1a`）、`Mieru` 3.39.0（`1367cf2`）。 |
+| **VK 自动创建通话与 freeturn 加速** | 登录 VK 后 `freeturn` 与 `qWDTT` 自动创建通话（默认开启，通话链接选填），并大幅加快 `freeturn` 启动与连接速度。 |
+| **手动排序（拖拽）** | 桌面端与移动端均支持进入排序编辑模式（**排序 / 完成**），刷新订阅后保留自定义顺序。 |
+| **Windows / 桌面端** | 改用矢量字体 `NotoColorEmoji`（COLRv1，Android AOSP 风格）实现清晰国旗与表情；修复迷你浏览器 VK 登录（`java.net.http` 模块、CDP 绕过代理与自动关闭窗口）。 |
 
 ---
 
@@ -92,10 +91,6 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 最低 **Android 6.0**（API 23）。
 
-### iOS（TestFlight）
-
-**iOS 16.0+** 客户端在 `feat/testflight-deploy` 分支开发并通过 **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)** 分发。基于原生 `NEPacketTunnelProvider`（Swift + Rust FFI + 统一 `Coreapi.xcframework`），支持 Xray（VLESS / Reality / XHTTP）、sing-box（OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0）、qWDTT（WireGuard 与 Raw、VK Teams / VK Calls）、FreeTurn、Turnable、Mieru、TrustTunnel 与 MasterDNS。架构与构建说明见 [docs/ios.md](docs/ios.md)。
-
 ---
 
 ## 权限及其用途
@@ -124,15 +119,6 @@ YPtun 只申请某项功能缺之不可的权限。相机、通知、不受电�
 | **管理员**（UAC） | 仅「隧道」模式需要：创建网络适配器（wintun）并添加路由。选中该模式时，启动时询问一次。「代理」模式无需管理员权限。 |
 | **系统代理** | 「代理」模式下应用为当前用户设置 Windows 代理，断开时恢复原先的设置。若应用崩溃，残留的代理会在下次启动时清除。 |
 | **进程列表** | 按进程分流 —— 以及检测正在运行、妨碍连接的其他 VPN 客户端。应用会提议关闭它，但未经你同意不会结束任何进程。 |
-
-### iOS
-
-| 权限 | 用途 |
-|---|---|
-| **VPN 配置**（`NETunnelProviderManager`） | 首次连接时系统弹出的「允许添加 VPN 配置」，用于运行原生 `NEPacketTunnelProvider`。 |
-| **App Group**（`group.org.yptun.app`） | 主应用与网络扩展之间的本地配置与日志同步，数据不会离开设备。 |
-| **相机**（`NSCameraUsageDescription`） | 用于导入服务器的二维码扫描器；仅在打开扫描器时申请，画面仅在本地处理。 |
-| **系统浏览器**（`SFSafariViewController`） | 可选的 VK-TURN 会话登录，不使用隐藏 WebView，不采集密码。 |
 
 ### 除你的服务器外，应用还会访问
 
@@ -283,5 +269,3 @@ amneziawg-go/     AmneziaWG 实现                                   (已 vendor
 ## 许可证
 
 [GPL-3.0](LICENSE) —— 本应用以 GNU GPL v3.0 发布，因为它打包了 **sing-box**（同为 GPL-3.0）：copyleft 适用于整个产品。Vendored 组件保留各自的许可证（`sing-box` — GPL-3.0，Xray — MPL-2.0，`amneziawg-go` — MIT，`olcrtc` — WTFPL，OpenFlux — GPL-3.0，qWDTT（`wdtt`）— GPL-3.0，MasterDnsVPN（`masterdns`）— MIT，`free-turn-proxy` — Happy Bunny License（类 MIT），Trust Tunnel — Apache-2.0，`hev-socks5-tunnel` — MIT，`tun2socks` — MIT）。
-
-隐私说明：详见 [PRIVACY.md](PRIVACY.md) 与 [iOS 架构说明](docs/ios.md)。

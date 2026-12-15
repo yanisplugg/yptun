@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_ui.html" import meter, upd_bar with context %}{% block body %}
+<div class="page-head"><div><h1>Серверы</h1><p class="lead">Один сервер — внутри его протоколы. Нажмите на строку, чтобы посмотреть состояние и изменить настройки.</p></div>
+<div class="inline" style="margin:0">{% if role=='admin' and servers %}<form method="post" action="/admin/agents/update" style="margin:0" onsubmit="return confirm('Обновить агентов на всех серверах на связи, где версия старее версии в панели? Служба агента перезапустится, протоколы не затрагиваются.')"><button type="submit" class="ghost">{{ icon('refresh', 16) }}Обновить агентов</button></form>{% endif %}
+<button type="button" data-open-modal="addserver">{{ icon('plus', 16) }}Добавить сервер</button></div></div>
+
+<div class="card fade">
+{% if not servers %}<div class="empty">{{ icon('server', 32) }}<div>Серверов пока нет. Нажмите «Добавить сервер»: панель покажет команду, которой агент ставится на нужный сервер.</div></div>
+{% else %}<div class="tablewrap" data-live="list"><table class="striped"><thead><tr>{% if role=='admin' %}<th class="mv-h" aria-label="Порядок"></th>{% endif %}<th>Сервер</th><th>Статус</th><th>Протоколы</th><th>ЦП</th><th>ОЗУ</th><th>Трафик</th><th>Работает</th><th>Подключений</th><th>Агент</th></tr></thead>
+{% for sv in servers %}{% set s = sv.stats %}
+<tr class="rowlink" data-href="/admin/servers/{{ sv.id }}" data-sid="{{ sv.id }}">
+{% if role=='admin' %}<td class="mv"><span class="grip" draggable="true" title="Перетащите, чтобы изменить порядок" aria-hidden="true"><svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor"><circle cx="4" cy="4" r="1.6"/><circle cx="10" cy="4" r="1.6"/><circle cx="4" cy="9" r="1.6"/><circle cx="10" cy="9" r="1.6"/><circle cx="4" cy="14" r="1.6"/><circle cx="10" cy="14" r="1.6"/></svg></span>
+<span class="mv-btns"><form method="post" action="/admin/servers/{{ sv.id }}/move"><input type="hidden" name="dir" value="up"><button class="ghost sm icon-only" aria-label="Выше" {{ 'disabled' if loop.first }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button></form>
+<form method="post" action="/admin/servers/{{ sv.id }}/move"><input type="hidden" name="dir" value="down"><button class="ghost sm icon-only" aria-label="Ниже" {{ 'disabled' if loop.last }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></form></span></td>{% endif %}
+<td><a href="/admin/servers/{{ sv.id }}">{% if sv.country %}<span class="cc" role="img" title="{{ sv.country }}" aria-label="{{ sv.country }}">{{ sv.country|flag }}</span> {% endif %}{{ sv.name }}</a><br><small class="mono dim">{{ sv.host }}{% if sv.provider %} · {{ sv.provider }}{% endif %}</small>{{ upd_bar(sv) }}</td>
+<td>{% if not sv.enabled %}<span class="badge bad">выключен</span>{% elif sv.online %}<span class="badge ok live">на связи</span>{% else %}<span class="badge warn">{{ 'нет ответа' if sv.last_seen else 'агента нет' }}</span>{% endif %}<br><small class="dim">{{ ago(sv.last_seen) }}</small></td>
+<td><div class="chips">{% for p in sv.protocols %}<span class="chip {{ '' if p.enabled else 'off' }}"><i class="dot {{ {'running':'ok','failed':'bad'}.get(p.service, '') }}"></i>{{ p.label }}<small class="mono dim">:{{ p|pport }}</small></span>{% else %}<small class="dim">нет</small>{% endfor %}</div></td>
+<td style="min-width:80px">{% if s.cpu is defined %}{{ meter(s.cpu) }}<small class="mono dim">{{ s.cpu|num }}%</small>{% else %}<small class="dim">—</small>{% endif %}</td>
+<td style="min-width:90px">{% if s.mem_total %}{{ meter(s.mem_used * 100 // s.mem_total) }}<small class="mono dim">{{ fb(s.mem_used) }} / {{ fb(s.mem_total) }}</small>{% else %}<small class="dim">—</small>{% endif %}</td>
+<td style="min-width:90px">{% if sv.traffic_limit_bytes %}{{ meter(sv.traffic_used_bytes * 100 // sv.traffic_limit_bytes) }}<small class="mono dim">{{ fb(sv.traffic_used_bytes) }} / {{ fb(sv.traffic_limit_bytes) }}</small>{% else %}<small class="mono dim">{{ fb(sv.traffic_used_bytes) }}</small>{% endif %}</td>
+<td class="mono">{{ hs(s.uptime) if s.uptime else '—' }}</td><td class="mono">{{ sv.conns }}</td>
+<td class="agentcell">{% if sv.agent_ver %}<span class="mono">v{{ sv.agent_ver }}</span>{% if sv.agent_old %} <span class="badge warn plain" title="в панели версия {{ sv.agent_latest }}">есть v{{ sv.agent_latest }}</span>{% endif %}{% else %}<small class="dim">—</small>{% endif %}
+{% if role=='admin' and sv.online and sv.protocols %}<form method="post" action="/admin/servers/{{ sv.id }}/update-agent" style="display:block;margin:6px 0 0" onsubmit="return confirm('Обновить агент на сервере {{ sv.name }}? Служба агента перезапустится.')"><input type="hidden" name="next" value="list"><button class="ghost sm" title="Обновить агент до версии из панели" aria-label="Обновить агент {{ sv.name }}">{{ icon('refresh', 14) }}</button></form>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}</div>
+
+<dialog class="modal" id="addserver" aria-labelledby="addserver-t"><div class="modal-box">
+  <div class="modal-head"><h3 id="addserver-t">Добавить сервер</h3><button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon('x', 18) }}</button></div>
+  <div data-step="1">
+    <p class="dim" style="margin-bottom:14px">Установка агента на другой сервер: сначала назовите его, затем панель выдаст команду, которую нужно выполнить на этом сервере от root.</p>
+    <form method="post" action="/admin/servers/wizard" data-wizard>
+      <div class="field"><label for="w_name">Название</label><input id="w_name" name="name" placeholder="например, DE-1" required autocomplete="off"></div>
+      <div class="inline"><div class="field" style="flex:1;margin:0"><label for="w_host">Адрес сервера</label><input id="w_host" name="host" placeholder="домен или IP" required autocomplete="off"></div>
+        <div class="field" style="margin:0"><label for="w_cc">Страна</label><input id="w_cc" name="country" placeholder="DE" maxlength="2" style="width:90px" autocomplete="off"></div></div>
+      <div class="form-error" data-error role="alert" hidden><b data-error-msg></b><p data-error-hint></p></div>
+      <div class="modal-foot"><button type="button" class="ghost" data-close>Отмена</button><button>Создать и получить команду</button></div>
+    </form>
+  </div>
+  <div data-step="2" hidden>
+    <p>Сервер <b data-name></b> создан. Выполните на нём от root:</p>
+    <div class="copyrow" style="margin:12px 0"><code data-cmd style="white-space:pre-wrap"></code><button type="button" class="ghost sm" data-copy="" data-copy-cmd aria-label="Копировать команду">{{ icon('copy', 14) }}</button></div>
+    <p class="hint">Нужны root, python3 и curl. Скрипт ничего не удаляет: он добавляет каталоги и службу <span class="mono">qp-agent</span>. Команда содержит секретный токен и показывается один раз; если закроете окно раньше, новый токен можно выдать на странице сервера.</p>
+    <p class="hint">Не хотите выполнять команду сами? Откройте сервер и нажмите «Подключить агент»: панель зайдёт по SSH и всё поставит.</p>
+    <p class="wait" data-wait><i class="dot"></i><span>Ждём подключения агента…</span></p>
+    <div class="modal-foot"><button type="button" class="ghost" data-close>Закрыть</button><a class="btn" data-open href="#">Открыть сервер</a></div>
+  </div>
+</div></dialog>
+{% endblock %}

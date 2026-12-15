@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% from "_pick.html" import expiry, groups_pick %}{% block body %}
+{% set labels = {'active':'активен','limited':'лимит','expired':'истёк','disabled':'отключён'} %}
+{% set cls = {'active':'ok','limited':'warn','expired':'bad','disabled':''} %}
+<div class="page-head"><div><h1>Пользователи</h1><p class="lead">Найдено {{ res.total }}</p></div>
+  <div class="inline"><a class="btn ghost" href="/admin/export/users.csv">{{ icon('download', 16) }}Выгрузить CSV</a></div></div>
+<div class="tabs">
+  <a class="{{ 'on' if not status }}" href="/admin/users?group={{ group }}&q={{ q|urlencode }}">Все</a>
+  {% for k in ['active','limited','expired','disabled'] %}<a class="{{ 'on' if status==k }}" href="/admin/users?status={{ k }}&group={{ group }}&q={{ q|urlencode }}">{{ labels[k] }}<small>{{ res.counts[k] }}</small></a>{% endfor %}
+  <a href="/admin/users?sort=online">в сети<small>{{ res.counts.online }}</small></a></div>
+<div class="card fade"><form method="get" class="inline">
+  <input name="q" value="{{ q }}" placeholder="имя, UUID, Telegram ID, почта, тег, заметка" aria-label="Поиск" style="width:320px">
+  <select name="group" aria-label="Группа"><option value="">все группы</option>{% for g in groups %}<option value="{{ g.code }}" {{ 'selected' if g.code==group }}>{{ g.code }}</option>{% endfor %}</select>
+  <select name="sort" aria-label="Порядок">{% for k,l in [('created','новые сверху'),('expire','по сроку'),('traffic','по трафику'),('online','по активности'),('name','по имени')] %}<option value="{{ k }}" {{ 'selected' if sort==k }}>{{ l }}</option>{% endfor %}</select>
+  <input type="hidden" name="status" value="{{ status }}"><button class="ghost">Показать</button></form></div>
+<details class="card"><summary style="cursor:pointer;color:var(--text-strong);font-weight:600">Новый пользователь</summary>
+<form method="post" action="/admin/users" style="margin-top:14px">
+ <div class="fgrid"><div class="field"><label for="n_label">Имя</label><input id="n_label" name="label" placeholder="без @, например BatoNEU" autocomplete="off"></div>
+  <div class="field"><label for="n_tg">Telegram ID</label><input id="n_tg" name="telegram_id" inputmode="numeric" pattern="[0-9]*" placeholder="число, необязательно" title="Только цифры"></div>
+  <div class="field"><label for="n_tags">Теги (через запятую)</label><input id="n_tags" name="tags" placeholder="например: друг, тест"></div></div>
+ {{ groups_pick(groups, [groups[0].code] if groups else []) }}
+ {{ expiry(default_expiry, uid='n_exp') }}
+ <div class="fgrid"><div class="field"><label for="n_gb">Лимит трафика, ГиБ</label><input id="n_gb" name="traffic_gb" inputmode="decimal" value="0"><small class="hint">0 — без лимита</small></div>
+  <div class="field"><label for="n_rs">Сброс трафика</label><select id="n_rs" name="reset_strategy">{% for k,l in strategies %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="n_dev">Лимит устройств</label><input id="n_dev" name="device_limit" type="number" min="0" value="3"><small class="hint">0 — без лимита</small></div></div>
+ <button>{{ icon('plus', 16) }}Создать</button></form></details>
+<form method="post" action="/admin/users/bulk" class="card fade" id="bulk"><input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
+<div class="tablewrap"><table><thead><tr><th style="width:36px"><input type="checkbox" aria-label="Выбрать всех" onclick="var s=this.checked;document.querySelectorAll('#bulk [name=id]').forEach(function(c){c.checked=s})"></th><th>Пользователь</th><th>Группа</th><th>Статус</th><th>Срок</th><th>Трафик</th><th>Активность</th></tr></thead>
+{% for u in users %}{% set pct = (u.traffic_used_bytes / u.traffic_limit_bytes * 100) if u.traffic_limit_bytes else 0 %}
+<tr><td><input type="checkbox" name="id" value="{{ u.id }}" aria-label="Выбрать"></td>
+<td><a href="/admin/users/{{ u.id }}"><b>{{ u.label or 'Без имени' }}</b></a><br><small class="dim"><span class="mono">{{ u.id[:8] }}</span>{{ ' · TG ' ~ u.telegram_id if u.telegram_id }}{{ ' · ' ~ u.email if u.email }}</small></td>
+<td><span class="badge acc plain">{% if u.group_count > 1 %}{{ u.group_count }}{% else %}{{ u.group_codes[0] }}{% endif %}</span></td>
+<td><span class="badge {{ cls[u.full_status] }}">{{ labels[u.full_status] }}</span></td>
+<td class="mono">{{ u.expires_at|d }}</td>
+<td style="min-width:150px">{% if u.traffic_limit_bytes %}<div class="bar {{ 'full' if pct>=100 else 'mid' if pct>=80 }}"><i style="width:{{ [pct,100]|min }}%"></i></div><small class="dim mono">{{ gib(u.traffic_used_bytes) }} / {{ gib(u.traffic_limit_bytes) }} ГиБ</small>
+{% else %}<small class="dim mono">{{ gib(u.traffic_used_bytes) }} ГиБ · без лимита</small>{% endif %}</td>
+<td>{% if u.online %}<span class="badge ok">в сети</span>{% else %}<small class="dim">{{ ago(u.online_at) }}</small>{% endif %}{% if u.last_node_id and u.last_node_id in node_names %}<br><small class="dim">{{ node_names[u.last_node_id] }}</small>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7"><div class="empty">{{ icon('users', 28) }}<div>Пользователей не найдено</div></div></td></tr>{% endfor %}</table></div>
+{% if users %}<div class="bulk"><span class="dim">С отмеченными:</span>
+<select name="action" aria-label="Действие" required><option value="">действие…</option><option value="extend">продлить на дни</option><option value="group">назначить группу</option><option value="block">заблокировать</option><option value="unblock">разблокировать</option><option value="reset-traffic">сбросить трафик</option><option value="revoke">отозвать подписку</option>{% if role=='admin' %}<option value="delete">удалить</option>{% endif %}</select>
+<input name="days" type="number" value="30" style="width:80px" aria-label="Дней (для продления)"><select name="group" aria-label="Группа">{% for g in groups %}<option value="{{ g.code }}">{{ g.code }}</option>{% endfor %}</select>
+<button class="ghost" onclick="var a=this.form.action.value;if(a==='delete'||a==='revoke')return confirm('Выполнить для всех отмеченных? Отменить будет нельзя.')">Применить</button></div>{% endif %}</form>
+{% if res.pages > 1 %}<div class="pager">{% for i in range(1, res.pages + 1) %}{% if i == res.page %}<span>{{ i }}</span>{% else %}<a href="/admin/users?status={{ status }}&group={{ group }}&sort={{ sort }}&q={{ q|urlencode }}&p={{ i }}">{{ i }}</a>{% endif %}{% endfor %}</div>{% endif %}
+{% endblock %}

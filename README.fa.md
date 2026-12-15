@@ -21,7 +21,7 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 ![پلتفرم](https://img.shields.io/badge/platform-Android%206.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![پلتفرم](https://img.shields.io/badge/platform-Windows%2010%2B-0078d4?style=flat-square&logo=windows&logoColor=white)
 ![پلتفرم](https://img.shields.io/badge/platform-Linux%20.deb-fcc624?style=flat-square&logo=linux&logoColor=black)
-[![پلتفرم](https://img.shields.io/badge/platform-iOS%20TestFlight-007aff?style=flat-square&logo=apple&logoColor=white)](https://testflight.apple.com/join/XqRGaz8p)
+![پلتفرم](https://img.shields.io/badge/platform-iOS%20beta-8e8e93?style=flat-square&logo=apple&logoColor=white)
 ![هسته‌ها](https://img.shields.io/badge/cores-Xray%20%2B%20sing--box-blueviolet?style=flat-square)
 ![مجوز](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)
 
@@ -47,16 +47,15 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 ---
 
-## تازه‌ها در نسخه ۴٫۰٫۳
+## تازه‌ها در نسخه ۴.۰.۴ / ۴.۰.۵ (Beta)
 
 | | |
 |---|---|
-| **MasterDNS Smart Pool (`resolvers=auto`)** | جست‌وجو و بررسی خودکار رزالورهای DNS، غیرفعال‌سازی ACK batching و polling تطبیقی — افزایش ۲ تا ۳ برابری سرعت تونل DNS (#97). |
-| **olcRTC (Ghostlane) v0.17.0** | افزوده‌شدن سرویس‌دهندگان **DION** (`vp8channel`) و **Kontur Talk** (`datachannel`) (#98). |
-| **qWDTT 1.5.1 و free-turn-proxy 5.1.0** | حالت مبدل **صدا + تصویر (unified)**، انتخابگر VK Teams / VK Calls (#102)، اتصال مهمان VK WorkSpace و رفع مشکل `qWDTT` Raw SOCKS5. |
-| **مدیریت سرور VPS از داخل اپ** | دکمه‌های راه‌اندازی مجدد، به‌روزرسانی/نصب مجدد و حذف سرور برای هر ۸ موتور سروری (#100). |
-| **پروتکل‌های بیشتر و iOS (TestFlight)** | ساخت دستی کانفیگ‌های **Hysteria2**، **NaiveProxy**، **SSTP** و **OpenVPN**؛ نسخه‌ی بومی iOS (`NEPacketTunnelProvider`) بهینه‌شده برای محدودیت ۵۰ مگابایت Jetsam، بازیابی Wi-Fi ↔ LTE با `NWPathMonitor`، انتخابگر VK Teams / VK Calls در qWDTT و گزینه‌ی عبور اعلان‌های Apple (APNs) از تونل. |
-| **رفع اشکال‌های پلتفرم و مسیریابی** | پاک‌سازی خودکار دسته‌های ناموجود `geosite:`/`geoip:` در Xray، حذف خودکار اپ‌های پاک‌شده از تونل تفکیکی اندروید (#99) و رفع وابستگی `libjpeg62-turbo` در Ubuntu 24.04 (#103). |
+| **پنل YPtun (`panel/`)** | پنل وب مدیریت سرورها و نودها به مخزن و کلاینت (`+ ← ایجاد دستی ← پنل YPtun`) اضافه شد؛ با امکان تنظیم پورت، حالت دسترسی (`localhost` / `0.0.0.0`)، دامنه/URL و همگام‌سازی خودکار هسته‌های لینوکس از گیت‌هاب متناسب با نسخه‌ی کلاینت. |
+| **به‌روزرسانی هسته‌ها** | `sing-box` 1.14.9، `Xray-core` 26.11.9، `Turnable` v0.10.10 (`374710f`)، `free-turn-proxy` 5.1.0، `qWDTT` 1.5.1، `olcRTC` 0.17.0 (DION، Kontur Talk، MTS Link، VK Calls، SaluteJazz و رفع مشکل Telemost)، `OpenFlux` 0.17.1 (`f492a1a`) و `Mieru` 3.39.0 (`1367cf2`). |
+| **ساخت خودکار تماس VK و سرعت freeturn** | ساخت خودکار تماس برای `freeturn` و `qWDTT` هنگام ورود به VK (پیش‌فرض فعال؛ لینک تماس اختیاری) و راه‌اندازی سریع‌تر `freeturn`. |
+| **مرتب‌سازی دستی (Drag & Drop)** | حالت ویرایش ترتیب (**ترتیب / انجام شد**) در دسکتاپ و موبایل با حفظ ترتیب پس از به‌روزرسانی اشتراک. |
+| **ویندوز / دسکتاپ** | فونت برداری `NotoColorEmoji` (COLRv1، سبک Android AOSP) برای نمایش واضح پرچم‌ها و ایموجی‌ها؛ رفع ورود VK در مرورگر کوچک (`java.net.http` و دور زدن پروکسی در CDP). |
 
 ---
 
@@ -96,10 +95,6 @@ UQAPC9J9UY8oaYV4AwjEAYIIJMswo7qVzJDkf4pzY8kVtzJ-
 
 حداقل **Android 6.0** (API 23).
 
-### iOS (TestFlight)
-
-کلاینت **iOS 16.0+** روی شاخه‌ی `feat/testflight-deploy` توسعه می‌یابد و از طریق **[Apple TestFlight](https://testflight.apple.com/join/XqRGaz8p)** در دسترس است. این نسخه با `NEPacketTunnelProvider` بومی (Swift + Rust FFI + `Coreapi.xcframework`) کار می‌کند و از Xray (VLESS / Reality / XHTTP)، sing-box (OpenVPN / Hysteria2 / WireGuard / AmneziaWG 1.5–2.0)، qWDTT (WireGuard و Raw، VK Teams / VK Calls)، FreeTurn، Turnable، Mieru، TrustTunnel و MasterDNS پشتیبانی می‌کند. جزئیات معماری و ساخت در [docs/ios.md](docs/ios.md) آمده است.
-
 ---
 
 <div dir="rtl">
@@ -130,15 +125,6 @@ YPtun فقط چیزی را درخواست می‌کند که یک قابلیت �
 | **مدیر سیستم** (UAC) | فقط برای حالت «تونل»: ساخت آداپتور شبکه (wintun) و افزودن مسیرها. اگر این حالت انتخاب شده باشد، یک بار هنگام اجرا پرسیده می‌شود. حالت «پروکسی» به دسترسی مدیر نیاز ندارد. |
 | **پروکسی سیستم** | در حالت «پروکسی» اپ پروکسی ویندوز را برای کاربر فعلی تنظیم می‌کند و هنگام قطع اتصال تنظیمات قبلی را برمی‌گرداند. اگر اپ از کار بیفتد، پروکسی باقی‌مانده در اجرای بعدی پاک می‌شود. |
 | **فهرست فرایندها** | تونل تفکیکی بر اساس فرایند — و شناسایی کلاینت VPN دیگری که در حال اجراست و مانع اتصال می‌شود. اپ پیشنهاد می‌کند آن را ببندد، اما بدون رضایت شما چیزی را متوقف نمی‌کند. |
-
-### iOS
-
-| مجوز | برای چه |
-|---|---|
-| **پیکربندی VPN** (`NETunnelProviderManager`) | درخواست سیستمی «اجازه‌ی افزودن پیکربندی VPN» در اولین اتصال برای اجرای `NEPacketTunnelProvider` بومی. |
-| **App Group** (`group.org.yptun.app`) | همگام‌سازی محلی تنظیمات و گزارش‌ها بین اپ اصلی و افزونه‌ی تونل؛ داده‌ها از دستگاه خارج نمی‌شوند. |
-| **دوربین** (`NSCameraUsageDescription`) | اسکنر QR برای ایمپورت سرورها؛ فقط هنگام بازکردن اسکنر درخواست می‌شود و پردازش به‌صورت محلی انجام می‌گیرد. |
-| **مرورگر سیستم** (`SFSafariViewController`) | احراز هویت اختیاری نشست VK برای VK-TURN بدون WebView پنهان و بدون ذخیره‌ی گذرواژه. |
 
 ### اپ جز سرورهای شما به کجا وصل می‌شود
 
@@ -281,7 +267,5 @@ PR و issue پذیرفته می‌شوند. پیش از شروع ببینید:
 ## مجوز
 
 [GPL-3.0](LICENSE) — اپ تحت GNU GPL v3.0 منتشر می‌شود چون **sing-box** (آن هم GPL-3.0) را در خود دارد: کپی‌لفت بر کل محصول اعمال می‌شود. اجزای vendored مجوز خود را حفظ می‌کنند (`sing-box` — GPL-3.0، Xray — MPL-2.0، `amneziawg-go` — MIT، `olcrtc` — WTFPL، OpenFlux — GPL-3.0، qWDTT (`wdtt`) — GPL-3.0، MasterDnsVPN (`masterdns`) — MIT، `free-turn-proxy` — Happy Bunny License (شبیه MIT)، Trust Tunnel — Apache-2.0، `hev-socks5-tunnel` — MIT، `tun2socks` — MIT).
-
-حریم خصوصی و معماری iOS: [PRIVACY.md](PRIVACY.md) و [docs/ios.md](docs/ios.md).
 
 </div>
