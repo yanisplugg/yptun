@@ -302,7 +302,7 @@ fun HomeScreen(
     )
 
     val needsVkLink = !state.canStartVpn && !state.isVpnConnected && !state.isVpnLoading &&
-        state.selectedLocation?.config?.needsVkLink() == true
+        state.selectedLocation?.config?.needsVkLink(state.vkAccountAuthorized) == true
     // iOS: «Настроить» only when there is nothing to start (no locations / none selected).
     val requiresSetup = !state.isVpnConnected && !state.isVpnLoading && !needsVkLink &&
         (locations.isEmpty() || state.selectedLocation == null)

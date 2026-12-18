@@ -166,13 +166,13 @@ class IosVpnManager(
             // must already find a request for the current location.
             val initial = locationsRepository.getActiveLocation()?.location?.normalized()
             lastKnownActiveLocation = initial
-            initial?.takeIf { it.isComplete() }
+            initial?.takeIf { it.isComplete(vkAccountAuthorized) }
                 ?.let { runCatching { publishRequest(it) } }
             startLogTail()
             locationsRepository.changes.collect {
                 val updated = locationsRepository.getActiveLocation()?.location?.normalized()
                 lastKnownActiveLocation = updated
-                updated?.takeIf { it.isComplete() }
+                updated?.takeIf { it.isComplete(vkAccountAuthorized) }
                     ?.let { runCatching { publishRequest(it) } }
             }
         }
@@ -284,7 +284,7 @@ class IosVpnManager(
 
                 val active = locationsRepository.getActiveLocation()?.location?.normalized()
                 lastKnownActiveLocation = active
-                if (active == null || !active.isComplete()) {
+                if (active == null || !active.isComplete(vkAccountAuthorized)) {
                     setStatus(VpnStatus.Error("No active location"))
                     addLog("Add a valid location before connecting")
                     return@withLock
@@ -1147,7 +1147,7 @@ class IosVpnManager(
         val bundle = runCatching { locationsRepository.getBundle() }.getOrNull()
         val items = bundle?.locations?.mapNotNull { entry ->
             val loc = entry.location.normalized()
-            if (!loc.isComplete()) return@mapNotNull null
+            if (!loc.isComplete(vkAccountAuthorized)) return@mapNotNull null
             val req = IosTunnelRequest(loc, deviceId)
             val reqJson = IosTunnelSession.json.encodeToString(IosTunnelRequest.serializer(), req)
             buildJsonObject {

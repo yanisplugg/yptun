@@ -745,9 +745,6 @@ pub fn apple_native_runtime_plan(
         )));
     }
     let location = from_json::<LocationConfig>("LocationConfig", &location_json)?.normalized();
-    if !location.is_complete() {
-        return Err(FfiError::Invalid("Location is incomplete".into()));
-    }
     let traffic =
         json_or_default::<TrafficSettings>("TrafficSettings", &traffic_json)?.normalized();
     let routing = json_or_default::<RoutingRules>("RoutingRules", &routing_json)?;
@@ -755,6 +752,10 @@ pub fn apple_native_runtime_plan(
         json_or_default::<RoutingProfilesState>("RoutingProfilesState", &routing_profiles_json)?;
     let behavior =
         json_or_default::<AppBehaviorSettings>("AppBehaviorSettings", &app_behavior_json)?;
+    let vk_authorized = behavior.vk_auth_enabled && !behavior.vk_auth_token.trim().is_empty();
+    if !location.is_complete_with_auth(vk_authorized) {
+        return Err(FfiError::Invalid("Location is incomplete".into()));
+    }
     let routing_profile = profiles
         .resolve(Some(&location.routing_profile_id))
         .cloned();

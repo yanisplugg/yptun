@@ -96,7 +96,11 @@ class IosTunnelSession(
                     ?.let { json.decodeFromString(IosTunnelRequest.serializer(), it) }
                     ?: error("Нет активной локации — выберите её в приложении")
                 val location = request.location.normalized()
-                check(location.isComplete()) { "Локация настроена не полностью" }
+                val vkAuthReady = runCatching {
+                    val b = IosSharedStore.loadAppBehavior()
+                    b.vkAuthEnabled && b.vkAuthToken.isNotBlank()
+                }.getOrDefault(false)
+                check(location.isComplete(vkAuthReady)) { "Локация настроена не полностью" }
                 log("Connecting ${location.displayName()} (engine=${location.engine})")
 
                 val user = ""
@@ -163,7 +167,11 @@ class IosTunnelSession(
             // hev keeps running across a reload, so its UDP mode / IPv6 / timeouts must suit the new
             // engine too (a TCP-only core behind a UDP-capable bridge loses all UDP, and vice versa).
             // Otherwise leave everything as it is and let the app restart the tunnel.
-            if (nextLocation != null && nextLocation.isComplete() &&
+            val vkAuthReadyReload = runCatching {
+                val b = IosSharedStore.loadAppBehavior()
+                b.vkAuthEnabled && b.vkAuthToken.isNotBlank()
+            }.getOrDefault(false)
+            if (nextLocation != null && nextLocation.isComplete(vkAuthReadyReload) &&
                 bridgeConfigFor(nextLocation, IosSharedStore.loadTraffic(), "", "") != bridgeConfig
             ) {
                 log("Switch to engine=${nextLocation.engine} needs a new bridge — full restart")
@@ -177,7 +185,7 @@ class IosTunnelSession(
 
                 val next = request ?: error("Нет активной локации — выберите её в приложении")
                 val location = next.location.normalized()
-                check(location.isComplete()) { "Локация настроена не полностью" }
+                check(location.isComplete(vkAuthReadyReload)) { "Локация настроена не полностью" }
                 log("Switching to ${location.displayName()} (engine=${location.engine})")
 
                 val user = ""

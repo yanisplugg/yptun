@@ -283,9 +283,25 @@ impl VkTurnConfig {
         self.uses_wdtt() && matches!(self.wdtt_plus.effective_auth_mode(), "" | "teams")
     }
 
+    pub fn can_auto_create_vk_call(&self, vk_authorized: bool) -> bool {
+        vk_authorized
+            && self.vk_auto_create_call
+            && !self.uses_turnable()
+            && !self.uses_csqtt()
+            && !self.uri.trim().to_ascii_lowercase().starts_with("freeturn://workspace")
+            && (!self.uses_wdtt() || matches!(self.wdtt_plus.effective_auth_mode(), "" | "account"))
+    }
+
     pub fn is_complete(&self) -> bool {
+        self.is_complete_with_auth(false)
+    }
+
+    pub fn is_complete_with_auth(&self, vk_authorized: bool) -> bool {
         self.is_storable()
-            && (self.uses_turnable() || self.uses_wdtt_teams() || not_blank(&self.vk_link))
+            && (self.uses_turnable()
+                || self.uses_wdtt_teams()
+                || self.can_auto_create_vk_call(vk_authorized)
+                || not_blank(&self.vk_link))
     }
 
     /// UDP payload (WireGuard/AmneziaWG) needs udprelay; a TCP proxy needs tcpfwd.

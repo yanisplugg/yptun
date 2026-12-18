@@ -412,11 +412,18 @@ impl LocationConfig {
 
     /// A VK-TURN location lacking nothing but the user's VK call link.
     pub fn needs_vk_link(&self) -> bool {
+        self.needs_vk_link_with_auth(false)
+    }
+
+    pub fn needs_vk_link_with_auth(&self, vk_authorized: bool) -> bool {
         self.engine == EngineType::VkTurn
-            && self
-                .vkturn
-                .as_ref()
-                .is_some_and(|v| v.is_storable() && !v.uses_turnable() && !not_blank(&v.vk_link))
+            && self.vkturn.as_ref().is_some_and(|v| {
+                v.is_storable()
+                    && !v.uses_turnable()
+                    && !v.uses_wdtt_teams()
+                    && !v.can_auto_create_vk_call(vk_authorized)
+                    && !not_blank(&v.vk_link)
+            })
             && self.vk_turn_exit_present()
     }
 
@@ -447,6 +454,10 @@ impl LocationConfig {
 
     /// Everything the engine needs to connect.
     pub fn is_complete(&self) -> bool {
+        self.is_complete_with_auth(false)
+    }
+
+    pub fn is_complete_with_auth(&self, vk_authorized: bool) -> bool {
         let room = not_blank(&self.id) && not_blank(&self.key);
         let proxy = self.proxy.as_ref().is_some_and(ProxyProfile::is_complete);
         match self.engine {
@@ -454,7 +465,9 @@ impl LocationConfig {
             EngineType::Standard => proxy,
             EngineType::Chain => proxy && room,
             EngineType::VkTurn => {
-                self.vkturn.as_ref().is_some_and(VkTurnConfig::is_complete)
+                self.vkturn
+                    .as_ref()
+                    .is_some_and(|v| v.is_complete_with_auth(vk_authorized))
                     && self.vk_turn_exit_present()
             }
             EngineType::MasterDns => self

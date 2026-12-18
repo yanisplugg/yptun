@@ -593,6 +593,9 @@ private fun IosApp(
                             updated.telemostCookies != prev.telemostCookies ||
                             updated.vkAuthEnabled != prev.vkAuthEnabled ||
                             updated.vkAuthToken != prev.vkAuthToken
+                        if (updated.vkAuthEnabled != prev.vkAuthEnabled || updated.vkAuthToken != prev.vkAuthToken) {
+                            dependencies.homeViewModel.loadCurrentConfig()
+                        }
                         if (tunnelChanged && homeState.isVpnConnected) {
                             dependencies.homeViewModel.restartVpnIfRunning()
                         }
