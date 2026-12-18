@@ -19,4 +19,5 @@ interface IosPlatformBridge {
     fun shareLogs(defaultName: String, content: String, callback: IosMessageCallback)
     fun showMessage(message: String)
     fun readTunnelStats(): String
+    fun loginVkSession(callback: IosTextCallback)
 }

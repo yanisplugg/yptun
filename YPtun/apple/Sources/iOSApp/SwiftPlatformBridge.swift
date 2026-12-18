@@ -3,6 +3,7 @@ import SwiftUI
 import SharedUI
 import UniformTypeIdentifiers
 import UIKit
+import WebKit
 
 final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UIDocumentPickerDelegate {
     weak var presenter: UIViewController?
@@ -109,6 +110,25 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
         return "\(totalIn),\(totalOut)"
     }
 
+    func loginVkSession(callback: IosTextCallback) {
+        DispatchQueue.main.async {
+            guard let presenter = self.topPresenter() else {
+                callback.onError(message: "Unable to open login window")
+                return
+            }
+            let vc = VkSessionLoginViewController { cookieHeader in
+                if let cookieHeader, !cookieHeader.isEmpty {
+                    callback.onSuccess(text: cookieHeader)
+                } else {
+                    callback.onError(message: "Login cancelled")
+                }
+            }
+            let nav = UINavigationController(rootViewController: vc)
+            nav.modalPresentationStyle = .pageSheet
+            presenter.present(nav, animated: true)
+        }
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let action = documentAction else { return }
         documentAction = nil
@@ -186,5 +206,160 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
             .appendingPathComponent("\(UUID().uuidString)-\(sanitized)")
         try content.write(to: url, atomically: true, encoding: .utf8)
         return url
+    }
+}
+
+@MainActor
+private final class VkSessionLoginViewController: UIViewController, WKNavigationDelegate {
+    private static let allowedCookieDomains = [
+        "vk.ru", "vk.com", "login.vk.ru", "login.vk.com", "id.vk.ru", "id.vk.com"
+    ]
+
+    private let onFinish: (String?) -> Void
+    private var webView: WKWebView!
+    private var pollTimer: Timer?
+    private var finished = false
+
+    init(onFinish: @escaping (String?) -> Void) {
+        self.onFinish = onFinish
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+        title = "id.vk.ru"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            title: "Закрыть",
+            style: .plain,
+            target: self,
+            action: #selector(cancelTapped)
+        )
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: "Готово",
+            style: .done,
+            target: self,
+            action: #selector(doneTapped)
+        )
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let wv = WKWebView(frame: .zero, configuration: config)
+        wv.translatesAutoresizingMaskIntoConstraints = false
+        wv.navigationDelegate = self
+        view.addSubview(wv)
+        NSLayoutConstraint.activate([
+            wv.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            wv.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            wv.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            wv.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        self.webView = wv
+
+        if let url = URL(string: "https://id.vk.ru") {
+            wv.load(URLRequest(url: url))
+        }
+
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.checkCookies(manual: false)
+            }
+        }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        pollTimer?.invalidate()
+        pollTimer = nil
+        if isBeingDismissed || navigationController?.isBeingDismissed == true {
+            complete(with: nil)
+        }
+    }
+
+    @objc private func cancelTapped() {
+        complete(with: nil)
+    }
+
+    @objc private func doneTapped() {
+        checkCookies(manual: true)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        if let url = navigationAction.request.url {
+            if let host = url.host, !host.isEmpty {
+                title = host
+            }
+            let scheme = (url.scheme ?? "").lowercased()
+            if !scheme.isEmpty && scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" && scheme != "data" {
+                decisionHandler(.cancel)
+                return
+            }
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let host = webView.url?.host, !host.isEmpty {
+            title = host
+        }
+        checkCookies(manual: false)
+    }
+
+    private func checkCookies(manual: Bool) {
+        guard !finished, let store = webView?.configuration.websiteDataStore.httpCookieStore else { return }
+        store.getAllCookies { [weak self] cookies in
+            let pairs = cookies.compactMap { cookie -> (String, String)? in
+                let domain = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+                let matches = Self.allowedCookieDomains.contains { allowed in
+                    domain == allowed || domain.hasSuffix("." + allowed)
+                }
+                guard matches, !cookie.name.isEmpty, !cookie.value.isEmpty, cookie.value != "deleted" else {
+                    return nil
+                }
+                return (cookie.name, cookie.value)
+            }
+            Task { @MainActor [weak self] in
+                self?.handleExtractedCookies(pairs, manual: manual)
+            }
+        }
+    }
+
+    private func handleExtractedCookies(_ pairs: [(String, String)], manual: Bool) {
+        guard !finished else { return }
+        var merged: [String: String] = [:]
+        for (k, v) in pairs {
+            merged[k] = v
+        }
+        if let sid = merged["remixsid"], !sid.isEmpty, sid != "deleted" {
+            let header = merged.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: "; ")
+            complete(with: header)
+        } else if manual {
+            let alert = UIAlertController(
+                title: nil,
+                message: "Вход ещё не завершён. Завершите авторизацию в VK, после чего окно закроется автоматически.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+        }
+    }
+
+    private func complete(with cookieHeader: String?) {
+        guard !finished else { return }
+        finished = true
+        pollTimer?.invalidate()
+        pollTimer = nil
+        let cb = onFinish
+        dismiss(animated: true) {
+            cb(cookieHeader)
+        }
     }
 }

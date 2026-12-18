@@ -8,6 +8,9 @@ internal expect object SettingsPlatform {
     /** Opens [uri] in the platform's system in-app browser (SFSafariViewController on iOS). */
     fun openInAppBrowser(uri: String)
 
+    /** Opens an interactive VK ID login sheet (id.vk.ru) and returns the extracted session cookies, or null on cancel. */
+    fun loginVkSession(onResult: (String?) -> Unit)
+
     /** Reads plain text from the system clipboard ("" when empty/unavailable). */
     fun readClipboard(): String
 

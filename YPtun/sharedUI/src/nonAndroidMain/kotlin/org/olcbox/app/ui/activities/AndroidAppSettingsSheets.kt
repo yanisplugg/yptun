@@ -3917,14 +3917,20 @@ private fun PrivacyContent(
         }
         OutlinedButton(
             onClick = {
-                SettingsPlatform.openInAppBrowser(
-                    "https://oauth.vk.ru/authorize?client_id=6287487&scope=offline&redirect_uri=https://oauth.vk.ru/blank.html&display=mobile&response_type=token&v=5.199"
-                )
+                SettingsPlatform.loginVkSession { cookies ->
+                    vkAuthScope.launch {
+                        val normalized = cookies?.let(::normalizeVkAuthInput).orEmpty()
+                        if (normalized.isNotBlank()) {
+                            onChanged(settings.copy(vkAuthToken = normalized, vkAuthEnabled = true))
+                            SettingsPlatform.toast("Сессия VK сохранена и включена")
+                        }
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Получить токен в системном браузере") }
+        ) { Text("Войти в VK (получить сессию)") }
         Text(
-            text = "Войдите в системном браузере, нажмите «Разрешить», скопируйте адрес открывшейся страницы и нажмите «Вставить».",
+            text = "Откроется официальная страница id.vk.ru. После входа окно закроется автоматически, а сессия сохранится только на вашем устройстве.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

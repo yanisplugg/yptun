@@ -15,6 +15,11 @@ internal actual object SettingsPlatform {
         DesktopUriLauncher.open(uri)
     }
 
+    actual fun loginVkSession(onResult: (String?) -> Unit) {
+        DesktopUriLauncher.open("https://id.vk.ru")
+        onResult(null)
+    }
+
     actual fun readClipboard(): String = runCatching {
         val clip = java.awt.Toolkit.getDefaultToolkit().systemClipboard
         clip.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String

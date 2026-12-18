@@ -27,6 +27,14 @@ internal actual object SettingsPlatform {
         }
     }
 
+    actual fun loginVkSession(onResult: (String?) -> Unit) {
+        val bridge = IosPlatformHooks.bridge ?: return onResult(null)
+        bridge.loginVkSession(object : org.olcbox.app.ios.IosTextCallback {
+            override fun onSuccess(text: String) = onResult(text)
+            override fun onError(message: String) = onResult(null)
+        })
+    }
+
     actual fun readClipboard(): String =
         UIPasteboard.generalPasteboard.string.orEmpty()
 
