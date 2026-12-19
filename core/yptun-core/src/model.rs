@@ -177,6 +177,10 @@ pub struct ProxyProfile {
     pub hy2_obfs: String,
     #[serde(rename = "hy2_obfs_password")]
     pub hy2_obfs_password: String,
+    #[serde(default, rename = "hy2_obfs_min_packet_size")]
+    pub hy2_obfs_min_packet_size: i32,
+    #[serde(default, rename = "hy2_obfs_max_packet_size")]
+    pub hy2_obfs_max_packet_size: i32,
     #[serde(rename = "hy2_up_mbps")]
     pub hy2_up_mbps: i32,
     #[serde(rename = "hy2_down_mbps")]
@@ -247,6 +251,8 @@ impl Default for ProxyProfile {
             tt_config: String::new(),
             hy2_obfs: String::new(),
             hy2_obfs_password: String::new(),
+            hy2_obfs_min_packet_size: 0,
+            hy2_obfs_max_packet_size: 0,
             hy2_up_mbps: 0,
             hy2_down_mbps: 0,
             hy2_ports: String::new(),

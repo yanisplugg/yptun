@@ -109,6 +109,12 @@ fn compose_hysteria2(p: &ProxyProfile) -> String {
     add("alpn", &p.alpn.join(","));
     add("obfs", &p.hy2_obfs);
     add("obfs-password", &p.hy2_obfs_password);
+    if p.hy2_obfs_min_packet_size > 0 {
+        add("minPacketSize", &p.hy2_obfs_min_packet_size.to_string());
+    }
+    if p.hy2_obfs_max_packet_size > 0 {
+        add("maxPacketSize", &p.hy2_obfs_max_packet_size.to_string());
+    }
     add("mport", &p.hy2_ports);
     if p.hy2_up_mbps > 0 {
         params.push(("up", p.hy2_up_mbps.to_string()));

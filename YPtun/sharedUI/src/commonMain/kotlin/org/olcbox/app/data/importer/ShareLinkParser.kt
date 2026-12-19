@@ -243,6 +243,8 @@ object ShareLinkParser {
                     .any { params[it] == "1" || params[it].equals("true", true) },
             hy2Obfs = params["obfs"].orEmpty().lowercase(),
             hy2ObfsPassword = params["obfs-password"].orEmpty(),
+            hy2ObfsMinPacketSize = (params["minPacketSize"] ?: params["min_packet_size"])?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+            hy2ObfsMaxPacketSize = (params["maxPacketSize"] ?: params["max_packet_size"])?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
             hy2UpMbps = mbps(params["up"]),
             hy2DownMbps = mbps(params["down"]),
             hy2Ports = (params["mport"] ?: params["ports"] ?: portSpec.takeIf { it.isNotEmpty() }).orEmpty(),

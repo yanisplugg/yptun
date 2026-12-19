@@ -71,9 +71,17 @@ internal fun Hysteria2Editor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((P
                 )
 
                 field("Порт-хоппинг (mport / ports)", p.hy2Ports, placeholder = "например: 443,5000-6000") { x, v -> x.copy(hy2Ports = v) }
-                field("Тип обфускации (obfs)", p.hy2Obfs, placeholder = "salamander или оставьте пустым") { x, v -> x.copy(hy2Obfs = v) }
+                field("Тип обфускации (obfs)", p.hy2Obfs, placeholder = "salamander, gecko или оставьте пустым") { x, v -> x.copy(hy2Obfs = v) }
                 if (p.hy2Obfs.isNotBlank()) {
                     field("Пароль обфускации", p.hy2ObfsPassword, KeyboardType.Password, placeholder = "obfs-password") { x, v -> x.copy(hy2ObfsPassword = v) }
+                }
+                if (p.hy2Obfs.equals("gecko", ignoreCase = true)) {
+                    field("Мин. размер пакета (minPacketSize)", if (p.hy2ObfsMinPacketSize > 0) p.hy2ObfsMinPacketSize.toString() else "", KeyboardType.Number, placeholder = "512") { x, v ->
+                        x.copy(hy2ObfsMinPacketSize = v.filter(Char::isDigit).toIntOrNull() ?: 0)
+                    }
+                    field("Макс. размер пакета (maxPacketSize)", if (p.hy2ObfsMaxPacketSize > 0) p.hy2ObfsMaxPacketSize.toString() else "", KeyboardType.Number, placeholder = "1200") { x, v ->
+                        x.copy(hy2ObfsMaxPacketSize = v.filter(Char::isDigit).toIntOrNull() ?: 0)
+                    }
                 }
                 field("Скорость отдачи (Upload, Mbps)", p.hy2UpMbps.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = "0 = авто") { x, v ->
                     x.copy(hy2UpMbps = v.filter(Char::isDigit).toIntOrNull() ?: 0)
