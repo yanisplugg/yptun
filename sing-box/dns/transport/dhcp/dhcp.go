@@ -56,6 +56,7 @@ type Transport struct {
 	updateCancel      context.CancelFunc
 	refreshAccess     sync.Mutex
 	savedState        atomic.Pointer[transportState]
+	ndots             int
 	attempts          int
 	optional          bool
 }
@@ -82,6 +83,7 @@ func NewTransport(ctx context.Context, logger log.ContextLogger, tag string, opt
 		networkManager:    service.FromContext[adapter.NetworkManager](ctx),
 		platformInterface: service.FromContext[adapter.PlatformInterface](ctx),
 		interfaceName:     options.Interface,
+		ndots:             1,
 		attempts:          2,
 	}, nil
 }
@@ -94,6 +96,7 @@ func NewRawTransport(transportAdapter dns.TransportAdapter, ctx context.Context,
 		logger:            logger,
 		networkManager:    service.FromContext[adapter.NetworkManager](ctx),
 		platformInterface: service.FromContext[adapter.PlatformInterface](ctx),
+		ndots:             1,
 		attempts:          2,
 		optional:          true,
 	}
@@ -144,7 +147,7 @@ func (t *Transport) Reset() {
 
 func (t *Transport) Environment() []string {
 	state := t.savedState.Load()
-	if state == nil || state.lastError != nil {
+	if state == nil {
 		return nil
 	}
 	environment := make([]string, 0, len(state.servers)+len(state.search))
@@ -171,7 +174,15 @@ func (t *Transport) Exchange(ctx context.Context, message *mDNS.Msg) (*mDNS.Msg,
 
 func (t *Transport) ExchangeAsync(ctx context.Context, message *mDNS.Msg, callback func(response *mDNS.Msg, err error)) {
 	state := t.savedState.Load()
-	if state == nil || len(state.serverTransports) == 0 {
+	if state == nil {
+		go t.exchangeCold(ctx, message, callback)
+		return
+	}
+	if state.lastError != nil {
+		callback(nil, E.Cause(state.lastError, "dhcp: fetch DNS servers"))
+		return
+	}
+	if len(state.serverTransports) == 0 {
 		go t.exchangeCold(ctx, message, callback)
 		return
 	}
@@ -210,10 +221,9 @@ func (t *Transport) fetch(ctx context.Context) error {
 	state := t.savedState.Load()
 	if state != nil {
 		if state.lastError != nil {
-			if time.Since(state.updatedAt) < C.DHCPTimeout {
-				return state.lastError
-			}
-		} else if time.Since(state.updatedAt) < C.DHCPTTL {
+			return state.lastError
+		}
+		if time.Since(state.updatedAt) < C.DHCPTTL {
 			return nil
 		}
 	}
@@ -222,10 +232,9 @@ func (t *Transport) fetch(ctx context.Context) error {
 	state = t.savedState.Load()
 	if state != nil {
 		if state.lastError != nil {
-			if time.Since(state.updatedAt) < C.DHCPTimeout {
-				return state.lastError
-			}
-		} else if time.Since(state.updatedAt) < C.DHCPTTL {
+			return state.lastError
+		}
+		if time.Since(state.updatedAt) < C.DHCPTTL {
 			return nil
 		}
 	}
@@ -306,13 +315,18 @@ func (t *Transport) updateServersLocked(ctx context.Context) error {
 }
 
 func (t *Transport) storeFailureLocked(err error) {
-	previousState := t.savedState.Swap(&transportState{
+	newState := &transportState{
 		updatedAt: time.Now(),
 		lastError: err,
-	})
-	if previousState != nil && previousState.serverScope != nil {
-		previousState.serverScope.Close()
 	}
+	previousState := t.savedState.Load()
+	if previousState != nil {
+		newState.search = previousState.search
+		newState.servers = previousState.servers
+		newState.serverTransports = previousState.serverTransports
+		newState.serverScope = previousState.serverScope
+	}
+	t.savedState.Store(newState)
 }
 
 func (t *Transport) interfaceUpdated(ctx context.Context) {
@@ -327,10 +341,6 @@ func (t *Transport) interfaceUpdated(ctx context.Context) {
 	go func() {
 		defer updateCancel()
 		t.refreshAccess.Lock()
-		previousState := t.savedState.Swap(nil)
-		if previousState != nil && previousState.serverScope != nil {
-			previousState.serverScope.Close()
-		}
 		err := t.updateServersLocked(updateContext)
 		t.refreshAccess.Unlock()
 		if err == nil || updateContext.Err() != nil {
@@ -433,6 +443,9 @@ func (t *Transport) fetchServersResponse(iface *control.Interface, packetConn ne
 func (t *Transport) recreateServersLocked(iface *control.Interface, dhcpPacket *dhcpv4.DHCPv4) error {
 	previousState := t.savedState.Load()
 	newState := &transportState{updatedAt: time.Now()}
+	if previousState != nil {
+		newState.search = previousState.search
+	}
 	searchList := dhcpPacket.DomainSearch()
 	if searchList != nil && len(searchList.Labels) > 0 {
 		newState.search = common.Filter(common.Map(searchList.Labels, mDNS.Fqdn), func(it string) bool {

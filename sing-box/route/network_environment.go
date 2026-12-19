@@ -86,13 +86,10 @@ func (r *NetworkManager) updateNetworkEnvironment() {
 	changed := environmentHash != r.networkEnvironment
 	r.networkEnvironment = environmentHash
 	r.stateAccess.Unlock()
-	if !changed {
+	if !changed || len(options) == 0 {
 		return
 	}
-	if len(options) > 0 {
-		r.logger.Info("updated network environment: ", strings.Join(options, ", "))
-	}
-	r.FlushSystemDNSCache()
+	r.logger.Info("updated network environment: ", strings.Join(options, ", "))
 }
 
 func formatEnvironmentValues(values []string) string {

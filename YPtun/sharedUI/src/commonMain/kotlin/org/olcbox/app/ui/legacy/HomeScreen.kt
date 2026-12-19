@@ -511,7 +511,7 @@ fun HomeScreen(
                 // The main connect button, with a small round "Авто" satellite to its right that
                 // proxy-pings every server and (re)connects to the fastest. Always available while there
                 // are usable servers — tapping it while connected re-rolls onto the new fastest node.
-                val canAutoConnect = showAutoButton && locations.any { it.config?.isComplete() == true }
+                val canAutoConnect = showAutoButton && locations.any { it.config?.isComplete(state.vkAccountAuthorized) == true }
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     StartButton(
                         isActive = state.isVpnConnected,
@@ -526,7 +526,7 @@ fun HomeScreen(
                                 isAddSheetOpen = true
                             } else {
                                 val sel = state.selectedLocation
-                                if (sel != null && sel.config?.engine == org.olcbox.app.data.model.EngineType.VkTurn && sel.config.vkturn?.vkLink.isNullOrBlank()) {
+                                if (sel != null && sel.config?.needsVkLink(state.vkAccountAuthorized) == true) {
                                     viewModel.promptForVkTurnLink(sel.storageId, sel.fullName)
                                 } else {
                                     onToggleClick()

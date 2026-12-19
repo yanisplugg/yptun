@@ -1,4 +1,4 @@
-//go:build !generate_completions
+//go:build !generate
 
 package main
 

@@ -78,6 +78,9 @@ func (o Hysteria2Obfs) MarshalJSON() ([]byte, error) {
 	default:
 		return nil, E.New("unknown obfs type: ", o.Type)
 	}
+	if v == nil {
+		return json.Marshal(_Hysteria2Obfs(o))
+	}
 	return badjson.MarshallObjects(_Hysteria2Obfs(o), v)
 }
 

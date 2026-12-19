@@ -136,8 +136,6 @@ type HTTP2Conn struct {
 	err     error
 	cancel  context.CancelFunc
 	onClose func()
-	access  sync.Mutex
-	closed  bool
 }
 
 func NewHTTPConn(reader io.Reader, writer io.Writer) HTTP2Conn {
@@ -156,19 +154,9 @@ func NewLateHTTPConn(writer io.Writer, cancel context.CancelFunc) *HTTP2Conn {
 }
 
 func (c *HTTP2Conn) Setup(reader io.Reader, err error) {
-	c.access.Lock()
-	closed := c.closed
-	if closed {
-		c.err = net.ErrClosed
-	} else {
-		c.reader = reader
-		c.err = err
-	}
+	c.reader = reader
+	c.err = err
 	close(c.create)
-	c.access.Unlock()
-	if closed {
-		common.Close(reader)
-	}
 }
 
 func (c *HTTP2Conn) Read(b []byte) (n int, err error) {
@@ -188,14 +176,16 @@ func (c *HTTP2Conn) Write(b []byte) (n int, err error) {
 }
 
 func (c *HTTP2Conn) Close() error {
-	c.access.Lock()
-	if c.closed {
-		c.access.Unlock()
-		return net.ErrClosed
+	var reader io.Reader
+	if c.create != nil {
+		select {
+		case <-c.create:
+			reader = c.reader
+		default:
+		}
+	} else {
+		reader = c.reader
 	}
-	c.closed = true
-	reader := c.reader
-	c.access.Unlock()
 	err := common.Close(reader, c.writer)
 	if c.cancel != nil {
 		c.cancel()
@@ -236,7 +226,7 @@ type ServerHTTPConn struct {
 }
 
 func (c *ServerHTTPConn) Write(b []byte) (n int, err error) {
-	n, err = c.HTTP2Conn.Write(b)
+	n, err = c.writer.Write(b)
 	if err == nil {
 		c.Flusher.Flush()
 	}

@@ -1350,15 +1350,17 @@ func headlessLogicalRule(mode string, invert bool, rules ...adapter.HeadlessRule
 }
 
 func newLocalRuleSetForTest(tag string, rules ...adapter.HeadlessRule) *LocalRuleSet {
-	ruleSet := &LocalRuleSet{tag: tag}
-	ruleSet.content.Store(&ruleSetContent{rules: rules})
-	return ruleSet
+	return &LocalRuleSet{
+		tag:   tag,
+		rules: rules,
+	}
 }
 
 func newRemoteRuleSetForTest(tag string, rules ...adapter.HeadlessRule) *RemoteRuleSet {
-	ruleSet := &RemoteRuleSet{tag: tag}
-	ruleSet.content.Store(&ruleSetContent{rules: rules})
-	return ruleSet
+	return &RemoteRuleSet{
+		tag:   tag,
+		rules: rules,
+	}
 }
 
 func mustAdGuardRule(t *testing.T, content string) adapter.HeadlessRule {

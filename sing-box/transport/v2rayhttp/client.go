@@ -57,7 +57,7 @@ func NewClient(ctx context.Context, dialer N.Dialer, serverAddr M.Socksaddr, opt
 			ReadIdleTimeout: time.Duration(options.IdleTimeout),
 			PingTimeout:     time.Duration(options.PingTimeout),
 			DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.STDConfig) (net.Conn, error) {
-				return tlsDialer.DialTLSContext(adapter.ContextForMultiplexSession(ctx), M.ParseSocksaddr(addr))
+				return tlsDialer.DialTLSContext(ctx, M.ParseSocksaddr(addr))
 			},
 		}
 	}
@@ -114,11 +114,7 @@ func (c *Client) dialHTTP(ctx context.Context) (net.Conn, error) {
 	}
 	switch hostLen := len(c.host); hostLen {
 	case 0:
-		if c.serverAddr.IsIPv6() {
-			request.Host = "[" + c.serverAddr.AddrString() + "]"
-		} else {
-			request.Host = c.serverAddr.AddrString()
-		}
+		request.Host = c.serverAddr.AddrString()
 	case 1:
 		request.Host = c.host[0]
 	default:
@@ -170,13 +166,10 @@ func (c *Client) dialHTTP2(ctx context.Context) (net.Conn, error) {
 			if handshakeTimedOut.Load() {
 				err = os.ErrDeadlineExceeded
 			}
-			pipeInReader.CloseWithError(err)
 			conn.Setup(nil, err)
 		} else if response.StatusCode != 200 {
 			response.Body.Close()
-			err = E.New("v2ray-http: unexpected status: ", response.Status)
-			pipeInReader.CloseWithError(err)
-			conn.Setup(nil, err)
+			conn.Setup(nil, E.New("v2ray-http: unexpected status: ", response.Status))
 		} else {
 			conn.Setup(response.Body, nil)
 		}

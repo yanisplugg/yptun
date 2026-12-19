@@ -4,11 +4,10 @@ import "context"
 
 type contextKeyIsExternalConnection struct{}
 
-func ContextWithIsExternalConnection(ctx context.Context, isExternal bool) context.Context {
-	return context.WithValue(ctx, contextKeyIsExternalConnection{}, isExternal)
+func ContextWithIsExternalConnection(ctx context.Context) context.Context {
+	return context.WithValue(ctx, contextKeyIsExternalConnection{}, true)
 }
 
 func IsExternalConnectionFromContext(ctx context.Context) bool {
-	isExternal, _ := ctx.Value(contextKeyIsExternalConnection{}).(bool)
-	return isExternal
+	return ctx.Value(contextKeyIsExternalConnection{}) != nil
 }

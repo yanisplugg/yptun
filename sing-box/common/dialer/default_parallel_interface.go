@@ -3,10 +3,6 @@ package dialer
 import (
 	"context"
 	"net"
-	"net/netip"
-	"os"
-	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -14,12 +10,11 @@ import (
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/control"
 	E "github.com/sagernet/sing/common/exceptions"
-	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 )
 
-func (d *DefaultDialer) dialParallelInterface(ctx context.Context, dialer net.Dialer, network string, destination M.Socksaddr, destinationAddresses []netip.Addr, strategy C.NetworkStrategy, fallbackDelay time.Duration) (net.Conn, bool, error) {
-	primaryInterfaces, fallbackInterfaces := selectInterfaces(d.networkManager, strategy, d.networkType, d.fallbackNetworkType)
+func (d *DefaultDialer) dialParallelInterface(ctx context.Context, dialer net.Dialer, network string, addr string, strategy C.NetworkStrategy, interfaceType []C.InterfaceType, fallbackInterfaceType []C.InterfaceType, fallbackDelay time.Duration) (net.Conn, bool, error) {
+	primaryInterfaces, fallbackInterfaces := selectInterfaces(d.networkManager, strategy, interfaceType, fallbackInterfaceType)
 	if len(primaryInterfaces)+len(fallbackInterfaces) == 0 {
 		return nil, false, E.New("no available network interface")
 	}
@@ -35,9 +30,13 @@ func (d *DefaultDialer) dialParallelInterface(ctx context.Context, dialer net.Di
 		} else {
 			iif = fallbackInterfaces[0]
 		}
-		conn, err := d.dialInterface(ctx, dialer, network, destination, destinationAddresses, iif, defaultInterface, fallbackDelay)
+		perNetDialer := dialer
+		if defaultInterface == nil || iif.Index != defaultInterface.Index {
+			perNetDialer.Control = control.Append(perNetDialer.Control, control.BindToInterface(nil, iif.Name, iif.Index))
+		}
+		conn, err := perNetDialer.DialContext(ctx, network, addr)
 		if err != nil {
-			return nil, false, err
+			return nil, false, E.Cause(err, "dial ", iif.Name, " (", iif.Index, ")")
 		}
 		return conn, primary, nil
 	}
@@ -53,10 +52,14 @@ func (d *DefaultDialer) dialParallelInterface(ctx context.Context, dialer net.Di
 	}
 	results := make(chan dialResult) // unbuffered
 	startRacer := func(ctx context.Context, primary bool, iif adapter.NetworkInterface) {
-		conn, err := d.dialInterface(ctx, dialer, network, destination, destinationAddresses, iif, defaultInterface, fallbackDelay)
+		perNetDialer := dialer
+		if defaultInterface == nil || iif.Index != defaultInterface.Index {
+			perNetDialer.Control = control.Append(perNetDialer.Control, control.BindToInterface(nil, iif.Name, iif.Index))
+		}
+		conn, err := perNetDialer.DialContext(ctx, network, addr)
 		if err != nil {
 			select {
-			case results <- dialResult{error: err, primary: primary}:
+			case results <- dialResult{error: E.Cause(err, "dial ", iif.Name, " (", iif.Index, ")"), primary: primary}:
 			case <-returned:
 			}
 		} else {
@@ -105,8 +108,8 @@ func (d *DefaultDialer) dialParallelInterface(ctx context.Context, dialer net.Di
 	}
 }
 
-func (d *DefaultDialer) dialParallelInterfaceFastFallback(ctx context.Context, dialer net.Dialer, network string, destination M.Socksaddr, destinationAddresses []netip.Addr, strategy C.NetworkStrategy, fallbackDelay time.Duration, resetFastFallback func(time.Time)) (net.Conn, bool, error) {
-	primaryInterfaces, fallbackInterfaces := selectInterfaces(d.networkManager, strategy, d.networkType, d.fallbackNetworkType)
+func (d *DefaultDialer) dialParallelInterfaceFastFallback(ctx context.Context, dialer net.Dialer, network string, addr string, strategy C.NetworkStrategy, interfaceType []C.InterfaceType, fallbackInterfaceType []C.InterfaceType, fallbackDelay time.Duration, resetFastFallback func(time.Time)) (net.Conn, bool, error) {
+	primaryInterfaces, fallbackInterfaces := selectInterfaces(d.networkManager, strategy, interfaceType, fallbackInterfaceType)
 	if len(primaryInterfaces)+len(fallbackInterfaces) == 0 {
 		return nil, false, E.New("no available network interface")
 	}
@@ -122,9 +125,13 @@ func (d *DefaultDialer) dialParallelInterfaceFastFallback(ctx context.Context, d
 		} else {
 			iif = fallbackInterfaces[0]
 		}
-		conn, err := d.dialInterface(ctx, dialer, network, destination, destinationAddresses, iif, defaultInterface, fallbackDelay)
+		perNetDialer := dialer
+		if defaultInterface == nil || iif.Index != defaultInterface.Index {
+			perNetDialer.Control = control.Append(perNetDialer.Control, control.BindToInterface(nil, iif.Name, iif.Index))
+		}
+		conn, err := perNetDialer.DialContext(ctx, network, addr)
 		if err != nil {
-			return nil, false, err
+			return nil, false, E.Cause(err, "dial ", iif.Name, " (", iif.Index, ")")
 		}
 		return conn, primary, nil
 	}
@@ -141,17 +148,21 @@ func (d *DefaultDialer) dialParallelInterfaceFastFallback(ctx context.Context, d
 	startAt := time.Now()
 	results := make(chan dialResult) // unbuffered
 	startRacer := func(ctx context.Context, primary bool, iif adapter.NetworkInterface) {
-		conn, err := d.dialInterface(ctx, dialer, network, destination, destinationAddresses, iif, defaultInterface, fallbackDelay)
+		perNetDialer := dialer
+		if defaultInterface == nil || iif.Index != defaultInterface.Index {
+			perNetDialer.Control = control.Append(perNetDialer.Control, control.BindToInterface(nil, iif.Name, iif.Index))
+		}
+		conn, err := perNetDialer.DialContext(ctx, network, addr)
 		if err != nil {
 			select {
-			case results <- dialResult{error: err, primary: primary}:
+			case results <- dialResult{error: E.Cause(err, "dial ", iif.Name, " (", iif.Index, ")"), primary: primary}:
 			case <-returned:
 			}
 		} else {
 			select {
 			case results <- dialResult{Conn: conn, primary: primary}:
 			case <-returned:
-				if primary && N.NetworkName(network) == N.NetworkTCP && time.Since(startAt) <= fallbackDelay {
+				if primary && time.Since(startAt) <= fallbackDelay {
 					resetFastFallback(time.Time{})
 				}
 				conn.Close()
@@ -179,70 +190,36 @@ func (d *DefaultDialer) dialParallelInterfaceFastFallback(ctx context.Context, d
 	return nil, false, E.Errors(errors...)
 }
 
-func (d *DefaultDialer) dialInterface(ctx context.Context, dialer net.Dialer, network string, destination M.Socksaddr, destinationAddresses []netip.Addr, iif adapter.NetworkInterface, defaultInterface *control.Interface, fallbackDelay time.Duration) (net.Conn, error) {
-	if defaultInterface == nil || iif.Index != defaultInterface.Index {
-		dialer.Control = control.Append(dialer.Control, control.BindToInterface(nil, iif.Name, iif.Index))
+func (d *DefaultDialer) listenSerialInterfacePacket(ctx context.Context, listener net.ListenConfig, network string, addr string, strategy C.NetworkStrategy, interfaceType []C.InterfaceType, fallbackInterfaceType []C.InterfaceType, fallbackDelay time.Duration) (net.PacketConn, error) {
+	primaryInterfaces, fallbackInterfaces := selectInterfaces(d.networkManager, strategy, interfaceType, fallbackInterfaceType)
+	if len(primaryInterfaces)+len(fallbackInterfaces) == 0 {
+		return nil, E.New("no available network interface")
 	}
-	boundDialer := &interfaceDialer{
-		parent:         d,
-		dialer:         dialer,
-		interfaceIndex: iif.Index,
-	}
-	var (
-		conn net.Conn
-		err  error
-	)
-	if d.tcpFastOpen {
-		conn, err = N.DialSerial(ctx, boundDialer, network, destination, destinationAddresses)
-	} else {
-		conn, err = N.DialParallel(ctx, boundDialer, network, destination, destinationAddresses, destinationAddresses[0].Is6(), fallbackDelay)
-	}
-	if err != nil {
-		return nil, E.Cause(err, "dial ", iif.Name, " (", iif.Index, ")")
-	}
-	return conn, nil
-}
-
-type interfaceDialer struct {
-	parent         *DefaultDialer
-	dialer         net.Dialer
-	interfaceIndex int
-}
-
-func (d *interfaceDialer) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
-	if destination.Addr.Zone() == "" && isLinkScoped(destination.Addr) {
-		destination.Addr = destination.Addr.WithZone(strconv.Itoa(d.interfaceIndex))
-	}
-	conn, err := d.dialer.DialContext(ctx, network, destination.String())
-	return d.parent.trackConn(ctx, destination, conn, err)
-}
-
-func (d *interfaceDialer) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
-	return nil, os.ErrInvalid
-}
-
-func (d *DefaultDialer) serialInterfaceControl(strategy C.NetworkStrategy) control.Func {
-	return func(network, address string, conn syscall.RawConn) error {
-		primaryInterfaces, fallbackInterfaces := selectInterfaces(d.networkManager, strategy, d.networkType, d.fallbackNetworkType)
-		if len(primaryInterfaces)+len(fallbackInterfaces) == 0 {
-			return E.New("no available network interface")
+	defaultInterface := d.networkManager.InterfaceMonitor().DefaultInterface()
+	var errors []error
+	for _, primaryInterface := range primaryInterfaces {
+		perNetListener := listener
+		if defaultInterface == nil || primaryInterface.Index != defaultInterface.Index {
+			perNetListener.Control = control.Append(perNetListener.Control, control.BindToInterface(nil, primaryInterface.Name, primaryInterface.Index))
 		}
-		defaultInterface := d.networkManager.InterfaceMonitor().DefaultInterface()
-		var errors []error
-		for _, networkInterfaces := range [][]adapter.NetworkInterface{primaryInterfaces, fallbackInterfaces} {
-			for _, networkInterface := range networkInterfaces {
-				if defaultInterface != nil && networkInterface.Index == defaultInterface.Index {
-					return nil
-				}
-				err := control.BindToInterface0(nil, conn, network, address, networkInterface.Name, networkInterface.Index, false)
-				if err == nil {
-					return nil
-				}
-				errors = append(errors, E.Cause(err, "bind ", networkInterface.Name, " (", networkInterface.Index, ")"))
-			}
+		conn, err := perNetListener.ListenPacket(ctx, network, addr)
+		if err == nil {
+			return conn, nil
 		}
-		return E.Errors(errors...)
+		errors = append(errors, E.Cause(err, "listen ", primaryInterface.Name, " (", primaryInterface.Index, ")"))
 	}
+	for _, fallbackInterface := range fallbackInterfaces {
+		perNetListener := listener
+		if defaultInterface == nil || fallbackInterface.Index != defaultInterface.Index {
+			perNetListener.Control = control.Append(perNetListener.Control, control.BindToInterface(nil, fallbackInterface.Name, fallbackInterface.Index))
+		}
+		conn, err := perNetListener.ListenPacket(ctx, network, addr)
+		if err == nil {
+			return conn, nil
+		}
+		errors = append(errors, E.Cause(err, "listen ", fallbackInterface.Name, " (", fallbackInterface.Index, ")"))
+	}
+	return nil, E.Errors(errors...)
 }
 
 func selectInterfaces(networkManager adapter.NetworkManager, strategy C.NetworkStrategy, interfaceType []C.InterfaceType, fallbackInterfaceType []C.InterfaceType) (primaryInterfaces []adapter.NetworkInterface, fallbackInterfaces []adapter.NetworkInterface) {

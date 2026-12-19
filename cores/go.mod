@@ -6,8 +6,8 @@ require (
 	github.com/enfein/mieru/v3 v3.41.0
 	github.com/olc/awgproxy v0.0.0
 	github.com/openlibrecommunity/olcrtc v0.0.0
-	github.com/sagernet/sing v0.9.7-0.20261206004712-46da6330808e
-	github.com/sagernet/sing-box v1.14.9
+	github.com/sagernet/sing v0.9.7-0.20260929150544-0ad23b637bd4
+	github.com/sagernet/sing-box v1.14.2
 	github.com/samosvalishe/free-turn-proxy v0.0.0
 	github.com/theairblow/turnable v0.0.0-20261012093458-c7b9b9289b17
 	github.com/xtls/xray-core v1.260909.0

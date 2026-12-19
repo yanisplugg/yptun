@@ -704,9 +704,9 @@ func (s *Service) startWebSocketShutdown() []*webSocketSession {
 	return webSocketSessions
 }
 
-func (s *Service) References() ([]string, []string) {
+func (s *Service) References() []string {
 	if s.detour == "" {
-		return nil, nil
+		return nil
 	}
-	return []string{s.detour}, nil
+	return []string{s.detour}
 }

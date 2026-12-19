@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 
 	"github.com/sagernet/quic-go"
@@ -18,7 +20,6 @@ import (
 	"github.com/sagernet/sing-box/dns/transport"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
-	sQUIC "github.com/sagernet/sing-quic"
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/buf"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -43,7 +44,7 @@ type HTTP3Transport struct {
 	destination     *url.URL
 	headers         http.Header
 	serverAddr      M.Socksaddr
-	tlsConfig       tls.Config
+	tlsConfig       *tls.STDConfig
 	transportAccess sync.Mutex
 	transport       *http3.Transport
 }
@@ -55,19 +56,11 @@ func NewHTTP3(ctx context.Context, logger log.ContextLogger, tag string, options
 	}
 	tlsOptions := common.PtrValueOrDefault(options.TLS)
 	tlsOptions.Enabled = true
-	tlsConfig, err := tls.NewClientWithOptions(tls.ClientOptions{
-		Context:        ctx,
-		Logger:         logger,
-		ServerAddress:  options.Server,
-		Options:        tlsOptions,
-		DomainResolver: options.DomainResolver,
-		DirectResolver: true,
-	})
+	tlsConfig, err := tls.NewClient(ctx, logger, options.Server, tlsOptions)
 	if err != nil {
 		return nil, err
 	}
-	tlsConfig.SetNextProtos([]string{http3.NextProtoH3})
-	_, err = tlsConfig.STDConfig()
+	stdConfig, err := tlsConfig.STDConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -82,14 +75,15 @@ func NewHTTP3(ctx context.Context, logger log.ContextLogger, tag string, options
 			host = options.Server
 		}
 	}
-	destinationAddress := M.ParseSocksaddrHostPort(host, options.ServerPort)
-	destinationURL := url.URL{Scheme: "https"}
+	destinationURL := url.URL{
+		Scheme: "https",
+		Host:   host,
+	}
+	if destinationURL.Host == "" {
+		destinationURL.Host = options.Server
+	}
 	if options.ServerPort != 0 && options.ServerPort != 443 {
-		destinationURL.Host = destinationAddress.String()
-	} else if destinationAddress.IsIPv6() {
-		destinationURL.Host = "[" + destinationAddress.AddrString() + "]"
-	} else {
-		destinationURL.Host = destinationAddress.AddrString()
+		destinationURL.Host = net.JoinHostPort(destinationURL.Host, strconv.Itoa(int(options.ServerPort)))
 	}
 	path := options.Path
 	if path == "" {
@@ -113,7 +107,7 @@ func NewHTTP3(ctx context.Context, logger log.ContextLogger, tag string, options
 		destination:      &destinationURL,
 		headers:          headers,
 		serverAddr:       serverAddr,
-		tlsConfig:        tlsConfig,
+		tlsConfig:        stdConfig,
 	}
 	t.transport = t.newTransport()
 	return t, nil
@@ -121,15 +115,12 @@ func NewHTTP3(ctx context.Context, logger log.ContextLogger, tag string, options
 
 func (t *HTTP3Transport) newTransport() *http3.Transport {
 	return &http3.Transport{
-		QUICConfig: &quic.Config{
-			InitialPacketSize: 1200,
-		},
-		Dial: func(ctx context.Context, _ string, _ *tls.STDConfig, cfg *quic.Config) (*quic.Conn, error) {
+		Dial: func(ctx context.Context, addr string, tlsCfg *tls.STDConfig, cfg *quic.Config) (*quic.Conn, error) {
 			conn, dialErr := t.dialer.DialContext(ctx, N.NetworkUDP, t.serverAddr)
 			if dialErr != nil {
 				return nil, dialErr
 			}
-			quicConn, dialErr := sQUIC.DialEarly(ctx, conn, t.tlsConfig, cfg)
+			quicConn, dialErr := quic.DialEarlyConn(ctx, conn, tlsCfg, cfg)
 			if dialErr != nil {
 				conn.Close()
 				return nil, dialErr
@@ -142,6 +133,7 @@ func (t *HTTP3Transport) newTransport() *http3.Transport {
 			}()
 			return quicConn, nil
 		},
+		TLSClientConfig: t.tlsConfig,
 	}
 }
 
@@ -165,7 +157,7 @@ func (t *HTTP3Transport) Reset() {
 }
 
 func (t *HTTP3Transport) Exchange(ctx context.Context, message *mDNS.Msg) (*mDNS.Msg, error) {
-	exMessage := message.Copy()
+	exMessage := *message
 	exMessage.Id = 0
 	exMessage.Compress = true
 	requestBuffer := buf.NewSize(1 + message.Len())

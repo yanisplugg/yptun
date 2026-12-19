@@ -70,7 +70,5 @@ func (w *Writer) WriteBuffer(buffer *buf.Buffer) error {
 }
 
 func (w *Writer) FrontHeadroom() int {
-	return ws.MaxHeaderSize
+	return 14
 }
-
-var _ N.FrontHeadroom = (*Writer)(nil)

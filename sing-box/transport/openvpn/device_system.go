@@ -29,15 +29,13 @@ const (
 
 type systemDevice struct {
 	baseDevice
-	stateAccess   sync.RWMutex
-	options       DeviceOptions
-	dialer        N.Dialer
-	device        tun.Tun
-	readLoopDone  chan struct{}
-	reconfiguring bool
-	inet4Address  netip.Addr
-	inet6Address  netip.Addr
-	closed        bool
+	stateAccess  sync.RWMutex
+	options      DeviceOptions
+	dialer       N.Dialer
+	device       tun.Tun
+	inet4Address netip.Addr
+	inet6Address netip.Addr
+	closed       bool
 }
 
 func newSystemDevice(options DeviceOptions) (*systemDevice, error) {
@@ -89,13 +87,7 @@ func (d *systemDevice) startLocked() error {
 	}
 	d.device = tunInterface
 	d.options.Logger.Info("started at ", d.options.Name)
-	readLoopDone := make(chan struct{})
-	d.readLoopDone = readLoopDone
-	mtu := int(d.options.MTU)
-	go func() {
-		d.readLoop(tunInterface, mtu)
-		close(readLoopDone)
-	}()
+	go d.readLoop(tunInterface, int(d.options.MTU))
 	return nil
 }
 
@@ -116,6 +108,8 @@ func (d *systemDevice) buildTunOptions() tun.Options {
 		InterfaceMonitor:     nil,
 		InterfaceFinder:      nil,
 		Logger:               d.options.Logger,
+		IPRoute2TableIndex:   tun.DefaultIPRoute2TableIndex,
+		IPRoute2RuleIndex:    tun.DefaultIPRoute2RuleIndex,
 		EXP_DisableDNSHijack: true,
 	}
 	if networkManager != nil {
@@ -262,15 +256,8 @@ func (d *systemDevice) UpdateConfiguration(configuration Configuration) error {
 	}
 	if !slices.Equal(previousConfiguration.Address, configuration.Address) ||
 		previousMTU != updatedMTU {
-		oldDevice := d.device
-		readLoopDone := d.readLoopDone
+		d.device.Close()
 		d.device = nil
-		d.reconfiguring = true
-		d.stateAccess.Unlock()
-		oldDevice.Close()
-		<-readLoopDone
-		d.stateAccess.Lock()
-		d.reconfiguring = false
 		return d.startLocked()
 	}
 	return nil
@@ -289,12 +276,8 @@ func (d *systemDevice) WriteInboundBuffers(packetBuffers []*buf.Buffer) error {
 func (d *systemDevice) writeBuffers(packetBuffers []*buf.Buffer) error {
 	d.stateAccess.RLock()
 	tunInterface := d.device
-	reconfiguring := d.reconfiguring
 	d.stateAccess.RUnlock()
 	if tunInterface == nil {
-		if reconfiguring {
-			return nil
-		}
 		return E.New("system device is not ready")
 	}
 	linuxTUN, isLinuxTUN := tunInterface.(tun.LinuxTUN)
@@ -336,12 +319,8 @@ func (d *systemDevice) writeBuffers(packetBuffers []*buf.Buffer) error {
 func (d *systemDevice) writePacket(packet []byte) error {
 	d.stateAccess.RLock()
 	tunInterface := d.device
-	reconfiguring := d.reconfiguring
 	d.stateAccess.RUnlock()
 	if tunInterface == nil {
-		if reconfiguring {
-			return nil
-		}
 		return E.New("system device is not ready")
 	}
 	if tun.PacketOffset == 0 {

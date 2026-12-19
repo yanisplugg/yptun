@@ -6,10 +6,8 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"math/rand"
 	"net"
-	"slices"
 	"strings"
 	"time"
 
@@ -149,15 +147,6 @@ func (c *utlsConnWrapper) ConnectionState() tls.ConnectionState {
 	}
 }
 
-func (c *utlsConnWrapper) HandshakeContext(ctx context.Context) error {
-	err := c.UConn.HandshakeContext(ctx)
-	var echErr *utls.ECHRejectionError
-	if errors.As(err, &echErr) {
-		return &tls.ECHRejectionError{RetryConfigList: echErr.RetryConfigList}
-	}
-	return err
-}
-
 func (c *utlsConnWrapper) Upstream() any {
 	return c.UConn
 }
@@ -181,36 +170,25 @@ func (c *utlsALPNWrapper) HandshakeContext(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		c.Extensions = common.Filter(c.Extensions, func(extension utls.TLSExtension) bool {
-			switch extension := extension.(type) {
-			case *utls.ALPNExtension:
-				extension.AlpnProtocols = c.nextProtocols
-			case *utls.ApplicationSettingsExtension:
-				extension.SupportedProtocols = common.Filter(extension.SupportedProtocols, func(protocol string) bool {
-					return slices.Contains(c.nextProtocols, protocol)
-				})
-				return len(extension.SupportedProtocols) > 0
-			case *utls.ApplicationSettingsExtensionNew:
-				extension.SupportedProtocols = common.Filter(extension.SupportedProtocols, func(protocol string) bool {
-					return slices.Contains(c.nextProtocols, protocol)
-				})
-				return len(extension.SupportedProtocols) > 0
+		for _, extension := range c.Extensions {
+			if alpnExtension, isALPN := extension.(*utls.ALPNExtension); isALPN {
+				alpnExtension.AlpnProtocols = c.nextProtocols
+				err = c.BuildHandshakeState()
+				if err != nil {
+					return err
+				}
+				break
 			}
-			return true
-		})
-		err = c.BuildHandshakeState()
-		if err != nil {
-			return err
 		}
 	}
-	return c.utlsConnWrapper.HandshakeContext(ctx)
+	return c.UConn.HandshakeContext(ctx)
 }
 
 func NewUTLSClient(ctx context.Context, logger logger.ContextLogger, serverAddress string, options option.OutboundTLSOptions) (Config, error) {
-	return newUTLSClient(ctx, logger, serverAddress, options, false, nil, false)
+	return newUTLSClient(ctx, logger, serverAddress, options, false)
 }
 
-func newUTLSClient(ctx context.Context, logger logger.ContextLogger, serverAddress string, options option.OutboundTLSOptions, allowEmptyServerName bool, domainResolver *option.DomainResolveOptions, directResolver bool) (Config, error) {
+func newUTLSClient(ctx context.Context, logger logger.ContextLogger, serverAddress string, options option.OutboundTLSOptions, allowEmptyServerName bool) (Config, error) {
 	var serverName string
 	if options.ServerName != "" {
 		serverName = options.ServerName
@@ -348,7 +326,7 @@ func newUTLSClient(ctx context.Context, logger logger.ContextLogger, serverAddre
 		if options.Reality != nil && options.Reality.Enabled {
 			return nil, E.New("Reality is conflict with ECH")
 		}
-		config, err = parseECHClientConfig(ctx, config.(ECHCapableConfig), options, domainResolver, directResolver)
+		config, err = parseECHClientConfig(ctx, config.(ECHCapableConfig), options)
 		if err != nil {
 			return nil, err
 		}
@@ -376,15 +354,15 @@ func init() {
 	modernFingerprints := []utls.ClientHelloID{
 		utls.HelloChrome_Auto,
 		utls.HelloFirefox_Auto,
+		utls.HelloEdge_Auto,
 		utls.HelloSafari_Auto,
+		utls.HelloIOS_Auto,
 	}
 	randomFingerprint = modernFingerprints[rand.Intn(len(modernFingerprints))]
 
 	weights := utls.DefaultWeights
 	weights.TLSVersMax_Set_VersionTLS13 = 1
 	weights.FirstKeyShare_Set_CurveP256 = 0
-	weights.CurveIDs_Append_X25519 = 1
-	weights.KeyShare_Append_RandomGroups = 1
 	randomizedFingerprint = utls.HelloRandomized
 	randomizedFingerprint.Seed, _ = utls.NewPRNGSeed()
 	randomizedFingerprint.Weights = &weights

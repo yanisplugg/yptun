@@ -76,14 +76,8 @@ func NewRealityServer(ctx context.Context, logger log.ContextLogger, options opt
 	if len(options.CurvePreferences) > 0 {
 		return nil, E.New("curve preferences is unavailable in reality")
 	}
-	if len(options.Certificate) > 0 || options.CertificatePath != "" {
+	if len(options.Certificate) > 0 || options.CertificatePath != "" || len(options.ClientCertificatePublicKeySHA256) > 0 {
 		return nil, E.New("certificate is unavailable in reality")
-	}
-	if tls.ClientAuthType(options.ClientAuthentication) != tls.NoClientCert ||
-		len(options.ClientCertificate) > 0 ||
-		len(options.ClientCertificatePath) > 0 ||
-		len(options.ClientCertificatePublicKeySHA256) > 0 {
-		return nil, E.New("client authentication is unavailable in reality")
 	}
 	if len(options.Key) > 0 || options.KeyPath != "" {
 		return nil, E.New("key is unavailable in reality")

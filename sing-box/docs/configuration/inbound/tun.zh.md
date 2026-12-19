@@ -185,7 +185,9 @@ icon: material/new-box
   ],
   "inet6_route_exclude_address": [
     "fc00::/7"
-  ]
+  ],
+  
+  ... // 监听字段
 }
 ```
 
@@ -263,11 +265,11 @@ TUN 接口上 DNS 的处理方式。
 
 `hijack` 在 `native` 之上额外执行：
 
-*Linux*：本机发往自身接口地址（如 `127.0.0.53` 或本机 LAN 接口 IP）的 DNS 不会被劫持。
+*Linux*：发往本机接口地址（如 `127.0.0.53` 或本机 LAN 接口 IP）的 DNS 不会被劫持。
 
-- 未启用 `auto_redirect` 时：发往直连子网的 53 端口流量也会经由 TUN 路由。其他设备发往本机接口地址的 DNS（如以网关 LAN 接口 IP 作为 DNS 服务器的局域网客户端）不会被劫持。
+- 未启用 `auto_redirect` 时：发往直连子网的 53 端口流量也会经由 TUN 路由。
 - 启用 `auto_redirect` 时：53 端口流量被重定向至
-  [`dns_address`](#dns_address)，包括其他设备发往本机接口地址的 DNS。
+  [`dns_address`](#dns_address)。
 
 *Windows 启用 [`strict_route`](#strict_route) 时*：阻止经由非 TUN 接口的 53 端口流量。
 
@@ -498,8 +500,8 @@ TUN 接口上 DNS 的处理方式。
     将指定规则集中的目标 IP CIDR 规则添加到路由，相当于添加到 `route_address`。
     不匹配的流量将绕过 sing-box 路由。
 
-    请注意，由于无法处理大量路由，它**在 Android 和 Apple 图形客户端上不起作用**，
-    但除此之外，它在所有命令行客户端以及 Linux 和 Windows 图形客户端上都可以正常工作。
+    请注意，由于 Android VpnService 无法处理大量路由（DeadSystemException），
+    因此它**在 Android 图形客户端上不起作用**，但除此之外，它在所有命令行客户端和 Apple 平台上都可以正常工作。
 
 #### route_exclude_address_set
 
@@ -523,8 +525,8 @@ TUN 接口上 DNS 的处理方式。
     将指定规则集中的目标 IP CIDR 规则添加到路由，相当于添加到 `route_exclude_address`。
     匹配的流量将绕过 sing-box 路由。
 
-    请注意，由于无法处理大量路由，它**在 Android 和 Apple 图形客户端上不起作用**，
-    但除此之外，它在所有命令行客户端以及 Linux 和 Windows 图形客户端上都可以正常工作。
+    请注意，由于 Android VpnService 无法处理大量路由（DeadSystemException），
+    因此它**在 Android 图形客户端上不起作用**，但除此之外，它在所有命令行客户端和 Apple 平台上都可以正常工作。
 
 #### endpoint_independent_nat
 
@@ -676,3 +678,7 @@ TCP/IP 栈。
 ### UDP NAT 字段
 
 参阅 [UDP NAT 字段](/zh/configuration/shared/udp-nat/)。
+
+### 监听字段
+
+参阅 [监听字段](/zh/configuration/shared/listen/)。

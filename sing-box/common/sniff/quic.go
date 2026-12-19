@@ -2,7 +2,6 @@ package sniff
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto"
 	"crypto/aes"
@@ -10,7 +9,6 @@ import (
 	"encoding/binary"
 	"io"
 	"os"
-	"slices"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/ja3"
@@ -18,7 +16,6 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing/common/buf"
 	E "github.com/sagernet/sing/common/exceptions"
-	M "github.com/sagernet/sing/common/metadata"
 
 	"golang.org/x/crypto/hkdf"
 )
@@ -86,7 +83,7 @@ func QUICClientHello(ctx context.Context, metadata *adapter.InboundContext, pack
 	}
 
 	hdrLen := int(reader.Size()) - reader.Len()
-	if packetLen > uint64(len(packet)-hdrLen) {
+	if hdrLen+int(packetLen) > len(packet) {
 		return os.ErrInvalid
 	}
 
@@ -283,15 +280,9 @@ func QUICClientHello(ctx context.Context, metadata *adapter.InboundContext, pack
 		fragments = append(fragments, metadata.SniffContext.([]qCryptoFragment)...)
 		metadata.SniffContext = nil
 	}
-	slices.SortFunc(fragments, func(a, b qCryptoFragment) int {
-		return cmp.Compare(a.offset, b.offset)
-	})
 	var frameLen uint64
 	for _, fragment := range fragments {
-		if fragment.offset > frameLen {
-			break
-		}
-		frameLen = max(frameLen, fragment.offset+fragment.length)
+		frameLen += fragment.length
 	}
 	buffer := buf.NewSize(5 + int(frameLen))
 	defer buffer.Release()
@@ -299,15 +290,18 @@ func QUICClientHello(ctx context.Context, metadata *adapter.InboundContext, pack
 	binary.Write(buffer, binary.BigEndian, uint16(0x0303))
 	binary.Write(buffer, binary.BigEndian, uint16(frameLen))
 	var index uint64
-	for _, fragment := range fragments {
-		if fragment.offset > index {
-			break
+	var length int
+find:
+	for {
+		for _, fragment := range fragments {
+			if fragment.offset == index && fragment.length > 0 {
+				buffer.Write(fragment.payload)
+				index = fragment.offset + fragment.length
+				length++
+				continue find
+			}
 		}
-		end := fragment.offset + fragment.length
-		if end > index {
-			buffer.Write(fragment.payload[index-fragment.offset:])
-			index = end
-		}
+		break
 	}
 	metadata.Protocol = C.ProtocolQUIC
 	fingerprint, err := ja3.Compute(buffer.Bytes())
@@ -315,9 +309,7 @@ func QUICClientHello(ctx context.Context, metadata *adapter.InboundContext, pack
 		metadata.SniffContext = fragments
 		return E.Cause1(ErrNeedMoreData, err)
 	}
-	if domain := M.ParseSocksaddrHostPort(fingerprint.ServerName, 0).Fqdn; domain != "" && (domain != metadata.ECHPublicName || !slices.Contains(fingerprint.Extensions, extensionEncryptedClientHello)) {
-		metadata.Domain = domain
-	}
+	metadata.Domain = fingerprint.ServerName
 	for metadata.Client == "" {
 		if len(frameTypeList) == 1 {
 			metadata.Client = C.ClientFirefox

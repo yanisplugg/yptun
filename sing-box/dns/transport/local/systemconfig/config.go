@@ -20,17 +20,16 @@ var defaultServers = []M.Socksaddr{
 }
 
 type Config struct {
-	Servers         []M.Socksaddr
-	Search          []string
-	Ndots           int
-	Timeout         time.Duration
-	Attempts        int
-	Rotate          bool
-	soffset         uint32
-	SingleRequest   bool
-	UseTCP          bool
-	TrustAD         bool
-	SystemdResolved bool
+	Servers       []M.Socksaddr
+	Search        []string
+	Ndots         int
+	Timeout       time.Duration
+	Attempts      int
+	Rotate        bool
+	soffset       uint32
+	SingleRequest bool
+	UseTCP        bool
+	TrustAD       bool
 }
 
 func (c *Config) Equal(other *Config) bool {
@@ -42,8 +41,7 @@ func (c *Config) Equal(other *Config) bool {
 		c.Rotate == other.Rotate &&
 		c.SingleRequest == other.SingleRequest &&
 		c.UseTCP == other.UseTCP &&
-		c.TrustAD == other.TrustAD &&
-		c.SystemdResolved == other.SystemdResolved
+		c.TrustAD == other.TrustAD
 }
 
 func (c *Config) Signature() []string {
@@ -111,9 +109,5 @@ func defaultSearch() []string {
 	if !found || domain == "" {
 		return nil
 	}
-	domain = mDNS.Fqdn(domain)
-	if mDNS.IsSubDomain("local.", domain) {
-		return nil
-	}
-	return []string{domain}
+	return []string{mDNS.Fqdn(domain)}
 }

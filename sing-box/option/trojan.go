@@ -11,7 +11,7 @@ type TrojanInboundOptions struct {
 }
 
 type TrojanUser struct {
-	Name     string `json:"name,omitempty"`
+	Name     string `json:"name"`
 	Password string `json:"password"`
 }
 

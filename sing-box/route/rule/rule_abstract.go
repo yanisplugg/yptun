@@ -73,10 +73,16 @@ func (r *abstractDefaultRule) matchInner(metadata *adapter.InboundContext) bool 
 			return false
 		}
 	}
+	var matched bool
 	if r.ruleSetItem != nil {
-		return r.ruleSetItem.matchWithOuterGroups(metadata, groups)
+		matched = r.ruleSetItem.matchWithOuterGroups(metadata, groups)
+	} else {
+		matched = groups.done()
 	}
-	return groups.done()
+	if matched {
+		metadata.DeferredIPCIDRMatchGroups &^= uint8(groups.satisfied)
+	}
+	return matched
 }
 
 func (r *abstractDefaultRule) evaluateForMerge(metadata *adapter.InboundContext) (ruleGroupMatch, bool) {

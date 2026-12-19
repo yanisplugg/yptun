@@ -294,40 +294,25 @@ func (d *Service) startMeshWithHost(derpServer *derpserver.Server, server *optio
 	} else {
 		hostname = server.Server
 	}
-	var (
-		tlsConfig tls.Config
-		stdConfig *tls.STDConfig
-	)
+	var stdConfig *tls.STDConfig
 	if server.TLS != nil && server.TLS.Enabled {
-		tlsConfig, err = tls.NewClientWithOptions(tls.ClientOptions{
-			Context:        d.ctx,
-			Logger:         d.logger,
-			ServerAddress:  hostname,
-			Options:        *server.TLS,
-			DomainResolver: server.DomainResolver,
-		})
+		tlsConfig, err := tls.NewClient(d.ctx, d.logger, hostname, *server.TLS)
 		if err != nil {
 			return err
 		}
-		if _, isDynamicECH := tlsConfig.(*tls.ECHClientConfig); !isDynamicECH {
-			stdConfig, _ = tlsConfig.STDConfig()
+		stdConfig, err = tlsConfig.STDConfig()
+		if err != nil {
+			return err
 		}
 	}
 	logf := func(format string, args ...any) {
 		d.logger.Debug(F.ToString("mesh(", hostname, "): ", fmt.Sprintf(format, args...)))
 	}
-	meshPort := server.ServerPort
-	if meshPort == 0 && tlsConfig != nil {
-		meshPort = 443
-	}
-	meshAddress := M.ParseSocksaddrHostPort(hostname, meshPort)
 	var meshHost string
-	if meshPort != 0 && (stdConfig == nil || meshPort != 443) {
-		meshHost = meshAddress.String()
-	} else if meshAddress.IsIPv6() {
-		meshHost = "[" + meshAddress.AddrString() + "]"
+	if server.ServerPort == 0 || server.ServerPort == 443 {
+		meshHost = hostname
 	} else {
-		meshHost = meshAddress.AddrString()
+		meshHost = M.ParseSocksaddrHostPort(hostname, server.ServerPort).String()
 	}
 	var serverURL string
 	if stdConfig != nil {
@@ -342,16 +327,9 @@ func (d *Service) startMeshWithHost(derpServer *derpserver.Server, server *optio
 	meshClient.TLSConfig = stdConfig
 	meshClient.MeshKey = derpServer.MeshKey()
 	meshClient.WatchConnectionChanges = true
-	if tlsConfig != nil && stdConfig == nil {
-		tlsDialer := tls.NewDialer(meshDialer, tlsConfig)
-		meshClient.SetURLDialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return tlsDialer.DialTLSContext(ctx, M.ParseSocksaddrHostPort(server.Server, M.ParseSocksaddr(addr).Port))
-		})
-	} else {
-		meshClient.SetURLDialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return meshDialer.DialContext(ctx, network, M.ParseSocksaddrHostPort(server.Server, M.ParseSocksaddr(addr).Port))
-		})
-	}
+	meshClient.SetURLDialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return meshDialer.DialContext(ctx, network, M.ParseSocksaddr(addr))
+	})
 	add := func(m derp.PeerPresentMessage) { derpServer.AddPacketForwarder(m.Key, meshClient) }
 	remove := func(m derp.PeerGoneMessage) { derpServer.RemovePacketForwarder(m.Peer, meshClient) }
 	notifyError := func(err error) { d.logger.Error(err) }
@@ -529,9 +507,8 @@ func (d *Service) loopSTUNPacket(packetConn *net.UDPConn) {
 	}
 }
 
-func (d *Service) References() ([]string, []string) {
-	references := common.FilterNotDefault(common.Map(d.meshWith, func(it *option.DERPMeshOptions) string {
+func (d *Service) References() []string {
+	return common.FilterNotDefault(common.Map(d.meshWith, func(it *option.DERPMeshOptions) string {
 		return it.Detour
 	}))
-	return append(references, d.verifyClientEndpoint...), nil
 }

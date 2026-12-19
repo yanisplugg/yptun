@@ -29,47 +29,40 @@ var (
 
 func enableBridgeForwarding(logger logger.ContextLogger, tunName string, inet4 bool, inet6 bool) []sysctlState {
 	var restore []sysctlState
-	enable := func(path string, prepare func() []sysctlState) {
+	enable := func(path string) bool {
 		content, err := os.ReadFile(path)
 		if err != nil {
 			logger.Debug(E.Cause(err, "read ", path))
-			return
+			return false
 		}
 		value := strings.TrimSpace(string(content))
 		if value == "1" {
-			return
-		}
-		var prepared []sysctlState
-		if prepare != nil {
-			prepared = prepare()
+			return false
 		}
 		err = os.WriteFile(path, []byte("1"), 0o644)
 		if err != nil {
 			logger.Debug(E.Cause(err, "enable ", path))
-			restoreBridgeForwarding(prepared)
-			return
+			return false
 		}
 		restore = append(restore, sysctlState{name: path, value: value})
-		restore = append(restore, prepared...)
+		return true
 	}
 	if inet4 {
-		enable("/proc/sys/net/ipv4/ip_forward", nil)
+		enable("/proc/sys/net/ipv4/ip_forward")
 	}
 	if inet6 {
-		enable("/proc/sys/net/ipv6/conf/all/forwarding", func() []sysctlState {
-			return overruleAcceptRA(logger)
-		})
+		if enable("/proc/sys/net/ipv6/conf/all/forwarding") {
+			restore = append(restore, overruleAcceptRA(logger)...)
+		}
 	}
 	_ = os.WriteFile("/proc/sys/net/ipv4/conf/"+tunName+"/rp_filter", []byte("2"), 0o644)
 	return restore
 }
 
-// Writing conf/all/forwarding=1 purges RA-learned default routes on every
-// interface whose accept_ra is not 2 (rt6_purge_dflt_routers) and copies
-// forwarding=1 to conf/default and every existing interface
-// (addrconf_fixup_forwarding), after which ipv6_accept_ra() requires
-// accept_ra=2; raise interfaces left at the host default of 1 beforehand so
-// SLAAC default routes (e.g. on PPPoE WANs) survive.
+// Writing conf/all/forwarding copies forwarding=1 to conf/default and to every
+// existing interface (addrconf_fixup_forwarding), and ipv6_accept_ra() then
+// requires accept_ra=2 on a forwarding interface; raise interfaces left at the
+// host default of 1 so SLAAC (e.g. on PPPoE WANs) survives forwarding.
 // conf/default is included so interfaces created afterwards inherit 2.
 func overruleAcceptRA(logger logger.ContextLogger) []sysctlState {
 	var restore []sysctlState

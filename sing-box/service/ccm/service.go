@@ -591,9 +591,9 @@ func (s *Service) handleResponseWithTracking(writer http.ResponseWriter, respons
 	}
 }
 
-func (s *Service) References() ([]string, []string) {
+func (s *Service) References() []string {
 	if s.detour == "" {
-		return nil, nil
+		return nil
 	}
-	return []string{s.detour}, nil
+	return []string{s.detour}
 }
