@@ -1483,7 +1483,7 @@ class DesktopVpnManager private constructor(
     }
 
     private suspend fun stopDesktopMode(finalStatus: Boolean) {
-        if (_status.value is VpnStatus.Disconnected && process == null && tunProcess == null) {
+        if (_status.value is VpnStatus.Disconnected && process == null && tunProcess == null && httpProxyBridge == null && adMitmProxy == null && engineLocation == null) {
             return
         }
 
