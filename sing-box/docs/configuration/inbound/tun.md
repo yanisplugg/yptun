@@ -183,9 +183,7 @@ icon: material/new-box
   ],
   "inet6_route_exclude_address": [
     "fc00::/7"
-  ],
-  ...
-  // Listen Fields
+  ]
 }
 ```
 
@@ -261,13 +259,16 @@ How DNS is handled on the TUN interface.
 
 `hijack` adds the following on top of `native`:
 
-*On Linux*: DNS sent to addresses on the host's own interfaces (such as
-`127.0.0.53` or the host's LAN-side IP) is not hijacked.
+*On Linux*: DNS sent by the host itself to addresses on its own interfaces
+(such as `127.0.0.53` or the host's LAN-side IP) is not hijacked.
 
 - Without `auto_redirect`, port 53 traffic to directly-attached subnets is
-  also routed through the TUN.
+  also routed through the TUN. DNS sent by other devices to addresses on the
+  host's interfaces (such as LAN clients using the gateway's LAN-side IP as
+  their DNS server) is not hijacked.
 - With `auto_redirect`, port 53 traffic is redirected to
-  [`dns_address`](#dns_address).
+  [`dns_address`](#dns_address), including DNS sent by other devices to
+  addresses on the host's interfaces.
 
 *On Windows with [`strict_route`](#strict_route)*: port 53 traffic going
 through interfaces other than the TUN is blocked.
@@ -514,9 +515,9 @@ Exclude custom routes when `auto_route` is enabled.
     Add the destination IP CIDR rules in the specified rule-sets to routes, equivalent to adding to `route_address`.
     Unmatched traffic will bypass the sing-box routes.
 
-    Note that it **doesn't work on the Android graphical client** due to
-    the Android VpnService not being able to handle a large number of routes (DeadSystemException),
-    but otherwise it works fine on all command line clients and Apple platforms.
+    Note that it **doesn't work on the Android and Apple graphical clients**
+    as they cannot handle a large number of routes,
+    but otherwise it works fine on all command line clients and the Linux and Windows graphical clients.
 
 #### route_exclude_address_set
 
@@ -538,9 +539,9 @@ Exclude custom routes when `auto_route` is enabled.
     Add the destination IP CIDR rules in the specified rule-sets to routes, equivalent to adding to `route_exclude_address`.
     Matched traffic will bypass the sing-box routes.
 
-    Note that it **doesn't work on the Android graphical client** due to
-    the Android VpnService not being able to handle a large number of routes (DeadSystemException),
-    but otherwise it works fine on all command line clients and Apple platforms.
+    Note that it **doesn't work on the Android and Apple graphical clients**
+    as they cannot handle a large number of routes,
+    but otherwise it works fine on all command line clients and the Linux and Windows graphical clients.
 
 #### endpoint_independent_nat
 
@@ -693,7 +694,3 @@ Hostnames that use the HTTP proxy.
 ### UDP NAT Fields
 
 See [UDP NAT Fields](/configuration/shared/udp-nat/) for details.
-
-### Listen Fields
-
-See [Listen Fields](/configuration/shared/listen/) for details.
