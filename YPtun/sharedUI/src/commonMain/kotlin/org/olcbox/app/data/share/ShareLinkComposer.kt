@@ -90,6 +90,8 @@ object ShareLinkComposer {
             if (p.alpn.isNotEmpty()) add("alpn" to p.alpn.joinToString(","))
             if (p.hy2Obfs.isNotBlank()) add("obfs" to p.hy2Obfs)
             if (p.hy2ObfsPassword.isNotBlank()) add("obfs-password" to p.hy2ObfsPassword)
+            if (p.hy2ObfsMinPacketSize > 0) add("minPacketSize" to p.hy2ObfsMinPacketSize.toString())
+            if (p.hy2ObfsMaxPacketSize > 0) add("maxPacketSize" to p.hy2ObfsMaxPacketSize.toString())
             if (p.hy2Ports.isNotBlank()) add("mport" to p.hy2Ports)
             if (p.hy2UpMbps > 0) add("up" to p.hy2UpMbps.toString())
             if (p.hy2DownMbps > 0) add("down" to p.hy2DownMbps.toString())
