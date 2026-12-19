@@ -39,6 +39,9 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -91,6 +94,7 @@ import org.olcbox.app.data.model.CustomGroup
 import org.olcbox.app.data.model.EngineType
 import org.olcbox.app.data.model.RoutingRules
 import org.olcbox.app.ui.features.home.components.folderMemberKey
+import org.olcbox.app.ui.features.home.components.subscriptionGroupKey
 import org.olcbox.app.ui.components.StartButton
 import org.olcbox.app.ui.i18n.LocalStrings
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
@@ -783,6 +787,7 @@ fun HomeScreen(
                 wideLayout = wideLayout,
                 scrollState = scrollState,
                 isVpnConnected = state.isVpnConnected,
+                connectedSinceEpochMs = state.connectedSinceEpochMs,
                 isVpnLoading = state.isVpnLoading,
                 requiresSetup = requiresSetup,
                 primaryActionLabel = primaryActionLabel,
@@ -802,6 +807,11 @@ fun HomeScreen(
                 onRoutingRulesChanged = onRoutingRulesChanged,
                 locations = locations,
                 selectedLocationId = locationViewModel.selectedLocationId,
+                customGroups = customGroups,
+                collapsedGroups = collapsedGroups,
+                pinnedGroups = pinnedGroups,
+                onToggleGroupCollapsed = onToggleGroupCollapsed,
+                onToggleFolderCollapsed = onToggleFolderCollapsed,
                 onLocationSelected = { id ->
                     locationViewModel.selectLocation(id) {
                         viewModel.loadCurrentConfig()
@@ -1499,6 +1509,7 @@ private fun SimpleModeContent(
     wideLayout: Boolean,
     scrollState: LazyListState,
     isVpnConnected: Boolean,
+    connectedSinceEpochMs: Long,
     isVpnLoading: Boolean,
     requiresSetup: Boolean,
     primaryActionLabel: String,
@@ -1510,11 +1521,22 @@ private fun SimpleModeContent(
     onRoutingRulesChanged: ((RoutingRules) -> Unit)?,
     locations: List<org.olcbox.app.ui.features.locations.LocationItem>,
     selectedLocationId: String?,
+    customGroups: List<CustomGroup>,
+    collapsedGroups: Set<String>,
+    pinnedGroups: List<String>,
+    onToggleGroupCollapsed: (String) -> Unit,
+    onToggleFolderCollapsed: (String) -> Unit,
     onLocationSelected: (String) -> Unit
 ) {
     val s = LocalStrings.current
 
     fun androidx.compose.foundation.lazy.LazyListScope.controlItems() {
+        item(key = "simple-connection-timer") {
+            ConnectionTimer(
+                isConnected = isVpnConnected,
+                connectedSinceEpochMs = connectedSinceEpochMs,
+            )
+        }
         item(key = "simple-start-button") {
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 StartButton(
@@ -1603,6 +1625,39 @@ private fun SimpleModeContent(
         }
     }
 
+    fun simpleSubTitle(item: org.olcbox.app.ui.features.locations.LocationItem): String {
+        val sub = item.metadata?.subscription
+        return sub?.customName?.takeIf { it.isNotBlank() }
+            ?: sub?.name?.takeIf { it.isNotBlank() }
+            ?: item.subscriptionUrl?.substringAfter("://")?.substringBefore("/")?.takeIf { it.isNotBlank() }
+            ?: s.simpleModeServersTitle
+    }
+
+    val folderSubKeys = customGroups.flatMap { f ->
+        f.members.filter { it.startsWith(CustomGroup.MEMBER_SUB_PREFIX) }
+            .map { it.removePrefix(CustomGroup.MEMBER_SUB_PREFIX) }
+    }.toSet()
+    val folderLocIds = customGroups.flatMap { f ->
+        f.members.filter { it.startsWith(CustomGroup.MEMBER_LOC_PREFIX) }
+            .map { it.removePrefix(CustomGroup.MEMBER_LOC_PREFIX) }
+    }.toSet()
+
+    val (subscriptionLocations, allCustomLocations) = locations.partition { !it.subscriptionUrl.isNullOrBlank() }
+    val subscriptionGroups = subscriptionLocations
+        .filter { it.subscriptionGroupKey() !in folderSubKeys }
+        .groupBy { it.subscriptionGroupKey() }
+        .values
+        .toList()
+        .sortedBy { g ->
+            val key = g.firstOrNull()?.subscriptionGroupKey()
+            val pinIdx = pinnedGroups.indexOf(key)
+            if (pinIdx >= 0) pinIdx else Int.MAX_VALUE
+        }
+    val ungroupedCustom = allCustomLocations.filter { it.storageId !in folderLocIds }
+    val orderedFolders = customGroups.sortedByDescending { it.pinned }
+    val locsById = locations.associateBy { it.storageId }
+    val subsByKey = subscriptionLocations.groupBy { it.subscriptionGroupKey() }
+
     fun androidx.compose.foundation.lazy.LazyListScope.serverItems() {
         item(key = "simple-servers-header") {
             Text(
@@ -1621,50 +1676,88 @@ private fun SimpleModeContent(
                 }
             }
         } else {
-            items(locations, key = { "simple-" + it.storageId }) { loc ->
-                val selected = loc.storageId == selectedLocationId
-                val title = loc.fullName.ifBlank { loc.storageId }
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onLocationSelected(loc.storageId) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    border = if (selected) {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
-                    } else {
-                        null
+            orderedFolders.forEach { folder ->
+                val folderItems = folder.members.flatMap { member ->
+                    when {
+                        member.startsWith(CustomGroup.MEMBER_SUB_PREFIX) ->
+                            subsByKey[member.removePrefix(CustomGroup.MEMBER_SUB_PREFIX)].orEmpty()
+                        member.startsWith(CustomGroup.MEMBER_LOC_PREFIX) ->
+                            listOfNotNull(locsById[member.removePrefix(CustomGroup.MEMBER_LOC_PREFIX)])
+                        else -> emptyList()
                     }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                }
+                if (folderItems.isNotEmpty()) {
+                    item(key = "simple-folder-") {
+                        SimpleGroupHeader(
+                            title = folder.name,
+                            isFolder = true,
+                            collapsed = folder.collapsed,
+                            onClick = { onToggleFolderCollapsed(folder.id) }
                         )
-                        Icon(
-                            imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                            contentDescription = null,
-                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                    }
+                    if (!folder.collapsed) {
+                        val (fSubs, fLocs) = folderItems.partition { !it.subscriptionUrl.isNullOrBlank() }
+                        fSubs.groupBy { it.subscriptionGroupKey() }.values.forEach { subGroup ->
+                            val gKey = subGroup.first().subscriptionGroupKey()
+                            val gCollapsed = gKey in collapsedGroups
+                            item(key = "simple-fsub--") {
+                                SimpleGroupHeader(
+                                    title = simpleSubTitle(subGroup.first()),
+                                    isFolder = false,
+                                    collapsed = gCollapsed,
+                                    indent = true,
+                                    onClick = { onToggleGroupCollapsed(gKey) }
+                                )
+                            }
+                            if (!gCollapsed) {
+                                items(subGroup, key = { "simple-floc--" }) { loc ->
+                                    SimpleLocationRow(
+                                        loc = loc,
+                                        selected = loc.storageId == selectedLocationId,
+                                        onClick = { onLocationSelected(loc.storageId) }
+                                    )
+                                }
+                            }
+                        }
+                        items(fLocs, key = { "simple-floc--" }) { loc ->
+                            SimpleLocationRow(
+                                loc = loc,
+                                selected = loc.storageId == selectedLocationId,
+                                onClick = { onLocationSelected(loc.storageId) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            subscriptionGroups.forEach { group ->
+                val gKey = group.first().subscriptionGroupKey()
+                val gCollapsed = gKey in collapsedGroups
+                item(key = "simple-sub-") {
+                    SimpleGroupHeader(
+                        title = simpleSubTitle(group.first()),
+                        isFolder = false,
+                        collapsed = gCollapsed,
+                        onClick = { onToggleGroupCollapsed(gKey) }
+                    )
+                }
+                if (!gCollapsed) {
+                    items(group, key = { "simple-subloc-" }) { loc ->
+                        SimpleLocationRow(
+                            loc = loc,
+                            selected = loc.storageId == selectedLocationId,
+                            onClick = { onLocationSelected(loc.storageId) }
                         )
                     }
                 }
+            }
+
+            items(ungroupedCustom, key = { "simple-custom-" }) { loc ->
+                SimpleLocationRow(
+                    loc = loc,
+                    selected = loc.storageId == selectedLocationId,
+                    onClick = { onLocationSelected(loc.storageId) }
+                )
             }
         }
         item(key = "simple-bottom-spacer") {
@@ -1717,6 +1810,119 @@ private fun SimpleModeContent(
         ) {
             controlItems()
             serverItems()
+        }
+    }
+}
+@Composable
+private fun SimpleGroupHeader(
+    title: String,
+    isFolder: Boolean,
+    collapsed: Boolean,
+    indent: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = if (indent) 12.dp else 0.dp, top = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+        ) {
+            if (isFolder) {
+                Icon(
+                    imageVector = Icons.Outlined.Folder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = if (collapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SimpleLocationRow(
+    loc: org.olcbox.app.ui.features.locations.LocationItem,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val metadata = loc.metadata
+    val rawName = metadata?.name?.takeIf { it.isNotBlank() } ?: loc.fullName
+    val fallbackIcon = metadata?.icon?.takeIf { it.isNotBlank() }
+        ?: metadata?.subscription?.icon?.takeIf { it.isNotBlank() }
+        ?: ""
+    val (emoji, parsedName) = org.olcbox.app.util.parseEmojiAndName(rawName, fallbackIcon)
+    val title = parsedName.ifBlank { loc.config?.displayName().orEmpty() }.ifBlank { loc.storageId }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = if (selected) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+        } else {
+            null
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            if (emoji.isNotEmpty()) {
+                Text(
+                    text = emoji,
+                    fontSize = 20.sp,
+                    fontFamily = org.olcbox.app.ui.theme.emojiFontFamily()
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 12.dp)
+            )
+            Icon(
+                imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
