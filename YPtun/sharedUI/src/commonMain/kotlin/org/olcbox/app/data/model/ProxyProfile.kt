@@ -181,6 +181,10 @@ data class ProxyProfile(
     val hy2Obfs: String = "",
     @SerialName("hy2_obfs_password")
     val hy2ObfsPassword: String = "",
+    @SerialName("hy2_obfs_min_packet_size")
+    val hy2ObfsMinPacketSize: Int = 0,
+    @SerialName("hy2_obfs_max_packet_size")
+    val hy2ObfsMaxPacketSize: Int = 0,
     @SerialName("hy2_up_mbps")
     val hy2UpMbps: Int = 0,
     @SerialName("hy2_down_mbps")

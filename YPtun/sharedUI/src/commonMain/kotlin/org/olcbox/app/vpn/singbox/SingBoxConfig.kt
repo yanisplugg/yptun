@@ -1097,10 +1097,25 @@ object SingBoxConfig {
                     put("password", profile.password)
                     if (profile.hy2UpMbps > 0) put("up_mbps", profile.hy2UpMbps)
                     if (profile.hy2DownMbps > 0) put("down_mbps", profile.hy2DownMbps)
-                    if (profile.hy2Obfs == "salamander" && profile.hy2ObfsPassword.isNotBlank()) {
-                        putJsonObject("obfs") {
-                            put("type", "salamander")
-                            put("password", profile.hy2ObfsPassword)
+                    val obfsType = profile.hy2Obfs.trim().lowercase()
+                    when (obfsType) {
+                        "salamander" -> if (profile.hy2ObfsPassword.isNotBlank()) {
+                            putJsonObject("obfs") {
+                                put("type", "salamander")
+                                put("password", profile.hy2ObfsPassword)
+                            }
+                        }
+                        "gecko" -> putJsonObject("obfs") {
+                            put("type", "gecko")
+                            if (profile.hy2ObfsPassword.isNotBlank()) {
+                                put("password", profile.hy2ObfsPassword)
+                            }
+                            if (profile.hy2ObfsMinPacketSize > 0) {
+                                put("min_packet_size", profile.hy2ObfsMinPacketSize)
+                            }
+                            if (profile.hy2ObfsMaxPacketSize > 0) {
+                                put("max_packet_size", profile.hy2ObfsMaxPacketSize)
+                            }
                         }
                     }
                     // Port hopping: link `mport=443-2000,5000` → sing-box `server_ports` ranges
