@@ -12,6 +12,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.SpaceDashboard
+import androidx.compose.material.icons.filled.SpaceDashboard
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PowerSettingsNew
@@ -25,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -114,36 +117,57 @@ fun HomeScreenAppBar(
                 val simpleLabel = org.olcbox.app.ui.i18n.LocalStrings.current.simpleModeShort
                 val tint = if (simpleMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 val labelColor = if (simpleMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                val bgModifier = if (simpleMode) {
-                    Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                if (onExitClick != null) {
+                    val bgModifier = if (simpleMode) {
+                        Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                    } else {
+                        Modifier
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .then(bgModifier)
+                            .clickable(onClick = onToggleSimpleMode)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Dashboard,
+                            contentDescription = simpleLabel,
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = simpleLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                lineHeight = 11.sp
+                            ),
+                            color = labelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 } else {
-                    Modifier
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .then(bgModifier)
-                        .clickable(onClick = onToggleSimpleMode)
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Dashboard,
-                        contentDescription = simpleLabel,
-                        tint = tint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = simpleLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 11.sp
-                        ),
-                        color = labelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    IconButton(
+                        onClick = onToggleSimpleMode,
+                        colors = if (simpleMode) {
+                            IconButtonDefaults.iconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            IconButtonDefaults.iconButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (simpleMode) Icons.Filled.SpaceDashboard else Icons.Outlined.SpaceDashboard,
+                            contentDescription = simpleLabel
+                        )
+                    }
                 }
             }
             if (onExitClick != null) {
