@@ -1019,6 +1019,7 @@ private fun runApp(args: Array<String>) = application {
             val homeState by dependencies.homeViewModel.state.collectAsState()
             val socksProxySettings by dependencies.vpnManager.socksProxySettings.collectAsState()
             val mainConnectionMode by dependencies.settings.connectionMode.collectAsState()
+            val mainRouting by dependencies.settings.routing.collectAsState()
             // Drives the locations list exactly like AndroidMainScreen: collapsed/pinned/ping-sorted
             // subscription groups, folders, two-column layout, the "Авто" button… Without it the
             // desktop list silently ran on the parameter defaults (nothing ever collapsed).
@@ -1297,6 +1298,25 @@ private fun runApp(args: Array<String>) = application {
                             if (it.id == id) it.copy(collapsed = !it.collapsed) else it
                         }
                         dependencies.settings.setAppBehavior(appBehavior.copy(customGroups = updated))
+                    },
+                    isTunnelMode = mainConnectionMode == org.olcbox.app.vpn.AndroidConnectionMode.Tun,
+                    onSelectTunnelMode = { tunnel ->
+                        val mode = if (tunnel) org.olcbox.app.vpn.AndroidConnectionMode.Tun else org.olcbox.app.vpn.AndroidConnectionMode.Proxy
+                        if (needsElevationFor(mode)) {
+                            tunElevationPrompt = true
+                        } else {
+                            dependencies.settings.selectConnectionMode(mode)
+                            if (homeState.isVpnConnected || homeState.isVpnLoading) {
+                                dependencies.homeViewModel.restartVpnIfRunning()
+                            }
+                        }
+                    },
+                    routingRules = mainRouting,
+                    onRoutingRulesChanged = { rules ->
+                        dependencies.settings.setRouting(rules)
+                        if (homeState.isVpnConnected || homeState.isVpnLoading) {
+                            dependencies.homeViewModel.restartVpnIfRunning()
+                        }
                     },
                     wideLayout = isWideWindow,
                     extraConnectContent = {

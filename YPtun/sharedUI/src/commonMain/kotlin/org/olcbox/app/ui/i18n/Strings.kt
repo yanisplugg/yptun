@@ -102,6 +102,12 @@ interface Strings {
     val subscriptionJsonCopied: String
     val subscriptionJsonEmpty: String
     val exitApp: String
+    val simpleModeShort: String
+    val simpleModeTunnel: String
+    val simpleModeProxy: String
+    val simpleModeRuNoAds: String
+    val simpleModeRuWithAds: String
+    val simpleModeServersTitle: String
     val visitSubscriptionPage: String
     // VPS installer SSH auth (password vs key).
     val sshAuthUseKey: String
@@ -1044,6 +1050,12 @@ object RuStrings : Strings {
     override val subscriptionJsonCopied = "JSON скопирован ✓"
     override val subscriptionJsonEmpty = "Нечего копировать: серверы подписки нельзя выразить в JSON"
     override val exitApp = "Выход"
+    override val simpleModeShort = "Простой"
+    override val simpleModeTunnel = "Туннель"
+    override val simpleModeProxy = "Прокси"
+    override val simpleModeRuNoAds = "РФ без рекламы"
+    override val simpleModeRuWithAds = "РФ с рекламой"
+    override val simpleModeServersTitle = "Серверы"
     override val visitSubscriptionPage = "Посетить страницу подписки"
     override val sshAuthUseKey = "Вход по SSH-ключу"
     override val sshPasswordLabel = "Пароль SSH"
@@ -1943,6 +1955,12 @@ object EnStrings : Strings {
     override val subscriptionJsonCopied = "JSON copied ✓"
     override val subscriptionJsonEmpty = "Nothing to copy: the subscription servers cannot be expressed as JSON"
     override val exitApp = "Quit"
+    override val simpleModeShort = "Simple"
+    override val simpleModeTunnel = "Tunnel"
+    override val simpleModeProxy = "Proxy"
+    override val simpleModeRuNoAds = "RU no ads"
+    override val simpleModeRuWithAds = "RU with ads"
+    override val simpleModeServersTitle = "Servers"
     override val visitSubscriptionPage = "Visit subscription page"
     override val sshAuthUseKey = "Sign in with SSH key"
     override val sshPasswordLabel = "SSH password"
@@ -2836,6 +2854,12 @@ object FaStrings : Strings {
     override val subscriptionJsonCopied = "JSON کپی شد ✓"
     override val subscriptionJsonEmpty = "چیزی برای کپی نیست: سرورهای اشتراک را نمی‌توان به JSON تبدیل کرد"
     override val exitApp = "خروج"
+    override val simpleModeShort = "ساده"
+    override val simpleModeTunnel = "تونل"
+    override val simpleModeProxy = "پروکسی"
+    override val simpleModeRuNoAds = "روسیه بدون تبلیغ"
+    override val simpleModeRuWithAds = "روسیه با تبلیغ"
+    override val simpleModeServersTitle = "سرورها"
     override val visitSubscriptionPage = "مشاهده صفحه اشتراک"
     override val sshAuthUseKey = "ورود با کلید SSH"
     override val sshPasswordLabel = "رمز SSH"
@@ -3735,6 +3759,12 @@ object ZhStrings : Strings {
     override val subscriptionJsonCopied = "JSON 已复制 ✓"
     override val subscriptionJsonEmpty = "无可复制内容：订阅服务器无法表示为 JSON"
     override val exitApp = "退出"
+    override val simpleModeShort = "极简"
+    override val simpleModeTunnel = "隧道"
+    override val simpleModeProxy = "代理"
+    override val simpleModeRuNoAds = "俄罗斯无广告"
+    override val simpleModeRuWithAds = "俄罗斯有广告"
+    override val simpleModeServersTitle = "服务器"
     override val visitSubscriptionPage = "打开订阅页面"
     override val sshAuthUseKey = "使用 SSH 密钥登录"
     override val sshPasswordLabel = "SSH 密码"

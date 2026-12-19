@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.ui.draw.clip
@@ -39,7 +41,9 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -58,6 +62,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -81,6 +89,7 @@ import kotlin.time.TimeSource
 import org.olcbox.app.data.model.AppBehaviorSettings
 import org.olcbox.app.data.model.CustomGroup
 import org.olcbox.app.data.model.EngineType
+import org.olcbox.app.data.model.RoutingRules
 import org.olcbox.app.ui.features.home.components.folderMemberKey
 import org.olcbox.app.ui.components.StartButton
 import org.olcbox.app.ui.i18n.LocalStrings
@@ -174,7 +183,11 @@ fun HomeScreen(
     appBehavior: AppBehaviorSettings? = null,
     onAppBehaviorChanged: (AppBehaviorSettings) -> Unit = {},
     // Share a subscription (QR / link) from its sheet; null hides «Поделиться» there.
-    onShareSubscriptionRequested: ((url: String) -> Unit)? = null
+    onShareSubscriptionRequested: ((url: String) -> Unit)? = null,
+    isTunnelMode: Boolean? = null,
+    onSelectTunnelMode: ((Boolean) -> Unit)? = null,
+    routingRules: RoutingRules? = null,
+    onRoutingRulesChanged: ((RoutingRules) -> Unit)? = null
 ) {
     var isLogsSheetOpen by remember { mutableStateOf(false) }
     var isListViewSheetOpen by remember { mutableStateOf(false) }
@@ -481,7 +494,11 @@ fun HomeScreen(
                     { isListViewSheetOpen = true }
                 } else null,
                 onCreateGroupClick = { folderDialog = FolderDialog.Create(emptyList()) },
-                onExitClick = onExitClick
+                onExitClick = onExitClick,
+                simpleMode = appBehavior?.simpleMode == true,
+                onToggleSimpleMode = if (appBehavior != null) {
+                    { onAppBehaviorChanged(appBehavior.copy(simpleMode = !appBehavior.simpleMode)) }
+                } else null
             )
         },
         bottomBar = {
@@ -760,7 +777,39 @@ fun HomeScreen(
             }
         }
 
-        androidx.compose.runtime.CompositionLocalProvider(
+        if (appBehavior?.simpleMode == true) {
+            SimpleModeContent(
+                innerPadding = innerPadding,
+                wideLayout = wideLayout,
+                scrollState = scrollState,
+                isVpnConnected = state.isVpnConnected,
+                isVpnLoading = state.isVpnLoading,
+                requiresSetup = requiresSetup,
+                primaryActionLabel = primaryActionLabel,
+                onToggleConnect = {
+                    if (needsVkLink) {
+                        vkPromptOpen = true
+                    } else if (requiresSetup) {
+                        isAddSheetOpen = true
+                    } else {
+                        onToggleClick()
+                    }
+                },
+                onAddConfigClick = { isAddSheetOpen = true },
+                isTunnelMode = isTunnelMode,
+                onSelectTunnelMode = onSelectTunnelMode,
+                routingRules = routingRules,
+                onRoutingRulesChanged = onRoutingRulesChanged,
+                locations = locations,
+                selectedLocationId = locationViewModel.selectedLocationId,
+                onLocationSelected = { id ->
+                    locationViewModel.selectLocation(id) {
+                        viewModel.loadCurrentConfig()
+                        viewModel.restartVpnIfRunning()
+                    }
+                }
+            )
+        } else androidx.compose.runtime.CompositionLocalProvider(
             org.olcbox.app.ui.features.locations.components.LocalPingControls provides pingControls
         ) {
         if (wideLayout) {
@@ -1440,5 +1489,234 @@ private fun SubscriptionsRefreshRow(text: String, onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Medium
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SimpleModeContent(
+    innerPadding: androidx.compose.foundation.layout.PaddingValues,
+    wideLayout: Boolean,
+    scrollState: LazyListState,
+    isVpnConnected: Boolean,
+    isVpnLoading: Boolean,
+    requiresSetup: Boolean,
+    primaryActionLabel: String,
+    onToggleConnect: () -> Unit,
+    onAddConfigClick: () -> Unit,
+    isTunnelMode: Boolean?,
+    onSelectTunnelMode: ((Boolean) -> Unit)?,
+    routingRules: RoutingRules?,
+    onRoutingRulesChanged: ((RoutingRules) -> Unit)?,
+    locations: List<org.olcbox.app.ui.features.locations.LocationItem>,
+    selectedLocationId: String?,
+    onLocationSelected: (String) -> Unit
+) {
+    val s = LocalStrings.current
+
+    fun androidx.compose.foundation.lazy.LazyListScope.controlItems() {
+        item(key = "simple-start-button") {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                StartButton(
+                    isActive = isVpnConnected,
+                    isLoading = isVpnLoading,
+                    requiresSetup = requiresSetup,
+                    label = primaryActionLabel,
+                    enabled = true,
+                    onClick = onToggleConnect
+                )
+            }
+        }
+        item(key = "simple-status") {
+            Text(
+                text = when {
+                    isVpnConnected -> s.notifConnected
+                    isVpnLoading -> s.notifConnecting
+                    else -> s.widgetDisconnected
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isVpnConnected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (isTunnelMode != null && onSelectTunnelMode != null) {
+            item(key = "simple-mode-switch") {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()
+                    ) {
+                        SegmentedButton(
+                            selected = isTunnelMode,
+                            onClick = { if (!isTunnelMode) onSelectTunnelMode(true) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            label = { Text(s.simpleModeTunnel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        SegmentedButton(
+                            selected = !isTunnelMode,
+                            onClick = { if (isTunnelMode) onSelectTunnelMode(false) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            label = { Text(s.simpleModeProxy, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            }
+        }
+        if (routingRules != null && onRoutingRulesChanged != null) {
+            item(key = "simple-ru-ads-switch") {
+                val ruNoAds = routingRules.blockAds
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()
+                    ) {
+                        SegmentedButton(
+                            selected = ruNoAds,
+                            onClick = {
+                                onRoutingRulesChanged(
+                                    routingRules.copy(
+                                        bypassRussia = true,
+                                        blockAds = true,
+                                        blockAdsDirect = true
+                                    )
+                                )
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            label = { Text(s.simpleModeRuNoAds, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        SegmentedButton(
+                            selected = !ruNoAds,
+                            onClick = {
+                                onRoutingRulesChanged(
+                                    routingRules.copy(
+                                        bypassRussia = true,
+                                        blockAds = false
+                                    )
+                                )
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            label = { Text(s.simpleModeRuWithAds, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun androidx.compose.foundation.lazy.LazyListScope.serverItems() {
+        item(key = "simple-servers-header") {
+            Text(
+                text = s.simpleModeServersTitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)
+            )
+        }
+        if (locations.isEmpty()) {
+            item(key = "simple-servers-empty") {
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    Button(onClick = onAddConfigClick) {
+                        Text(s.addConnection)
+                    }
+                }
+            }
+        } else {
+            items(locations, key = { "simple-" + it.storageId }) { loc ->
+                val selected = loc.storageId == selectedLocationId
+                val title = loc.fullName.ifBlank { loc.storageId }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onLocationSelected(loc.storageId) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    border = if (selected) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f))
+                    } else {
+                        null
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                        )
+                        Icon(
+                            imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "simple-bottom-spacer") {
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+
+    if (wideLayout) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .fillMaxHeight()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
+            ) {
+                controlItems()
+            }
+            Box(
+                modifier = Modifier.weight(1.15f).fillMaxHeight(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LazyColumn(
+                    state = scrollState,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxHeight()
+                        .padding(start = 8.dp, end = 24.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    serverItems()
+                }
+            }
+        }
+    } else {
+        LazyColumn(
+            state = scrollState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            controlItems()
+            serverItems()
+        }
     }
 }
