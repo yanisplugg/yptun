@@ -1,5 +1,6 @@
 package org.olcbox.app.ui.features.home.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
@@ -55,7 +57,9 @@ fun HomeScreenAppBar(
     onListViewClick: (() -> Unit)? = null,
     onCreateGroupClick: (() -> Unit)? = null,
     // Desktop only: a way out of the app from the main window (the tray menu can be unavailable).
-    onExitClick: (() -> Unit)? = null
+    onExitClick: (() -> Unit)? = null,
+    simpleMode: Boolean = false,
+    onToggleSimpleMode: (() -> Unit)? = null
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
     CenterAlignedTopAppBar(
@@ -67,40 +71,80 @@ fun HomeScreenAppBar(
             )
         },
         navigationIcon = {
-            if (showAppSettingsButton) {
-                IconButton(onClick = onAppSettingsClick) {
-                    Icon(
-                        imageVector = Icons.Outlined.Settings,
-                        contentDescription = "Application settings",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            } else {
-                IconButton(onClick = onHistoryClick) {
-                    Icon(
-                        imageVector = Icons.Outlined.History,
-                        contentDescription = "History",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+            if (!simpleMode) {
+                if (showAppSettingsButton) {
+                    IconButton(onClick = onAppSettingsClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Application settings",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                } else {
+                    IconButton(onClick = onHistoryClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = "History",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         },
         actions = {
-            if (showSplitTunnelingButton) {
-                IconButton(onClick = onSplitTunnelingClick) {
+            if (!simpleMode) {
+                if (showSplitTunnelingButton) {
+                    IconButton(onClick = onSplitTunnelingClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Shield,
+                            contentDescription = "Split tunneling",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                IconButton(onClick = onAddClick) {
                     Icon(
-                        imageVector = Icons.Outlined.Shield,
-                        contentDescription = "Split tunneling",
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = "Add configuration",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
-            IconButton(onClick = onAddClick) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = "Add configuration",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+            if (onToggleSimpleMode != null) {
+                val simpleLabel = org.olcbox.app.ui.i18n.LocalStrings.current.simpleModeShort
+                val tint = if (simpleMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                val labelColor = if (simpleMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                val bgModifier = if (simpleMode) {
+                    Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                } else {
+                    Modifier
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(bgModifier)
+                        .clickable(onClick = onToggleSimpleMode)
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Dashboard,
+                        contentDescription = simpleLabel,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = simpleLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 11.sp
+                        ),
+                        color = labelColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (onExitClick != null) {
                 val exitLabel = org.olcbox.app.ui.i18n.LocalStrings.current.exitApp
@@ -131,7 +175,7 @@ fun HomeScreenAppBar(
                 }
             }
             val hasViewItems = onListViewClick != null || onCreateGroupClick != null
-            if (showOverflowMenu || hasViewItems) {
+            if (!simpleMode && (showOverflowMenu || hasViewItems)) {
                 IconButton(onClick = { overflowExpanded = true }) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
