@@ -1687,7 +1687,7 @@ private fun SimpleModeContent(
                     }
                 }
                 if (folderItems.isNotEmpty()) {
-                    item(key = "simple-folder-") {
+                    item(key = "simple-folder-${folder.id}") {
                         SimpleGroupHeader(
                             title = folder.name,
                             isFolder = true,
@@ -1700,7 +1700,7 @@ private fun SimpleModeContent(
                         fSubs.groupBy { it.subscriptionGroupKey() }.values.forEach { subGroup ->
                             val gKey = subGroup.first().subscriptionGroupKey()
                             val gCollapsed = gKey in collapsedGroups
-                            item(key = "simple-fsub--") {
+                            item(key = "simple-fsub-${folder.id}-$gKey") {
                                 SimpleGroupHeader(
                                     title = simpleSubTitle(subGroup.first()),
                                     isFolder = false,
@@ -1710,7 +1710,7 @@ private fun SimpleModeContent(
                                 )
                             }
                             if (!gCollapsed) {
-                                items(subGroup, key = { "simple-floc--" }) { loc ->
+                                items(subGroup, key = { "simple-fsubloc-${folder.id}-${it.storageId}" }) { loc ->
                                     SimpleLocationRow(
                                         loc = loc,
                                         selected = loc.storageId == selectedLocationId,
@@ -1719,7 +1719,7 @@ private fun SimpleModeContent(
                                 }
                             }
                         }
-                        items(fLocs, key = { "simple-floc--" }) { loc ->
+                        items(fLocs, key = { "simple-floc-${folder.id}-${it.storageId}" }) { loc ->
                             SimpleLocationRow(
                                 loc = loc,
                                 selected = loc.storageId == selectedLocationId,
@@ -1733,7 +1733,7 @@ private fun SimpleModeContent(
             subscriptionGroups.forEach { group ->
                 val gKey = group.first().subscriptionGroupKey()
                 val gCollapsed = gKey in collapsedGroups
-                item(key = "simple-sub-") {
+                item(key = "simple-sub-$gKey") {
                     SimpleGroupHeader(
                         title = simpleSubTitle(group.first()),
                         isFolder = false,
@@ -1742,7 +1742,7 @@ private fun SimpleModeContent(
                     )
                 }
                 if (!gCollapsed) {
-                    items(group, key = { "simple-subloc-" }) { loc ->
+                    items(group, key = { "simple-subloc-${it.storageId}" }) { loc ->
                         SimpleLocationRow(
                             loc = loc,
                             selected = loc.storageId == selectedLocationId,
@@ -1752,7 +1752,7 @@ private fun SimpleModeContent(
                 }
             }
 
-            items(ungroupedCustom, key = { "simple-custom-" }) { loc ->
+            items(ungroupedCustom, key = { "simple-custom-${it.storageId}" }) { loc ->
                 SimpleLocationRow(
                     loc = loc,
                     selected = loc.storageId == selectedLocationId,
