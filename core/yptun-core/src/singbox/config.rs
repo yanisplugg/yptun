@@ -673,8 +673,22 @@ fn proxy_outbound(
             if p.hy2_down_mbps > 0 {
                 m.insert("down_mbps".into(), json!(p.hy2_down_mbps));
             }
-            if p.hy2_obfs == "salamander" && not_blank(&p.hy2_obfs_password) {
+            let obfs_type = p.hy2_obfs.trim().to_ascii_lowercase();
+            if obfs_type == "salamander" && not_blank(&p.hy2_obfs_password) {
                 m.insert("obfs".into(), json!({ "type": "salamander", "password": p.hy2_obfs_password }));
+            } else if obfs_type == "gecko" {
+                let mut obfs = serde_json::Map::new();
+                obfs.insert("type".into(), json!("gecko"));
+                if not_blank(&p.hy2_obfs_password) {
+                    obfs.insert("password".into(), json!(p.hy2_obfs_password));
+                }
+                if p.hy2_obfs_min_packet_size > 0 {
+                    obfs.insert("min_packet_size".into(), json!(p.hy2_obfs_min_packet_size));
+                }
+                if p.hy2_obfs_max_packet_size > 0 {
+                    obfs.insert("max_packet_size".into(), json!(p.hy2_obfs_max_packet_size));
+                }
+                m.insert("obfs".into(), Value::Object(obfs));
             }
             let ranges = hy2_server_ports(&p.hy2_ports);
             if !ranges.is_empty() {
@@ -877,4 +891,53 @@ fn transport(p: &ProxyProfile) -> Result<Option<Value>, ConfigError> {
         _ => return Ok(None),
     }
     Ok(Some(Value::Object(m)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hysteria2_gecko_obfs_parses_composes_and_builds_singbox_obfs() {
+        let uri = "hysteria2://PASSWORD@example.com:443/?sni=example.com&obfs=gecko&obfs-password=OBFS_PASSWORD&minPacketSize=512&maxPacketSize=1200#Gecko";
+        let profile = crate::share_link::parse(uri).expect("gecko hysteria2 uri must parse");
+        assert_eq!(profile.kind, TYPE_HYSTERIA2);
+        assert_eq!(profile.hy2_obfs, "gecko");
+        assert_eq!(profile.hy2_obfs_password, "OBFS_PASSWORD");
+        assert_eq!(profile.hy2_obfs_min_packet_size, 512);
+        assert_eq!(profile.hy2_obfs_max_packet_size, 1200);
+
+        let composed = crate::share::compose(&profile).expect("gecko profile must compose");
+        assert!(composed.contains("obfs=gecko"));
+        assert!(composed.contains("obfs-password=OBFS_PASSWORD"));
+        assert!(composed.contains("minPacketSize=512"));
+        assert!(composed.contains("maxPacketSize=1200"));
+
+        let out = proxy_outbound(&profile, false, &TrafficSettings::default(), None, None, PROXY_TAG)
+            .expect("hysteria2 outbound must build");
+        assert_eq!(out["obfs"]["type"], json!("gecko"));
+        assert_eq!(out["obfs"]["password"], json!("OBFS_PASSWORD"));
+        assert_eq!(out["obfs"]["min_packet_size"], json!(512));
+        assert_eq!(out["obfs"]["max_packet_size"], json!(1200));
+    }
+
+    #[test]
+    fn hysteria2_gecko_obfs_without_password_still_emits_gecko() {
+        let profile = ProxyProfile {
+            kind: TYPE_HYSTERIA2.into(),
+            server: "example.com".into(),
+            server_port: 443,
+            password: "PASSWORD".into(),
+            hy2_obfs: "Gecko".into(),
+            hy2_obfs_min_packet_size: 256,
+            hy2_obfs_max_packet_size: 1024,
+            ..Default::default()
+        };
+        let out = proxy_outbound(&profile, false, &TrafficSettings::default(), None, None, PROXY_TAG)
+            .expect("hysteria2 outbound must build");
+        assert_eq!(out["obfs"]["type"], json!("gecko"));
+        assert!(out["obfs"].get("password").is_none());
+        assert_eq!(out["obfs"]["min_packet_size"], json!(256));
+        assert_eq!(out["obfs"]["max_packet_size"], json!(1024));
+    }
 }
