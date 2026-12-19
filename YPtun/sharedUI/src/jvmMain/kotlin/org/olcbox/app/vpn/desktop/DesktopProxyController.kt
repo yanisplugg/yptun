@@ -331,7 +331,7 @@ internal class WindowsProxyController : DesktopProxyController {
     @Volatile private var active = false
     private var shutdownHook: Thread? = null
 
-    override suspend fun enable(httpProxyHostPort: String, pacUrl: String) {
+    override suspend fun enable(httpProxyHostPort: String, pacUrl: String) = withContext(Dispatchers.IO) {
         val current = readState()
         // Never capture our own proxy as the thing to restore to — otherwise disabling would
         // "restore" the machine to a dead loopback proxy and kill all internet. If the current state
@@ -352,12 +352,13 @@ internal class WindowsProxyController : DesktopProxyController {
         refreshProxySettings()
     }
 
-    override suspend fun restore() {
+    override suspend fun restore() = withContext(Dispatchers.IO) {
         val state = backup
         active = false
-        if (state == null) return
+        if (state == null) return@withContext
         apply(restoreEdits(state))
-        applyPerConnectionOptions(state.proxyServer.takeIf { state.proxyEnable != "0x0" }, state.proxyOverride)
+        val wasEnabled = state.proxyEnable == "0x1" || state.proxyEnable == "1"
+        applyPerConnectionOptions(state.proxyServer.takeIf { wasEnabled }, state.proxyOverride)
         refreshProxySettings()
         backup = null
         removeShutdownHook()
@@ -381,8 +382,8 @@ internal class WindowsProxyController : DesktopProxyController {
         }
     }
 
-    override suspend fun clearStaleProxy() {
-        val current = runCatching { readState() }.getOrNull() ?: return
+    override suspend fun clearStaleProxy() = withContext(Dispatchers.IO) {
+        val current = runCatching { readState() }.getOrNull() ?: return@withContext
         if (current.looksLikeOurs()) {
             // A previous run left a loopback proxy set but nothing is serving it now → disable it so
             // the machine has working internet again.
@@ -448,23 +449,23 @@ internal class WindowsProxyController : DesktopProxyController {
             val unionOffset = if (wide) 8L else 4L
             // Every Memory stays referenced until AFTER the call: JNA frees native memory when the
             // wrapper is collected, and the list points straight at these.
-            val server = proxyHostPort?.let { Memory((it.length + 1) * 2L).apply { setWideString(0, it) } }
-            val bypassText = bypass?.takeIf { it.isNotBlank() } ?: PROXY_BYPASS
+            val enabled = !proxyHostPort.isNullOrBlank()
+            val serverText = proxyHostPort.orEmpty()
+            val server = Memory((serverText.length + 1) * 2L).apply { setWideString(0, serverText) }
+            val bypassText = if (enabled) (bypass?.takeIf { it.isNotBlank() } ?: PROXY_BYPASS) else bypass.orEmpty()
             val bypassMem = Memory((bypassText.length + 1) * 2L).apply { setWideString(0, bypassText) }
-            val count = if (server == null) 1 else 3
+            val count = 3
             val options = Memory(optionSize.toLong() * count)
             options.clear()
             options.setInt(0L, OPTION_FLAGS)
             options.setInt(
                 unionOffset,
-                if (server == null) PROXY_TYPE_DIRECT else PROXY_TYPE_DIRECT or PROXY_TYPE_PROXY
+                if (!enabled) PROXY_TYPE_DIRECT else PROXY_TYPE_DIRECT or PROXY_TYPE_PROXY
             )
-            if (server != null) {
-                options.setInt(optionSize.toLong(), OPTION_PROXY_SERVER)
-                options.setPointer(optionSize + unionOffset, server)
-                options.setInt(2L * optionSize, OPTION_PROXY_BYPASS)
-                options.setPointer(2L * optionSize + unionOffset, bypassMem)
-            }
+            options.setInt(optionSize.toLong(), OPTION_PROXY_SERVER)
+            options.setPointer(optionSize + unionOffset, server)
+            options.setInt(2L * optionSize, OPTION_PROXY_BYPASS)
+            options.setPointer(2L * optionSize + unionOffset, bypassMem)
             val listSize = if (wide) 32 else 20
             val list = Memory(listSize.toLong())
             list.clear()
@@ -476,7 +477,7 @@ internal class WindowsProxyController : DesktopProxyController {
             list.setPointer(if (wide) 24L else 16L, options) // pOptions
             WinINet.INSTANCE.InternetSetOptionW(null, INTERNET_OPTION_PER_CONNECTION_OPTION, list, listSize)
             // Touched after the call so nothing above can be collected mid-flight.
-            listOfNotNull(server, bypassMem, options, list).size
+            listOf(server, bypassMem, options, list).size
         }
     }
 
