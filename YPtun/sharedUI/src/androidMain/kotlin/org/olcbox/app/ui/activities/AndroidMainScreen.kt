@@ -478,6 +478,29 @@ fun AndroidMainScreen(
         onShareSubscriptionRequested = { url ->
             shareSheetPayload = s.subscriptionQr to ConfigShareService.subscriptionQrText(url)
         },
+        isTunnelMode = connectionMode == AndroidConnectionMode.Tun,
+        onSelectTunnelMode = { tunnel ->
+            val mode = if (tunnel) AndroidConnectionMode.Tun else AndroidConnectionMode.Proxy
+            if (mode != connectionMode && homeState.isVpnConnected) {
+                val prepIntent = if (mode == AndroidConnectionMode.Tun) VpnService.prepare(context) else null
+                if (prepIntent != null) {
+                    pendingVpnAction.value = PendingVpnPermissionAction.RestartWithMode(mode)
+                    vpnRequestLauncher.launch(prepIntent)
+                } else {
+                    vpnManager.selectConnectionMode(mode)
+                    viewModel.restartVpnIfRunning()
+                }
+            } else if (mode != connectionMode) {
+                vpnManager.selectConnectionMode(mode)
+            }
+        },
+        routingRules = routing,
+        onRoutingRulesChanged = { rules ->
+            vpnManager.setRouting(rules)
+            if (homeState.isVpnConnected) {
+                viewModel.restartVpnIfRunning()
+            }
+        },
         homeViewModel = viewModel,
         locationViewModel = locationViewModel,
         currentScreen = currentScreen,
