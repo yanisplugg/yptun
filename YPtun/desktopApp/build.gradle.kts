@@ -254,7 +254,7 @@ val hostDesktopArch = desktopArchName(System.getProperty("os.arch"))
 // subprocess in SOCKS-only mode — the same shape as the olcrtc/hev-socks5-tunnel assets. The archive
 // also carries setup_wizard, which is how a tt:// deep link gets decoded without the AAR's
 // DeepLink.decode. Releases name architectures the GNU way, hence the mapping below.
-val trustTunnelVersion = "1.1.11"
+val trustTunnelVersion = "1.3.0"
 val trustTunnelArch = when (hostDesktopArch) {
     "amd64" -> "x86_64"
     "arm64" -> "aarch64"
@@ -740,16 +740,8 @@ if (currentBuildOs.isLinux) {
         outputFile.set(generatedNativeResources.map { it.file("native/trusttunnel-client-linux-$hostDesktopArch") })
     }
 
-    val extractTrustTunnelWizardLinux = tasks.register<ExtractTarGzEntryTask>("extractTrustTunnelWizardLinux") {
-        tarGzFile.set(downloadTrustTunnelLinux.flatMap { it.outputFile })
-        entrySuffix.set("/setup_wizard")
-        outputFile.set(generatedNativeResources.map { it.file("native/trusttunnel-wizard-linux-$hostDesktopArch") })
-    }
-
     desktopNativeAssetTasks.add(extractTrustTunnelClientLinux)
-    desktopNativeAssetTasks.add(extractTrustTunnelWizardLinux)
     hostDesktopNativeAssetTasks.add(extractTrustTunnelClientLinux)
-    hostDesktopNativeAssetTasks.add(extractTrustTunnelWizardLinux)
 }
 
 // Windows natives are built/downloaded for the HOST arch only: the cores are CGo (a c-shared .dll),
@@ -818,22 +810,12 @@ if (currentBuildOs.isWindows) {
         )
     }
 
-    val extractTrustTunnelWizardWindows = tasks.register<ExtractZipEntryTask>("extractTrustTunnelWizardWindows") {
-        zipFile.set(downloadTrustTunnelWindows.flatMap { it.outputFile })
-        entrySuffix.set("setup_wizard.exe")
-        outputFile.set(
-            generatedNativeResources.map { it.file("native/trusttunnel-wizard-windows-$hostDesktopArch.exe") }
-        )
-    }
-
     desktopNativeAssetTasks.add(extractTun2SocksWindows)
     desktopNativeAssetTasks.add(extractWintunWindows)
     desktopNativeAssetTasks.add(extractTrustTunnelClientWindows)
-    desktopNativeAssetTasks.add(extractTrustTunnelWizardWindows)
     hostDesktopNativeAssetTasks.add(extractTun2SocksWindows)
     hostDesktopNativeAssetTasks.add(extractWintunWindows)
     hostDesktopNativeAssetTasks.add(extractTrustTunnelClientWindows)
-    hostDesktopNativeAssetTasks.add(extractTrustTunnelWizardWindows)
 
     if (hostDesktopArch == "amd64") {
         val winDivertVersion = "2.2.2"
@@ -908,7 +890,6 @@ fun requiredHostNativeResourcePaths(): List<String> = buildList {
             add("native/wintun.dll")
             add("native/yptuncore-windows-$hostDesktopArch.dll")
             add("native/trusttunnel-client-windows-$hostDesktopArch.exe")
-            add("native/trusttunnel-wizard-windows-$hostDesktopArch.exe")
             add("native/openflux-windows-$hostDesktopArch.exe")
             add("native/mieru-windows-$hostDesktopArch.exe")
             if (hostDesktopArch == "amd64") {
@@ -930,7 +911,6 @@ fun requiredHostNativeResourcePaths(): List<String> = buildList {
             add("native/hev-socks5-tunnel-linux-$hostDesktopArch")
             add("native/yptuncore-linux-$hostDesktopArch.so")
             add("native/trusttunnel-client-linux-$hostDesktopArch")
-            add("native/trusttunnel-wizard-linux-$hostDesktopArch")
         }
     }
 }

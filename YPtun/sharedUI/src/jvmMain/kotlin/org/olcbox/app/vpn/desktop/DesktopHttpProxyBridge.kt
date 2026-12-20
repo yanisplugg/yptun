@@ -11,6 +11,7 @@ import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Tiny HTTP/HTTPS proxy in front of the core's local SOCKS5 — the desktop port of Android's
@@ -40,6 +41,7 @@ internal class DesktopHttpProxyBridge(
 ) {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var server: ServerSocket? = null
+    private val activeSockets = ConcurrentHashMap.newKeySet<Socket>()
 
     fun start(): Boolean {
         return try {
@@ -57,9 +59,11 @@ internal class DesktopHttpProxyBridge(
     }
 
     fun stop() {
-        if (server == null) return
+        if (server == null && activeSockets.isEmpty()) return
         runCatching { server?.close() }
         server = null
+        activeSockets.toList().forEach { s -> runCatching { s.close() } }
+        activeSockets.clear()
         runCatching { scope.cancel() }
     }
 
@@ -77,6 +81,8 @@ internal class DesktopHttpProxyBridge(
     }
 
     private fun handle(client: Socket) {
+        activeSockets.add(client)
+        try {
         client.soTimeout = CLIENT_TIMEOUT_MS
         val cin = client.getInputStream()
         val cout = client.getOutputStream()
@@ -115,6 +121,9 @@ internal class DesktopHttpProxyBridge(
             rout.flush()
             client.soTimeout = 0
             pipe(client, remote)
+        }
+        } finally {
+            activeSockets.remove(client)
         }
     }
 
@@ -182,6 +191,8 @@ internal class DesktopHttpProxyBridge(
     }
 
     private fun pipe(a: Socket, b: Socket) {
+        activeSockets.add(b)
+        try {
         val t = Thread {
             runCatching { a.getInputStream().copyTo(b.getOutputStream()) }
             runCatching { b.shutdownOutput() }
@@ -193,6 +204,9 @@ internal class DesktopHttpProxyBridge(
         runCatching { t.join(1000) }
         runCatching { a.close() }
         runCatching { b.close() }
+        } finally {
+            activeSockets.remove(b)
+        }
     }
 
     /**

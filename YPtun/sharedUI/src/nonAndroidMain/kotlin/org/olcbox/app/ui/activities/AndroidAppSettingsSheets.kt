@@ -2923,6 +2923,8 @@ private fun RoutingContent(
 ) {
     var bypassLan by remember(routing) { mutableStateOf(routing.bypassLan) }
     var blockAds by remember(routing) { mutableStateOf(routing.blockAds) }
+    var adBlockLevel by remember(routing) { mutableStateOf(routing.adBlockLevel) }
+    var blockAdsDirect by remember(routing) { mutableStateOf(routing.blockAdsDirect) }
     var bypassRu by remember(routing) { mutableStateOf(routing.bypassRussia) }
     var bypassCn by remember(routing) { mutableStateOf(routing.bypassChina) }
     var directText by remember(routing) { mutableStateOf(RoutingRules.domainsToText(routing.directDomains)) }
@@ -2943,6 +2945,8 @@ private fun RoutingContent(
             RoutingRules(
                 bypassLan = bypassLan,
                 blockAds = blockAds,
+                adBlockLevel = adBlockLevel,
+                blockAdsDirect = blockAdsDirect,
                 bypassRussia = bypassRu,
                 bypassChina = bypassCn,
                 directDomains = RoutingRules.parseDomains(directText),
@@ -3088,6 +3092,35 @@ private fun RoutingContent(
 
                 RoutingToggleRow(s.bypassLan, s.bypassLanSubtitle, bypassLan) { bypassLan = it }
                 RoutingToggleRow(s.blockAds, s.blockAdsSubtitle, blockAds) { blockAds = it }
+                if (blockAds) {
+                    Text(
+                        "Мощность блокировки",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            org.olcbox.app.data.model.AdBlockLevel.Standard to "Обычная",
+                            org.olcbox.app.data.model.AdBlockLevel.Enhanced to "Усиленная",
+                            org.olcbox.app.data.model.AdBlockLevel.Strict to "Максимальная",
+                            org.olcbox.app.data.model.AdBlockLevel.MaxPlus to "Максимальный+",
+                        ).forEach { (lvl, label) ->
+                            FilterChip(
+                                selected = adBlockLevel == lvl,
+                                onClick = { adBlockLevel = lvl },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    if (adBlockLevel == org.olcbox.app.data.model.AdBlockLevel.MaxPlus) {
+                        org.olcbox.app.ui.components.AdBlockCaInstallSection()
+                    }
+                    RoutingToggleRow(
+                        "Фильтрация трафика напрямую от рекламы",
+                        "Фильтровать рекламу в приложениях и сайтах, идущих напрямую (Россия напрямую)",
+                        blockAdsDirect,
+                    ) { blockAdsDirect = it }
+                }
 
                 // Direct/blocked domain fields and the raw sing-box "advanced" routing editor are
                 // intentionally hidden from the Simple tab. The underlying values (directText,

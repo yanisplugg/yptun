@@ -60,6 +60,8 @@ data class AppBehaviorSettings(
     /** Hidden "Experimental" section unlocked by tapping the connection timer 5×. */
     val experimentalUnlocked: Boolean = false,
     val legacyUi: Boolean = false,
+    /** Minimalist mode on Home: Connect/Disconnect, Tunnel/Proxy, RU no-ads/with-ads, and plain server list. */
+    val simpleMode: Boolean = false,
     /** Hides the one-tap «Установить на VPS» (SSH) buttons in the server screen. */
     val hideSshInstall: Boolean = false,
     /** Hides the «Сессия» button on the home screen. */

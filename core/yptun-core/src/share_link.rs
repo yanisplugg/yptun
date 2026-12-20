@@ -349,6 +349,18 @@ fn parse_hysteria2(uri: &str) -> Option<ProxyProfile> {
         allow_insecure: insecure,
         hy2_obfs: get(&params, "obfs").to_lowercase(),
         hy2_obfs_password: get(&params, "obfs-password").into(),
+        hy2_obfs_min_packet_size: params
+            .get("minPacketSize")
+            .or_else(|| params.get("min_packet_size"))
+            .and_then(|v| v.parse::<i32>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(0),
+        hy2_obfs_max_packet_size: params
+            .get("maxPacketSize")
+            .or_else(|| params.get("max_packet_size"))
+            .and_then(|v| v.parse::<i32>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(0),
         hy2_up_mbps: mbps(get(&params, "up")),
         hy2_down_mbps: mbps(get(&params, "down")),
         hy2_ports: ports,

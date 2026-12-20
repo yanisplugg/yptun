@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import org.olcbox.app.data.model.AppBehaviorSettings
 import org.olcbox.app.data.model.CustomGroup
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.RoutingRules
 import org.olcbox.app.ui.features.home.HomeScreen
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.locations.LocationSettingsScreen
@@ -80,7 +81,11 @@ fun OlcboxAppContent(
     // For the home screen's ⋮ «Вид списка» sheet; null keeps it hidden.
     appBehavior: AppBehaviorSettings? = null,
     onAppBehaviorChanged: (AppBehaviorSettings) -> Unit = {},
-    onShareSubscriptionRequested: ((url: String) -> Unit)? = null
+    onShareSubscriptionRequested: ((url: String) -> Unit)? = null,
+    isTunnelMode: Boolean? = null,
+    onSelectTunnelMode: ((Boolean) -> Unit)? = null,
+    routingRules: RoutingRules? = null,
+    onRoutingRulesChanged: ((RoutingRules) -> Unit)? = null
 ) {
     val homeScrollState = rememberLazyListState()
 
@@ -279,7 +284,11 @@ fun OlcboxAppContent(
                         onExitClick = onExitClick,
                         appBehavior = appBehavior,
                         onAppBehaviorChanged = onAppBehaviorChanged,
-                        onShareSubscriptionRequested = onShareSubscriptionRequested
+                        onShareSubscriptionRequested = onShareSubscriptionRequested,
+                        isTunnelMode = isTunnelMode,
+                        onSelectTunnelMode = onSelectTunnelMode,
+                        routingRules = routingRules,
+                        onRoutingRulesChanged = onRoutingRulesChanged
                     )
                     }
             }
