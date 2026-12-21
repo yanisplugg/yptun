@@ -33,6 +33,8 @@ internal object JvmGeoAssets {
     const val DEFAULT_GEOSITE_URL = RoutingProfile.DEFAULT_GEOSITE_URL
 
     private val downloadLock = Any()
+    @Volatile
+    private var backgroundRefreshRunning = false
 
     data class DownloadResult(
         val success: Boolean,
@@ -112,22 +114,42 @@ internal object JvmGeoAssets {
         }
     }
 
-    /** True when both .dat files are present for the given URLs (downloading if missing or source changed). */
-    fun ensureAssets(geoipUrl: String, geositeUrl: String): Boolean = synchronized(downloadLock) {
-        val dir = assetDir()
+    /**
+     * Non-blocking check for connect-time routing: returns true immediately when both `.dat` files
+     * are already cached locally (and triggers a background refresh if their source URLs changed).
+     * When missing, starts a single background download and returns false so the connect never stalls
+     * for minutes waiting on GitHub before a VPN tunnel exists (the engine falls back cleanly to
+     * sing-box / stripped geo selectors and picks up the databases on the next connect).
+     */
+    fun ensureAssets(geoipUrl: String, geositeUrl: String): Boolean {
         val ipUrl = geoipUrl.ifBlank { DEFAULT_GEOIP_URL }
         val siteUrl = geositeUrl.ifBlank { DEFAULT_GEOSITE_URL }
-        if (hasAssetsFor(ipUrl, siteUrl)) return@synchronized true
-        runCatching {
-            downloadTo(ipUrl, File(dir, GEOIP_FILE), proxy = null, proxyAuth = null)
-            writeMarker(dir, GEOIP_SOURCE_MARKER, ipUrl)
-            downloadTo(siteUrl, File(dir, GEOSITE_FILE), proxy = null, proxyAuth = null)
-            writeMarker(dir, GEOSITE_SOURCE_MARKER, siteUrl)
-            hasAssets()
-        }.getOrElse {
-            // If re-download failed (e.g. offline), allow previously cached .dat files if present.
-            hasAssets()
-        }
+        if (hasAssetsFor(ipUrl, siteUrl)) return true
+        startBackgroundRefresh(ipUrl, siteUrl)
+        return hasAssets()
+    }
+
+    private fun startBackgroundRefresh(ipUrl: String, siteUrl: String) {
+        if (backgroundRefreshRunning) return
+        backgroundRefreshRunning = true
+        val thread = Thread({
+            try {
+                synchronized(downloadLock) {
+                    if (hasAssetsFor(ipUrl, siteUrl)) return@synchronized
+                    val dir = assetDir()
+                    runCatching {
+                        downloadTo(ipUrl, File(dir, GEOIP_FILE), proxy = null, proxyAuth = null)
+                        writeMarker(dir, GEOIP_SOURCE_MARKER, ipUrl)
+                        downloadTo(siteUrl, File(dir, GEOSITE_FILE), proxy = null, proxyAuth = null)
+                        writeMarker(dir, GEOSITE_SOURCE_MARKER, siteUrl)
+                    }
+                }
+            } finally {
+                backgroundRefreshRunning = false
+            }
+        }, "yptun-geo-refresh")
+        thread.isDaemon = true
+        thread.start()
     }
 
     private fun downloadTo(
