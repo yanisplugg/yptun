@@ -5,5 +5,6 @@
 !app/**
 !agent/
 !agent/**
+!VERSION
 **/__pycache__/
 **/*.pyc
