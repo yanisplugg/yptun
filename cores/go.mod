@@ -7,9 +7,9 @@ require (
 	github.com/openlibrecommunity/olcrtc v0.0.0
 	github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1
 	github.com/sagernet/sing v0.9.7-0.20261206004712-46da6330808e
-	github.com/sagernet/sing-box v1.14.9
+	github.com/sagernet/sing-box v1.14.10
 	github.com/samosvalishe/free-turn-proxy v0.0.0
-	github.com/xtls/xray-core v1.261109.0
+	github.com/xtls/xray-core v1.261222.0
 	golang.org/x/crypto v0.59.0
 	masterdnsvpn-go v0.0.0
 	wg-turn-client v0.0.0
