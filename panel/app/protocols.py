@@ -675,7 +675,9 @@ FORMS = {
                              _f("exit_mtu", "Каскад: MTU туннеля до выхода", "int", "", "Пусто = 1280. Если каскад идёт внутри другого туннеля (WARP с MTU 1280), поставьте 1200: пакеты не будут дробиться"),
                              _f("mimic", "Маскировка рукопожатия (SNI)", "select:none=Нет|tls=TLS ClientHello|quic=QUIC Initial", "none",
                                 "Перед рукопожатием клиент шлёт пакет-приманку с этим доменом (I1). Сервер ничего не меняет: пакет попадает в ссылки подписки и в туннель каскада."),
-                             _f("sni", "Домен для маскировки (SNI)", "text", "", "Например, www.microsoft.com. Нужен, если выбрана маскировка."),
+                             _f("sni", "Домен для маскировки (SNI)", "text", "", "Например, www.microsoft.com или ya.ru. Нужен для маскировки I1 и шаблона «Под домен (SNI)»."),
+                             _f("awg_preset", "Автонастройка AWG", "select:custom=Вручную / авто на узле|minimal=Минимальная|light=Слабая|standard=Стандартная|strong=Усиленная|site=Под домен (SNI)", "custom",
+                                "При сохранении автоматически заполняет Jc/Jmin/Jmax/S1/S2/H1…H4 с проверкой инвариантов. «Под домен (SNI)» выводит параметры из домена и включает маскировку I1."),
                              # маскировка: пусто = создаётся на узле при установке, после неё поля заполняются присланными значениями
                              *[_f(k, k, "int", "", "Пусто - создаётся автоматически") for k in ("Jc", "Jmin", "Jmax", "S1", "S2", "H1", "H2", "H3", "H4")]]},
     "openflux": {"deploy": True, "artifact": "openflux-server", "net": None, "port": 443,
@@ -915,8 +917,17 @@ def validate_form(protocol: str, raw: dict) -> dict:
         out["extra_rooms"] = chr(10).join(
             "|".join([r["provider"], r["transport"], r["room"]] + ([r["key"]] if r["key"] and r["key"] != main_key else []))
             for r in rooms)
-    if protocol == "amneziawg" and out.get("mimic") in mimic.KINDS:
-        out["sni"] = mimic.check_sni(out.get("sni", ""))
+    if protocol == "amneziawg":
+        preset = str(out.get("awg_preset") or "custom").strip().lower()
+        if preset in mimic.AWG_PRESETS:
+            if preset == "site":
+                out["sni"] = mimic.check_sni(out.get("sni", ""))
+                if out.get("mimic") not in mimic.KINDS:
+                    out["mimic"] = "quic"
+            out.update(mimic.generate_awg_params(preset, out.get("sni", "")))
+            out["awg_preset"] = "custom"
+        if out.get("mimic") in mimic.KINDS:
+            out["sni"] = mimic.check_sni(out.get("sni", ""))
     if protocol == "naive" and not 1 <= int(out.get("socks_port") or 0) <= 65535:
         raise ValueError("NaiveProxy: порт локального SOCKS5 должен быть от 1 до 65535")
     if protocol == "turnable":

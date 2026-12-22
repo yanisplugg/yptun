@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import secrets
 import struct
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -113,3 +114,60 @@ def cps(kind: str, sni: str) -> str:
         pos = at + 32
     parts.append(f"<b 0x{rec[pos:].hex()}>")
     return "".join(p for p in parts if p != "<b 0x>")
+
+
+AWG_PRESETS = ("minimal", "light", "standard", "strong", "site")
+
+
+def _distinct_h(rng) -> tuple[int, int, int, int]:
+    """Четыре различных 32-битных заголовка AmneziaWG (не пересекаются с 1..4 стандартного WG)."""
+    vals: list[int] = []
+    while len(vals) < 4:
+        candidate = rng(5, 0x7FFFFFFF)
+        if candidate not in vals:
+            vals.append(candidate)
+    return vals[0], vals[1], vals[2], vals[3]
+
+
+def generate_awg_params(preset: str, sni: str = "") -> dict[str, int]:
+    """Генерирует валидный набор параметров обфускации AmneziaWG по шаблону или по домену SNI.
+
+    Гарантирует инварианты протокола: Jmin < Jmax, S1 + 56 != S2, H1..H4 попарно различны и > 4.
+    """
+    preset = str(preset or "").strip().lower()
+    if preset not in AWG_PRESETS:
+        raise ValueError("неизвестный шаблон AWG: " + ", ".join(AWG_PRESETS))
+    if preset == "site":
+        sni = check_sni(sni)
+        stream = _seed(sni, "awg")
+        def rng(lo: int, hi: int) -> int:
+            span = hi - lo + 1
+            return lo + (int.from_bytes(stream(4), "big") % span)
+        jc = rng(4, 7)
+        jmin = rng(30, 60)
+        jmax = rng(max(jmin + 40, 90), 220)
+        s1 = rng(20, 110)
+        s2 = rng(20, 110)
+    else:
+        def rng(lo: int, hi: int) -> int:
+            return lo + secrets.randbelow(hi - lo + 1)
+        ranges = {
+            "minimal": ((2, 3), (15, 30), (40, 60), (15, 35)),
+            "light": ((3, 4), (25, 45), (60, 100), (20, 55)),
+            "standard": ((4, 6), (35, 60), (90, 150), (30, 95)),
+            "strong": ((6, 10), (50, 90), (140, 260), (45, 130)),
+        }
+        (jc_lo, jc_hi), (jn_lo, jn_hi), (jx_lo, jx_hi), (s_lo, s_hi) = ranges[preset]
+        jc = rng(jc_lo, jc_hi)
+        jmin = rng(jn_lo, jn_hi)
+        jmax = rng(max(jmin + 10, jx_lo), jx_hi)
+        s1 = rng(s_lo, s_hi)
+        s2 = rng(s_lo, s_hi)
+    while s1 + 56 == s2:
+        s2 += 1
+    h1, h2, h3, h4 = _distinct_h(rng)
+    return {
+        "Jc": jc, "Jmin": jmin, "Jmax": jmax,
+        "S1": s1, "S2": s2,
+        "H1": h1, "H2": h2, "H3": h3, "H4": h4,
+    }
