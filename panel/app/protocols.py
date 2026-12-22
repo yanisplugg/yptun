@@ -421,6 +421,156 @@ def naive(node, p, ctx):
             f"{host}:{int(node['port'])}#{_frag(ctx, node)}")
 
 
+# --- 13. VLESS (внешний Xray / sing-box): TCP / xHTTP / WS / gRPC / HTTPUpgrade + REALITY / TLS / none
+def vless(node: dict, p: dict, ctx: Ctx) -> str:
+    user_id = str(p.get("uuid") or "").strip() or ctx.user_uuid
+    port = int(p.get("public_port") or node["port"])
+    net = str(p.get("type") or "tcp").strip().lower()
+    security = str(p.get("security") or "reality").strip().lower()
+    q: list[tuple[str, str]] = [("type", net), ("encryption", "none"), ("security", security)]
+    if p.get("flow"):
+        q.append(("flow", str(p["flow"]).strip()))
+    if p.get("sni"):
+        q.append(("sni", str(p["sni"]).strip()))
+    if p.get("fp"):
+        q.append(("fp", str(p["fp"]).strip()))
+    if p.get("alpn"):
+        q.append(("alpn", str(p["alpn"]).strip()))
+    if security == "reality":
+        _need(p, "pbk")
+        q.append(("pbk", str(p["pbk"]).strip()))
+        if p.get("sid"):
+            q.append(("sid", str(p["sid"]).strip()))
+        if p.get("spx"):
+            q.append(("spx", str(p["spx"]).strip()))
+    elif security == "tls" and p.get("insecure"):
+        q.append(("allowInsecure", "1"))
+    if net in ("ws", "httpupgrade", "xhttp", "splithttp"):
+        if p.get("path"):
+            q.append(("path", str(p["path"]).strip()))
+        if p.get("host"):
+            q.append(("host", str(p["host"]).strip()))
+        if net in ("xhttp", "splithttp") and p.get("xhttp_mode"):
+            q.append(("mode", str(p["xhttp_mode"]).strip()))
+    elif net == "grpc" and p.get("service_name"):
+        q.append(("serviceName", str(p["service_name"]).strip()))
+    if p.get("extra"):
+        q.append(("extra", str(p["extra"]).strip()))
+    host = f"[{node['host']}]" if ":" in str(node["host"]) and not str(node["host"]).startswith("[") else node["host"]
+    return f"vless://{quote(user_id, safe='')}@{host}:{port}?{urlencode(q)}#{_frag(ctx, node)}"
+
+
+# --- 14. Hysteria 2 (внешний сервер): hysteria2://password@host:port?sni=...&obfs=...#имя
+def hysteria2(node: dict, p: dict, ctx: Ctx) -> str:
+    password = str(p.get("password") or "").strip() or ctx.cred("hysteria2")
+    port = int(p.get("public_port") or node["port"])
+    q: list[tuple[str, str]] = []
+    if p.get("sni"):
+        q.append(("sni", str(p["sni"]).strip()))
+    if p.get("alpn"):
+        q.append(("alpn", str(p["alpn"]).strip()))
+    obfs = str(p.get("obfs") or "none").strip().lower()
+    if obfs and obfs != "none":
+        q.append(("obfs", obfs))
+        if p.get("obfs_password"):
+            q.append(("obfs-password", str(p["obfs_password"]).strip()))
+        if obfs == "gecko":
+            if int(p.get("min_packet_size") or 0) > 0:
+                q.append(("minPacketSize", str(int(p["min_packet_size"]))))
+            if int(p.get("max_packet_size") or 0) > 0:
+                q.append(("maxPacketSize", str(int(p["max_packet_size"]))))
+    if p.get("mport"):
+        q.append(("mport", str(p["mport"]).strip()))
+    if int(p.get("up_mbps") or 0) > 0:
+        q.append(("up", str(int(p["up_mbps"]))))
+    if int(p.get("down_mbps") or 0) > 0:
+        q.append(("down", str(int(p["down_mbps"]))))
+    if p.get("pin_sha256"):
+        q.append(("pinSHA256", str(p["pin_sha256"]).strip()))
+    if p.get("insecure"):
+        q.append(("insecure", "1"))
+    host = f"[{node['host']}]" if ":" in str(node["host"]) and not str(node["host"]).startswith("[") else node["host"]
+    query = f"?{urlencode(q)}" if q else ""
+    return f"hysteria2://{quote(password, safe='')}@{host}:{port}{query}#{_frag(ctx, node)}"
+
+
+# --- 15. Trojan (внешний сервер): trojan://password@host:port?...#имя
+def trojan(node: dict, p: dict, ctx: Ctx) -> str:
+    password = str(p.get("password") or "").strip() or ctx.cred("trojan")
+    port = int(p.get("public_port") or node["port"])
+    net = str(p.get("type") or "tcp").strip().lower()
+    security = str(p.get("security") or "tls").strip().lower()
+    q: list[tuple[str, str]] = [("type", net), ("security", security)]
+    if p.get("sni"):
+        q.append(("sni", str(p["sni"]).strip()))
+    if p.get("fp"):
+        q.append(("fp", str(p["fp"]).strip()))
+    if p.get("alpn"):
+        q.append(("alpn", str(p["alpn"]).strip()))
+    if security == "reality":
+        _need(p, "pbk")
+        q.append(("pbk", str(p["pbk"]).strip()))
+        if p.get("sid"):
+            q.append(("sid", str(p["sid"]).strip()))
+    elif security == "tls" and p.get("insecure"):
+        q.append(("allowInsecure", "1"))
+    if net in ("ws", "httpupgrade"):
+        if p.get("path"):
+            q.append(("path", str(p["path"]).strip()))
+        if p.get("host"):
+            q.append(("host", str(p["host"]).strip()))
+    elif net == "grpc" and p.get("service_name"):
+        q.append(("serviceName", str(p["service_name"]).strip()))
+    host = f"[{node['host']}]" if ":" in str(node["host"]) and not str(node["host"]).startswith("[") else node["host"]
+    return f"trojan://{quote(password, safe='')}@{host}:{port}?{urlencode(q)}#{_frag(ctx, node)}"
+
+
+# --- 16. VMess (внешний сервер): vmess://<base64 JSON>
+def vmess(node: dict, p: dict, ctx: Ctx) -> str:
+    user_id = str(p.get("uuid") or "").strip() or ctx.user_uuid
+    port = int(p.get("public_port") or node["port"])
+    doc = {
+        "v": "2",
+        "ps": f"{ctx.label} {node['name']}".strip(),
+        "add": str(node["host"]).strip(),
+        "port": str(port),
+        "id": user_id,
+        "aid": str(int(p.get("aid") or 0)),
+        "scy": str(p.get("scy") or "auto").strip(),
+        "net": str(p.get("type") or "tcp").strip().lower(),
+        "type": "none",
+        "host": str(p.get("host") or "").strip(),
+        "path": str(p.get("path") or "").strip(),
+        "tls": "tls" if str(p.get("security") or "none").strip().lower() == "tls" else "",
+        "sni": str(p.get("sni") or "").strip(),
+        "alpn": str(p.get("alpn") or "").strip(),
+        "fp": str(p.get("fp") or "").strip(),
+    }
+    return "vmess://" + base64.b64encode(json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()).decode()
+
+
+# --- 17. Shadowsocks (внешний сервер): SIP002 ss://base64url(method:password)@host:port#имя
+def shadowsocks(node: dict, p: dict, ctx: Ctx) -> str:
+    method = str(p.get("method") or "aes-256-gcm").strip()
+    password = str(p.get("password") or "").strip() or ctx.cred("shadowsocks")
+    port = int(p.get("public_port") or node["port"])
+    userinfo = _b64u(f"{method}:{password}".encode())
+    host = f"[{node['host']}]" if ":" in str(node["host"]) and not str(node["host"]).startswith("[") else node["host"]
+    query = f"?{urlencode([('plugin', str(p['plugin']).strip())])}" if p.get("plugin") else ""
+    return f"ss://{userinfo}@{host}:{port}{query}#{_frag(ctx, node)}"
+
+
+# --- 18. Произвольная внешняя ссылка (любой сторонний протокол)
+def custom(node: dict, p: dict, ctx: Ctx) -> str:
+    _need(p, "share_link")
+    link = str(p["share_link"]).strip()
+    if "://" not in link:
+        raise ValueError("ссылка должна содержать схему (например vless://, hysteria2://, tuic://, anytls://)")
+    if "#" not in link and not link.startswith(("vmess://", "tt://", "openflux://", "mieru://")):
+        return f"{link}#{_frag(ctx, node)}"
+    return link
+
+
 PROTOCOLS = {
     "naive": ("NaiveProxy", naive, []),
     "turnable": ("Turnable", turnable, ["turnable_link", "wg_server_pub", "turnable_ready"]),
@@ -435,6 +585,12 @@ PROTOCOLS = {
     "olcrtc": ("OLCRTC", olcrtc, ["provider", "transport", "room", "key"]),
     "snolc": ("SNOLC", snolc, ["public_key"]),
     "mieru": ("Mieru", mieru, []),
+    "vless": ("VLESS", vless, []),
+    "hysteria2": ("Hysteria 2", hysteria2, []),
+    "trojan": ("Trojan", trojan, []),
+    "vmess": ("VMess", vmess, []),
+    "shadowsocks": ("Shadowsocks", shadowsocks, []),
+    "custom": ("Своя ссылка", custom, ["share_link"]),
 }
 
 
@@ -562,6 +718,83 @@ FORMS = {
                    _f("key", "Ключ (64 hex)", "secret", "", "Пусто - создаётся на узле"),
                    _f("extra_rooms", "Мультикомната: дополнительные комнаты", "rooms", "", "До 4 дополнительных комнат, провайдеры могут быть разными. Узел запускает по процессу olcRTC на комнату, клиент раздаёт соединения по комнатам по кругу, и скорость складывается. Ключ в строке можно не указывать: возьмётся ключ узла. Памяти нужно больше: лимит растёт по числу комнат"),
                    _f("auth_token", "Токен аккаунта провайдера", "secret", "", "Необязательно"), _f("dns", "DNS узла", "text", "8.8.8.8:53"), MEM]},
+    "vless": {"deploy": False, "net": "tcp", "port": 443,
+              "about": "Внешний узел VLESS (Xray / sing-box): TCP, xHTTP (splithttp), WebSocket, gRPC, HTTPUpgrade с REALITY или TLS. Серверная часть ставится отдельно.",
+              "fields": [
+                  _f("public_port", "Порт для клиентов", "int", "", "Пусто — порт узла"),
+                  _f("uuid", "Общий UUID (необязательно)", "secret", "", "Пусто — выдаётся персональный UUID пользователя панели"),
+                  _f("type", "Транспорт", "select:tcp=TCP|xhttp=xHTTP|ws=WebSocket|grpc=gRPC|httpupgrade=HTTPUpgrade", "tcp"),
+                  _f("security", "Шифрование", "select:reality=REALITY|tls=TLS|none=Без TLS", "reality"),
+                  _f("flow", "Flow", "select:=нет|xtls-rprx-vision=xtls-rprx-vision", ""),
+                  _f("sni", "SNI / ServerName", "text", "", "Например www.microsoft.com"),
+                  _f("fp", "uTLS Fingerprint", "select:chrome=chrome|firefox=firefox|safari=safari|ios=ios|android=android|edge=edge|random=random|=", "chrome"),
+                  _f("pbk", "REALITY Public Key (pbk)", "text", "", "Обязательно для REALITY"),
+                  _f("sid", "REALITY Short ID (sid)", "text", ""),
+                  _f("spx", "REALITY SpiderX (spx)", "text", "/"),
+                  _f("alpn", "ALPN", "text", "", "Например h2,http/1.1"),
+                  _f("path", "Path (WS / xHTTP / HTTPUpgrade)", "text", ""),
+                  _f("host", "Host (WS / xHTTP / HTTPUpgrade)", "text", ""),
+                  _f("xhttp_mode", "Режим xHTTP", "select:auto=auto|packet-up=packet-up|stream-up=stream-up|stream-one=stream-one", "auto"),
+                  _f("service_name", "gRPC ServiceName", "text", ""),
+                  _f("extra", "xHTTP extra (JSON)", "area", "", "Необязательный JSON параметров xHTTP/domain-fronting"),
+                  _f("insecure", "Пропускать проверку TLS-сертификата", "bool", False)]},
+    "hysteria2": {"deploy": False, "net": "udp", "port": 443,
+                  "about": "Внешний узел Hysteria 2 (QUIC/UDP). Поддерживаются obfs salamander/gecko, port hopping и лимиты скорости. Серверная часть ставится отдельно.",
+                  "fields": [
+                      _f("public_port", "Порт для клиентов", "int", "", "Пусто — порт узла"),
+                      _f("password", "Общий пароль (необязательно)", "secret", "", "Пусто — выдаётся персональный пароль пользователя"),
+                      _f("sni", "SNI", "text", ""),
+                      _f("alpn", "ALPN", "text", "h3"),
+                      _f("obfs", "Обфускация", "select:none=Нет|salamander=salamander|gecko=gecko", "none"),
+                      _f("obfs_password", "Пароль обфускации", "secret", ""),
+                      _f("min_packet_size", "Gecko minPacketSize", "int", 0),
+                      _f("max_packet_size", "Gecko maxPacketSize", "int", 0),
+                      _f("mport", "Port hopping (mport)", "text", "", "Например 20000-30000"),
+                      _f("up_mbps", "Лимит Upload, Мбит/с", "int", 0),
+                      _f("down_mbps", "Лимит Download, Мбит/с", "int", 0),
+                      _f("pin_sha256", "pinSHA256 сертификата", "text", ""),
+                      _f("insecure", "Пропускать проверку TLS-сертификата", "bool", False)]},
+    "trojan": {"deploy": False, "net": "tcp", "port": 443,
+               "about": "Внешний узел Trojan (TCP / WS / gRPC, TLS или REALITY). Серверная часть ставится отдельно.",
+               "fields": [
+                   _f("public_port", "Порт для клиентов", "int", "", "Пусто — порт узла"),
+                   _f("password", "Общий пароль (необязательно)", "secret", "", "Пусто — выдаётся персональный пароль пользователя"),
+                   _f("type", "Транспорт", "select:tcp=TCP|ws=WebSocket|grpc=gRPC|httpupgrade=HTTPUpgrade", "tcp"),
+                   _f("security", "Шифрование", "select:tls=TLS|reality=REALITY|none=Без TLS", "tls"),
+                   _f("sni", "SNI", "text", ""),
+                   _f("fp", "uTLS Fingerprint", "select:chrome=chrome|firefox=firefox|safari=safari|ios=ios|android=android|random=random|=", "chrome"),
+                   _f("pbk", "REALITY Public Key (pbk)", "text", ""),
+                   _f("sid", "REALITY Short ID (sid)", "text", ""),
+                   _f("alpn", "ALPN", "text", ""),
+                   _f("path", "Path (WS / HTTPUpgrade)", "text", ""),
+                   _f("host", "Host (WS / HTTPUpgrade)", "text", ""),
+                   _f("service_name", "gRPC ServiceName", "text", ""),
+                   _f("insecure", "Пропускать проверку TLS-сертификата", "bool", False)]},
+    "vmess": {"deploy": False, "net": "tcp", "port": 443,
+              "about": "Внешний узел VMess (TCP / WS / gRPC / HTTPUpgrade). Серверная часть ставится отдельно.",
+              "fields": [
+                  _f("public_port", "Порт для клиентов", "int", "", "Пусто — порт узла"),
+                  _f("uuid", "Общий UUID (необязательно)", "secret", "", "Пусто — выдаётся персональный UUID пользователя панели"),
+                  _f("type", "Транспорт", "select:tcp=TCP|ws=WebSocket|grpc=gRPC|httpupgrade=HTTPUpgrade", "ws"),
+                  _f("security", "Шифрование", "select:tls=TLS|none=Без TLS", "tls"),
+                  _f("scy", "Шифр VMess", "select:auto=auto|aes-128-gcm=aes-128-gcm|chacha20-poly1305=chacha20-poly1305|none=none", "auto"),
+                  _f("aid", "AlterID", "int", 0),
+                  _f("sni", "SNI", "text", ""),
+                  _f("host", "Host", "text", ""),
+                  _f("path", "Path", "text", ""),
+                  _f("alpn", "ALPN", "text", ""),
+                  _f("fp", "uTLS Fingerprint", "select:chrome=chrome|firefox=firefox|safari=safari|random=random|=", "chrome")]},
+    "shadowsocks": {"deploy": False, "net": "tcp", "port": 8388,
+                    "about": "Внешний узел Shadowsocks (SIP002). Серверная часть ставится отдельно.",
+                    "fields": [
+                        _f("public_port", "Порт для клиентов", "int", "", "Пусто — порт узла"),
+                        _f("method", "Метод шифрования", "select:aes-256-gcm=aes-256-gcm|chacha20-ietf-poly1305=chacha20-ietf-poly1305|2022-blake3-aes-128-gcm=2022-blake3-aes-128-gcm|2022-blake3-aes-256-gcm=2022-blake3-aes-256-gcm|aes-128-gcm=aes-128-gcm", "aes-256-gcm"),
+                        _f("password", "Общий пароль (необязательно)", "secret", "", "Пусто — выдаётся персональный пароль пользователя"),
+                        _f("plugin", "Plugin (SIP002)", "text", "")]},
+    "custom": {"deploy": False, "net": None, "port": 443,
+               "about": "Произвольная внешняя ссылка любого стороннего протокола (vless://, hysteria2://, tuic://, anytls://, socks5:// и т. д.). Если в ссылке нет #названия, панель подставит имя узла.",
+               "fields": [
+                   _f("share_link", "Ссылка подключения", "area", "", "Полный URI с протоколом, например tuic://… или anytls://…", True)]},
 }
 
 
@@ -704,4 +937,13 @@ def validate_form(protocol: str, raw: dict) -> dict:
         raise ValueError("число комнат от 1 до 32")
     if protocol == "snolc" and out.get("mem_mb", 256) < 64:
         raise ValueError("лимит памяти не меньше 64 МБ")
+    if protocol in ("vless", "trojan") and out.get("security") == "reality" and not out.get("pbk"):
+        raise ValueError("для REALITY обязательно поле «REALITY Public Key (pbk)»")
+    if protocol == "vless" and out.get("extra"):
+        try:
+            json.loads(out["extra"])
+        except ValueError:
+            raise ValueError("поле «xHTTP extra (JSON)» — некорректный JSON")
+    if protocol == "custom" and "://" not in str(out.get("share_link") or ""):
+        raise ValueError("ссылка должна содержать схему (например vless://, hysteria2://, tuic://, anytls://)")
     return out
