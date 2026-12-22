@@ -6,7 +6,7 @@
 <p class="lead">{% for c in user_groups %}<span class="badge acc plain">{{ c }}</span> {% endfor %}{% for t in u.tags.split(',') if t.strip() %}<span class="badge plain">{{ t.strip() }}</span> {% endfor %}</p></div>
 <span class="badge {{ {'active':'ok','limited':'warn','expired':'bad','disabled':''}[xu.full_status] }}" style="font-size:13px;padding:4px 14px">{{ {'active':'активен','limited':'лимит исчерпан','expired':'срок истёк','disabled':'отключён'}[xu.full_status] }}</span></div>
 
-<div class="card fade"><div class="cardhead"><h3>Карточка</h3><button type="button" data-open-modal="opsdlg">{{ icon('sliders', 16) }}Операции</button></div><table class="kv">
+<div class="card fade"><div class="cardhead"><h3>Карточка</h3><button type="button" data-open-modal="opsdlg">{{ icon('sliders', 16) }}Редактировать</button></div><table class="kv">
    <tr><td>UUID</td><td><div class="copyrow"><code>{{ u.id }}</code><button type="button" class="ghost sm" data-copy="{{ u.id }}" aria-label="Копировать">{{ icon('copy', 14) }}</button></div></td></tr>
    <tr><td>Telegram ID</td><td class="mono">{{ u.telegram_id or '—' }}</td></tr>
    <tr><td>Срок действия</td><td class="mono">{{ u.expires_at|dt }}</td></tr>
@@ -38,7 +38,7 @@
    {% else %}<tr><td><div class="empty">{{ icon('inbox', 24) }}<div>Записей пока нет</div></div></td></tr>{% endfor %}</table></div></div>
 
 <dialog class="modal modal-wide" id="opsdlg" aria-labelledby="opsdlg-t"><div class="modal-box">
-  <div class="modal-head"><h3 id="opsdlg-t">Операции</h3><button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon('x', 18) }}</button></div>
+  <div class="modal-head"><h3 id="opsdlg-t">Редактировать пользователя</h3><button type="button" class="icon-btn" data-close aria-label="Закрыть">{{ icon('x', 18) }}</button></div>
   <form method="post" action="/admin/users/{{ u.id }}/save" id="userform">
    <div class="fgrid"><div class="field"><label for="e_label">Имя</label><input id="e_label" name="label" value="{{ u.label or '' }}" placeholder="без @, например username" autocomplete="off"></div>
     <div class="field"><label for="e_tg">Telegram ID</label><input id="e_tg" name="telegram_id" inputmode="numeric" pattern="[0-9]*" value="{{ u.telegram_id or '' }}" placeholder="число, необязательно"></div>
@@ -71,4 +71,5 @@
   <div class="modal-foot" style="justify-content:center"><button type="button" class="ghost" data-qr-copy>Копировать ссылку</button><button type="button" data-qr-save>Скачать PNG</button></div>
 </div></dialog>
 <script src="/static/qr.js?v=1"></script>
+<script>(function(){if(new URLSearchParams(location.search).get('edit')==='1'){var d=document.getElementById('opsdlg');if(d&&d.showModal)d.showModal();}})()</script>
 {% endblock %}
