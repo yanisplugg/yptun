@@ -362,6 +362,18 @@ def create_app(db_path: str | None = None) -> FastAPI:
             extra_lines, remote_body, request.headers.get("user-agent", ""))
         return PlainTextResponse(body, status_code=status, headers=headers)
 
+    @app.get("/sub/{token}/routing")
+    async def sub_routing(token: str, request: Request):
+        if limited(request, 120):
+            return PlainTextResponse("too many requests", 429)
+        u = core.user_by_token(conn, token)
+        if not u:
+            return PlainTextResponse("not found", 404)
+        prof = extra.routing_profile(conn)
+        if not prof:
+            return PlainTextResponse("routing disabled", 404)
+        return JSONResponse(prof)
+
     @app.get("/s/{token}", response_class=HTMLResponse)
     async def sub_page(token: str, request: Request):
         if limited(request, 120):
