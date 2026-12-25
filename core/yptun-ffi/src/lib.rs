@@ -13,6 +13,7 @@ mod api;
 mod android;
 mod http_proxy;
 mod logs;
+mod pings;
 mod plan;
 mod session;
 
@@ -21,6 +22,7 @@ pub use api::*;
 pub use android::*;
 pub use http_proxy::*;
 pub use logs::*;
+pub use pings::*;
 pub use plan::*;
 pub use session::*;
 
