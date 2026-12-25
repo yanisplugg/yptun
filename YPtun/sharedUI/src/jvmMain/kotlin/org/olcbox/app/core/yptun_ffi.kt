@@ -813,6 +813,18 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_plan_topology(
     ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_decode_base64_chunk(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_decrypt_line(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_decrypt_lines(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_maybe_base64_decode(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_to_link_text(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_to_links(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_method_androidvpnruntime_next_retry_delay_ms(
     ): Int
     external fun uniffi_yptun_ffi_checksum_method_androidvpnruntime_observe_rtc_line(
@@ -1108,6 +1120,18 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_yptun_ffi_fn_func_plan_topology(`locationJson`: RustBuffer.ByValue,`socksPort`: Int,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_decode_base64_chunk(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_decrypt_line(`line`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_decrypt_lines(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_maybe_base64_decode(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_to_link_text(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_to_links(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun ffi_yptun_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_yptun_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1399,6 +1423,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_plan_topology() and 0xFFFF) != 56488) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_decode_base64_chunk() and 0xFFFF) != 63018) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_decrypt_line() and 0xFFFF) != 28740) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_decrypt_lines() and 0xFFFF) != 59385) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_maybe_base64_decode() and 0xFFFF) != 5283) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_to_link_text() and 0xFFFF) != 26282) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_to_links() and 0xFFFF) != 26902) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_method_androidvpnruntime_next_retry_delay_ms() and 0xFFFF) != 64234) {
@@ -4703,6 +4745,47 @@ public object FfiConverterTypeProfileInfo: FfiConverterRustBuffer<ProfileInfo> {
 
 
 /**
+ * Decrypted subscription text + whether any `yptun-enc://` line was present.
+ */
+data class SubDecrypted (
+    var `text`: kotlin.String
+    , 
+    var `encrypted`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSubDecrypted: FfiConverterRustBuffer<SubDecrypted> {
+    override fun read(buf: ByteBuffer): SubDecrypted {
+        return SubDecrypted(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SubDecrypted) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterBoolean.allocationSize(value.`encrypted`)
+    )
+
+    override fun write(value: SubDecrypted, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterBoolean.write(value.`encrypted`, buf)
+    }
+}
+
+
+
+/**
  * One host:port target for [`ping_tcp_batch`].
  */
 data class TcpPingTarget (
@@ -6221,6 +6304,72 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterString.lower(`locationJson`),
         FfiConverterInt.lower(`socksPort`),
         FfiConverterTypeTargetPlatform.lower(`platform`),_status)
+}
+    )
+    }
+    
+ fun `subDecodeBase64Chunk`(`value`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_decode_base64_chunk(
+    
+        
+        FfiConverterString.lower(`value`),_status)
+}
+    )
+    }
+    
+ fun `subDecryptLine`(`line`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_decrypt_line(
+    
+        
+        FfiConverterString.lower(`line`),_status)
+}
+    )
+    }
+    
+ fun `subDecryptLines`(`text`: kotlin.String): SubDecrypted {
+            return FfiConverterTypeSubDecrypted.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_decrypt_lines(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+ fun `subMaybeBase64Decode`(`value`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_maybe_base64_decode(
+    
+        
+        FfiConverterString.lower(`value`),_status)
+}
+    )
+    }
+    
+ fun `subToLinkText`(`body`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_to_link_text(
+    
+        
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+ fun `subToLinks`(`body`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_to_links(
+    
+        
+        FfiConverterString.lower(`body`),_status)
 }
     )
     }
