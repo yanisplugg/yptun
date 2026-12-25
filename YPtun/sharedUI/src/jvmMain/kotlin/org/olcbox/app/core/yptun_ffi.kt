@@ -803,6 +803,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_http_proxy_port_for(
     ): Int
+    external fun uniffi_yptun_ffi_checksum_func_ping_is_ip_literal(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_ping_tcp(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_ping_tcp_batch(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_func_plan_check_supported(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_plan_topology(
@@ -1092,6 +1098,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_http_proxy_port_for(`socksPort`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    external fun uniffi_yptun_ffi_fn_func_ping_is_ip_literal(`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_ping_tcp(`host`: RustBuffer.ByValue,`port`: Short,`timeoutMs`: Int,`attempts`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_ping_tcp_batch(`targets`: RustBuffer.ByValue,`timeoutMs`: Int,`attempts`: Int,`maxParallelism`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_plan_check_supported(`locationJson`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_yptun_ffi_fn_func_plan_topology(`locationJson`: RustBuffer.ByValue,`socksPort`: Int,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1372,6 +1384,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_http_proxy_port_for() and 0xFFFF) != 55661) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_ping_is_ip_literal() and 0xFFFF) != 40469) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_ping_tcp() and 0xFFFF) != 13964) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_ping_tcp_batch() and 0xFFFF) != 13800) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_plan_check_supported() and 0xFFFF) != 20973) {
@@ -4681,6 +4702,47 @@ public object FfiConverterTypeProfileInfo: FfiConverterRustBuffer<ProfileInfo> {
 
 
 
+/**
+ * One host:port target for [`ping_tcp_batch`].
+ */
+data class TcpPingTarget (
+    var `host`: kotlin.String
+    , 
+    var `port`: kotlin.UShort
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTcpPingTarget: FfiConverterRustBuffer<TcpPingTarget> {
+    override fun read(buf: ByteBuffer): TcpPingTarget {
+        return TcpPingTarget(
+            FfiConverterString.read(buf),
+            FfiConverterUShort.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TcpPingTarget) = (
+            FfiConverterString.allocationSize(value.`host`) +
+            FfiConverterUShort.allocationSize(value.`port`)
+    )
+
+    override fun write(value: TcpPingTarget, buf: ByteBuffer) {
+            FfiConverterString.write(value.`host`, buf)
+            FfiConverterUShort.write(value.`port`, buf)
+    }
+}
+
+
+
 data class WarpEndpoint (
     var `host`: kotlin.String
     , 
@@ -5082,6 +5144,38 @@ public object FfiConverterOptionalInt: FfiConverterRustBuffer<kotlin.Int?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -5316,6 +5410,62 @@ public object FfiConverterSequenceTypePlanStep: FfiConverterRustBuffer<List<Plan
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePlanStep.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTcpPingTarget: FfiConverterRustBuffer<List<TcpPingTarget>> {
+    override fun read(buf: ByteBuffer): List<TcpPingTarget> {
+        val len = buf.getInt()
+        return List<TcpPingTarget>(len) {
+            FfiConverterTypeTcpPingTarget.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TcpPingTarget>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTcpPingTarget.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TcpPingTarget>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTcpPingTarget.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceOptionalLong: FfiConverterRustBuffer<List<kotlin.Long?>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Long?> {
+        val len = buf.getInt()
+        return List<kotlin.Long?>(len) {
+            FfiConverterOptionalLong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Long?>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterOptionalLong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Long?>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterOptionalLong.write(it, buf)
         }
     }
 }
@@ -6003,6 +6153,45 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterInt.lower(`socksPort`),_status)
+}
+    )
+    }
+    
+ fun `pingIsIpLiteral`(`host`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_ping_is_ip_literal(
+    
+        
+        FfiConverterString.lower(`host`),_status)
+}
+    )
+    }
+    
+ fun `pingTcp`(`host`: kotlin.String, `port`: kotlin.UShort, `timeoutMs`: kotlin.UInt, `attempts`: kotlin.UInt): kotlin.Long? {
+            return FfiConverterOptionalLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_ping_tcp(
+    
+        
+        FfiConverterString.lower(`host`),
+        FfiConverterUShort.lower(`port`),
+        FfiConverterUInt.lower(`timeoutMs`),
+        FfiConverterUInt.lower(`attempts`),_status)
+}
+    )
+    }
+    
+ fun `pingTcpBatch`(`targets`: List<TcpPingTarget>, `timeoutMs`: kotlin.UInt, `attempts`: kotlin.UInt, `maxParallelism`: kotlin.UInt): List<kotlin.Long?> {
+            return FfiConverterSequenceOptionalLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_ping_tcp_batch(
+    
+        
+        FfiConverterSequenceTypeTcpPingTarget.lower(`targets`),
+        FfiConverterUInt.lower(`timeoutMs`),
+        FfiConverterUInt.lower(`attempts`),
+        FfiConverterUInt.lower(`maxParallelism`),_status)
 }
     )
     }
