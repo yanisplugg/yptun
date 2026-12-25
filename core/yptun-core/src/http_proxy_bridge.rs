@@ -131,6 +131,7 @@ fn latin1_encode(s: &str) -> Vec<u8> {
 
 fn handle(mut client: TcpStream, socks_host: &str, socks_port: u16, socks_user: &str, socks_pass: &str) {
     let _ = client.set_nonblocking(false);
+    let _ = client.set_nodelay(true);
     let _ = client.set_read_timeout(Some(ms(CLIENT_TIMEOUT_MS)));
     let Some(head) = read_http_head(&mut client) else { return };
     let first_line = head.split("\r\n").next().unwrap_or("");
@@ -192,6 +193,7 @@ fn dial_via_socks(
 ) -> Option<TcpStream> {
     let addr = (socks_host, socks_port).to_socket_addrs().ok()?.next()?;
     let mut sock = TcpStream::connect_timeout(&addr, ms(SOCKS_CONNECT_TIMEOUT_MS)).ok()?;
+    let _ = sock.set_nodelay(true);
     sock.set_read_timeout(Some(ms(SOCKS_IO_TIMEOUT_MS))).ok()?;
 
     let wants_auth = !socks_user.trim().is_empty();
