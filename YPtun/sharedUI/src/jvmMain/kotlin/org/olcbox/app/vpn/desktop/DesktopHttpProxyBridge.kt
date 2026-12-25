@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.olcbox.app.core.RustHttpProxyBridge
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
@@ -40,10 +41,29 @@ internal class DesktopHttpProxyBridge(
     private val log: (String) -> Unit,
 ) {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var rustBridge: RustHttpProxyBridge? = null
     @Volatile private var server: ServerSocket? = null
     private val activeSockets = ConcurrentHashMap.newKeySet<Socket>()
 
     fun start(): Boolean {
+        val native = runCatching {
+            RustHttpProxyBridge(
+                listenHost = listenHost,
+                listenPort = listenPort.toUShort(),
+                socksHost = socksHost,
+                socksPort = socksPort.toUShort(),
+                socksUsername = socksUsername,
+                socksPassword = socksPassword,
+            )
+        }.getOrNull()
+        if (native != null) {
+            val started = runCatching { native.start() }.getOrDefault(false)
+            if (started) {
+                rustBridge = native
+                return true
+            }
+            runCatching { native.close() }
+        }
         return try {
             val s = ServerSocket()
             s.reuseAddress = true
@@ -59,6 +79,11 @@ internal class DesktopHttpProxyBridge(
     }
 
     fun stop() {
+        rustBridge?.let { b ->
+            rustBridge = null
+            runCatching { b.stop() }
+            runCatching { b.close() }
+        }
         if (server == null && activeSockets.isEmpty()) return
         runCatching { server?.close() }
         server = null
