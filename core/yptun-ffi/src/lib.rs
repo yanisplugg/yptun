@@ -8,12 +8,14 @@
 
 uniffi::setup_scaffolding!();
 
+mod adblock;
 mod api;
 mod android;
 mod logs;
 mod plan;
 mod session;
 
+pub use adblock::*;
 pub use api::*;
 pub use android::*;
 pub use logs::*;

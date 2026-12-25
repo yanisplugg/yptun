@@ -33,6 +33,7 @@ pub enum StepKind {
     MasterDns,
     OpenFlux,
     Snolc,
+    Zapret,
     ProxyCore,
 }
 
@@ -63,6 +64,7 @@ fn step(s: &Step) -> PlanStep {
         Step::MasterDns { .. } => (StepKind::MasterDns, None),
         Step::OpenFlux { .. } => (StepKind::OpenFlux, None),
         Step::Snolc { .. } => (StepKind::Snolc, None),
+        Step::Zapret { .. } => (StepKind::Zapret, None),
         Step::ProxyCore { upstream_port, .. } => (StepKind::ProxyCore, *upstream_port),
     };
     PlanStep { kind, port: s.port(), upstream_port }
