@@ -16,6 +16,7 @@ mod logs;
 mod pings;
 mod plan;
 mod session;
+mod subscription;
 
 pub use adblock::*;
 pub use api::*;
@@ -25,6 +26,7 @@ pub use logs::*;
 pub use pings::*;
 pub use plan::*;
 pub use session::*;
+pub use subscription::*;
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
