@@ -56,6 +56,7 @@ internal fun OpenFluxInstallDialog(
 ) {
     val installer = rememberOpenFluxServerInstaller()
     val scope = rememberCoroutineScope()
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
 
     var ip by remember { mutableStateOf("") }
     var sshPort by remember { mutableStateOf("22") }
@@ -162,21 +163,20 @@ internal fun OpenFluxInstallDialog(
 
     AlertDialog(
         onDismissRequest = { if (!running) onDismiss() },
-        title = { Text("Автоустановка выходной ноды OpenFlux") },
+        title = { Text(s.ofInstallTitle) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    "Подключусь к VPS по SSH, загружу OpenFlux и запущу выходную ноду службой systemd " +
-                        "(${config.summary()}).",
+                    s.ofInstallDescFmt.replace("%s", config.summary()),
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
                     value = ip,
                     onValueChange = { ip = it.trim() },
-                    label = { Text("IP/хост VPS") },
+                    label = { Text(s.ofVpsHostLabel) },
                     singleLine = true,
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth()
@@ -185,7 +185,7 @@ internal fun OpenFluxInstallDialog(
                     OutlinedTextField(
                         value = login,
                         onValueChange = { login = it.trim() },
-                        label = { Text("Логин SSH") },
+                        label = { Text(s.ofSshLoginLabel) },
                         singleLine = true,
                         enabled = !running,
                         modifier = Modifier.weight(1f)
@@ -193,7 +193,7 @@ internal fun OpenFluxInstallDialog(
                     OutlinedTextField(
                         value = sshPort,
                         onValueChange = { v -> sshPort = v.filter(Char::isDigit) },
-                        label = { Text("Порт") },
+                        label = { Text(s.ofSshPortLabel) },
                         singleLine = true,
                         enabled = !running,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -219,7 +219,7 @@ internal fun OpenFluxInstallDialog(
                             OutlinedTextField(
                                 value = carrierTexts[c.type].orEmpty(),
                                 onValueChange = { v -> carrierTexts[c.type] = v.filter(Char::isDigit).take(5) },
-                                label = { Text("$label — порт VPS") },
+                                label = { Text("$label — ${s.ofDirectPortSuffix}") },
                                 placeholder = { Text(OpenFluxInstallOptions.DEFAULT_DIRECT_PORT.toString()) },
                                 singleLine = true,
                                 enabled = !running,
@@ -233,9 +233,9 @@ internal fun OpenFluxInstallDialog(
                                 label = {
                                     Text(
                                         if (c.type == OpenFluxConfig.TRANSPORT_CUPS) {
-                                            "$label — комнаты (пусто = создать)"
+                                            "$label — ${s.ofCupsRoomsSuffix}"
                                         } else {
-                                            "$label — ссылки (по одной в строке)"
+                                            "$label — ${s.ofLinksSuffix}"
                                         }
                                     )
                                 },
@@ -248,7 +248,7 @@ internal fun OpenFluxInstallDialog(
                     }
                     if (config.secret.isBlank()) {
                         Text(
-                            "Ключ шифрования (AES-256-GCM) сгенерируется автоматически и подставится в локацию.",
+                            s.ofSecretAutoHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -257,8 +257,8 @@ internal fun OpenFluxInstallDialog(
                     OutlinedTextField(
                         value = exitToken,
                         onValueChange = { exitToken = it.trim() },
-                        label = { Text("Токен MAX выходной ноды") },
-                        supportingText = { Text("Отдельный аккаунт, которому звонит клиент. Хранится только на VPS.") },
+                        label = { Text(s.ofMaxTokenLabel) },
+                        supportingText = { Text(s.ofMaxTokenHint) },
                         singleLine = true,
                         enabled = !running,
                         modifier = Modifier.fillMaxWidth()
@@ -270,10 +270,10 @@ internal fun OpenFluxInstallDialog(
                         label = {
                             Text(
                                 when (config.transport) {
-                                    OpenFluxConfig.TRANSPORT_MAILRU -> "Ссылки Mail.ru (одна или несколько)"
-                                    OpenFluxConfig.TRANSPORT_CUPS -> "Комнаты cups.online (пусто = создать на VPS)"
-                                    OpenFluxConfig.TRANSPORT_TELEMOST -> "Ссылки Телемоста (одна или несколько)"
-                                    else -> "Ссылки на Яндекс Документ (одна или несколько)"
+                                    OpenFluxConfig.TRANSPORT_MAILRU -> s.ofMailruLinksLabel
+                                    OpenFluxConfig.TRANSPORT_CUPS -> s.ofCupsRoomsLabel
+                                    OpenFluxConfig.TRANSPORT_TELEMOST -> s.ofTelemostLinksLabel
+                                    else -> s.ofYandexDocLinksLabel
                                 }
                             )
                         },
@@ -281,7 +281,7 @@ internal fun OpenFluxInstallDialog(
                             Text(
                                 when (config.transport) {
                                     OpenFluxConfig.TRANSPORT_MAILRU -> "https://cloud.mail.ru/public/…\nhttps://cloud.mail.ru/public/…"
-                                    OpenFluxConfig.TRANSPORT_CUPS -> "Оставьте пустым для автосоздания\nили вставьте готовый список / ссылки"
+                                    OpenFluxConfig.TRANSPORT_CUPS -> s.ofCupsPlaceholder
                                     OpenFluxConfig.TRANSPORT_TELEMOST -> "https://telemost.yandex.ru/j/…\nhttps://telemost.yandex.ru/j/…"
                                     else -> "https://docs.yandex.ru/…\nhttps://docs.yandex.ru/…"
                                 }
@@ -290,9 +290,9 @@ internal fun OpenFluxInstallDialog(
                         supportingText = {
                             Text(
                                 if (config.transport == OpenFluxConfig.TRANSPORT_CUPS) {
-                                    "Оставьте поле пустым — нода сама создаст выбранное число комнат на interview.cups.online и подставит их в локацию."
+                                    s.ofCupsSupportHint
                                 } else {
-                                    "Можно указать несколько ссылок по одной в строке — нода и клиент объединят их в мультикомнаты для скорости."
+                                    s.ofMultiLinksSupportHint
                                 }
                             )
                         },
@@ -312,7 +312,7 @@ internal fun OpenFluxInstallDialog(
                     if (showCupsCount) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                "Количество комнат cups.online (мультикомнаты)",
+                                s.ofCupsCountTitle,
                                 style = MaterialTheme.typography.labelMedium
                             )
                             FlowRow(
@@ -331,7 +331,7 @@ internal fun OpenFluxInstallDialog(
                             OutlinedTextField(
                                 value = cupsRoomsText,
                                 onValueChange = { v -> cupsRoomsText = v.filter(Char::isDigit).take(2) },
-                                label = { Text("Своё число комнат (${OpenFluxInstallOptions.MIN_CUPS_ROOMS}–${OpenFluxInstallOptions.MAX_CUPS_ROOMS})") },
+                                label = { Text(s.ofCupsCustomCountFmt.replace("%s", "${OpenFluxInstallOptions.MIN_CUPS_ROOMS}–${OpenFluxInstallOptions.MAX_CUPS_ROOMS}")) },
                                 singleLine = true,
                                 enabled = !running,
                                 isError = !cupsRoomCountValid,
@@ -344,7 +344,7 @@ internal fun OpenFluxInstallDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Режим работы ноды",
+                        s.ofNodeModeTitle,
                         style = MaterialTheme.typography.labelMedium
                     )
                     FlowRow(
@@ -355,21 +355,17 @@ internal fun OpenFluxInstallDialog(
                             selected = nodeMode == OpenFluxInstallOptions.MODE_L3,
                             onClick = { nodeMode = OpenFluxInstallOptions.MODE_L3 },
                             enabled = !running,
-                            label = { Text("L3 (быстрый, x3 скорость)") }
+                            label = { Text(s.ofNodeModeL3) }
                         )
                         FilterChip(
                             selected = nodeMode == OpenFluxInstallOptions.MODE_L4,
                             onClick = { nodeMode = OpenFluxInstallOptions.MODE_L4 },
                             enabled = !running,
-                            label = { Text("L4 (совместимый)") }
+                            label = { Text(s.ofNodeModeL4) }
                         )
                     }
                     Text(
-                        if (nodeMode == OpenFluxInstallOptions.MODE_L3) {
-                            "Пакетный режим L3 (CAP_NET_RAW + правило RST только для IP ноды) значительно быстрее L4 — рекомендуется для мультитранспорта."
-                        } else {
-                            "Потоковый режим L4 (gVisor) работает без iptables/raw-сокетов, но ограничивает пропускную способность."
-                        },
+                        if (nodeMode == OpenFluxInstallOptions.MODE_L3) s.ofNodeModeL3Hint else s.ofNodeModeL4Hint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -378,7 +374,7 @@ internal fun OpenFluxInstallDialog(
                 InstallLogView(log, logScroll)
                 result?.exceptionOrNull()?.let { err ->
                     Text(
-                        err.message ?: "Ошибка установки",
+                        err.message ?: s.ofInstallError,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -394,7 +390,7 @@ internal fun OpenFluxInstallDialog(
         },
         confirmButton = {
             if (succeeded) {
-                TextButton(onClick = onDismiss) { Text("Готово") }
+                TextButton(onClick = onDismiss) { Text(s.ofDone) }
             } else {
                 TextButton(
                     enabled = !running && hasSshAccess && carrierReady,
@@ -456,7 +452,7 @@ internal fun OpenFluxInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Выполняется…" else "Установить / Обновить")
+                    Text(if (running) s.ofRunning else s.ofInstallOrUpdate)
                 }
             }
         },
