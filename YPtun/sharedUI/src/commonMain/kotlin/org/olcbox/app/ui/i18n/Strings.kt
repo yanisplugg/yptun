@@ -171,6 +171,54 @@ interface Strings {
     val ofDone: String
     val ofRunning: String
     val ofInstallOrUpdate: String
+    val edManualSetupFmt: String
+    val edServerAddress: String
+    val edPort: String
+    val edUsername: String
+    val edPassword: String
+    val edPasswordAuth: String
+    val edSniDefaultHost: String
+    val edAlpnComma: String
+    val edPortHopping: String
+    val edPortHoppingPlaceholder: String
+    val edObfsType: String
+    val edObfsPlaceholder: String
+    val edObfsPassword: String
+    val edMinPacketSize: String
+    val edMaxPacketSize: String
+    val edUpMbps: String
+    val edDownMbps: String
+    val edAutoZero: String
+    val edAllowInsecureTitle: String
+    val edAllowInsecureSubtitle: String
+    val edTransport: String
+    val edSecurity: String
+    val edNaiveQuicSubtitle: String
+    val olcInstallTitle: String
+    val olcInstallDescFmt: String
+    val olcServiceLabel: String
+    val olcTransportLabel: String
+    val olcJitsiInstance: String
+    val olcRoomsLabelFmt: String
+    val olcServerDns: String
+    val olcAppliedNote: String
+    val pnTitleFmt: String
+    val pnDescFmt: String
+    val pnInstalledFmt: String
+    val pnAdminUrlFmt: String
+    val pnSshTunnelFmt: String
+    val pnCopySsh: String
+    val pnOpenPanel: String
+    val pnVpsHostLabel: String
+    val pnPanelPort: String
+    val pnPanelDomainOpt: String
+    val pnAccessTitle: String
+    val pnAccessPublic: String
+    val pnAdminUser: String
+    val pnAdminPass: String
+    val pnInstallBtn: String
+    val pnInstallingBtn: String
+    val pnInstallError: String
     val visitSubscriptionPage: String
     // VPS installer SSH auth (password vs key).
     val sshAuthUseKey: String
@@ -1182,6 +1230,54 @@ object RuStrings : Strings {
     override val ofDone = "Готово"
     override val ofRunning = "Выполняется…"
     override val ofInstallOrUpdate = "Установить / Обновить"
+    override val edManualSetupFmt = "%s — ручная настройка"
+    override val edServerAddress = "Адрес сервера"
+    override val edPort = "Порт"
+    override val edUsername = "Имя пользователя (логин)"
+    override val edPassword = "Пароль"
+    override val edPasswordAuth = "Пароль (auth)"
+    override val edSniDefaultHost = "По умолчанию совпадает с адресом"
+    override val edAlpnComma = "ALPN (через запятую)"
+    override val edPortHopping = "Порт-хоппинг (mport / ports)"
+    override val edPortHoppingPlaceholder = "например: 443,5000-6000"
+    override val edObfsType = "Тип обфускации (obfs)"
+    override val edObfsPlaceholder = "salamander, gecko или оставьте пустым"
+    override val edObfsPassword = "Пароль обфускации"
+    override val edMinPacketSize = "Мин. размер пакета (minPacketSize)"
+    override val edMaxPacketSize = "Макс. размер пакета (maxPacketSize)"
+    override val edUpMbps = "Скорость отдачи (Upload, Mbps)"
+    override val edDownMbps = "Скорость загрузки (Download, Mbps)"
+    override val edAutoZero = "0 = авто"
+    override val edAllowInsecureTitle = "Разрешить небезопасный TLS"
+    override val edAllowInsecureSubtitle = "allowInsecure — не проверять сертификат сервера"
+    override val edTransport = "Транспорт"
+    override val edSecurity = "Безопасность"
+    override val edNaiveQuicSubtitle = "naive+quic:// вместо naive+https://"
+    override val olcInstallTitle = "Установка olcRTC на VPS"
+    override val olcInstallDescFmt = "Подключусь к VPS по SSH и подниму по процессу olcRTC на каждую комнату (%s). Ключ шифрования сгенерируется на сервере и подставится в локацию вместе с комнатами."
+    override val olcServiceLabel = "Сервис"
+    override val olcTransportLabel = "Транспорт"
+    override val olcJitsiInstance = "Инстанс jitsi"
+    override val olcRoomsLabelFmt = "Комнаты (по одной в строке, до %s)"
+    override val olcServerDns = "DNS сервера"
+    override val olcAppliedNote = "\nКомнаты и ключ подставлены в локацию."
+    override val pnTitleFmt = "Панель YPtun (v%s)"
+    override val pnDescFmt = "Разворачивает Docker-контейнер Панели YPtun на Debian/Ubuntu VPS. В самой панели в разделе «Серверные части» можно в 1 клик загрузить ядра с GitHub под версию клиента %s."
+    override val pnInstalledFmt = "Панель установлена (ветка/тег: %s)."
+    override val pnAdminUrlFmt = "Админка: %s"
+    override val pnSshTunnelFmt = "SSH-туннель (если без домена):\n%s"
+    override val pnCopySsh = "Копировать SSH"
+    override val pnOpenPanel = "Открыть панель"
+    override val pnVpsHostLabel = "IP или домен VPS"
+    override val pnPanelPort = "Порт панели"
+    override val pnPanelDomainOpt = "Домен / URL (опц.)"
+    override val pnAccessTitle = "Доступ к панели:"
+    override val pnAccessPublic = "По IP / домену (0.0.0.0)"
+    override val pnAdminUser = "Логин админа"
+    override val pnAdminPass = "Пароль админа"
+    override val pnInstallBtn = "Установить панель"
+    override val pnInstallingBtn = "Установка…"
+    override val pnInstallError = "Ошибка установки панели"
     override val visitSubscriptionPage = "Посетить страницу подписки"
     override val sshAuthUseKey = "Вход по SSH-ключу"
     override val sshPasswordLabel = "Пароль SSH"
@@ -2150,6 +2246,54 @@ object EnStrings : Strings {
     override val ofDone = "Done"
     override val ofRunning = "Installing…"
     override val ofInstallOrUpdate = "Install / Update"
+    override val edManualSetupFmt = "%s — manual setup"
+    override val edServerAddress = "Server address"
+    override val edPort = "Port"
+    override val edUsername = "Username (login)"
+    override val edPassword = "Password"
+    override val edPasswordAuth = "Password (auth)"
+    override val edSniDefaultHost = "Defaults to server address"
+    override val edAlpnComma = "ALPN (comma-separated)"
+    override val edPortHopping = "Port hopping (mport / ports)"
+    override val edPortHoppingPlaceholder = "e.g. 443,5000-6000"
+    override val edObfsType = "Obfuscation type (obfs)"
+    override val edObfsPlaceholder = "salamander, gecko, or leave empty"
+    override val edObfsPassword = "Obfuscation password"
+    override val edMinPacketSize = "Min packet size (minPacketSize)"
+    override val edMaxPacketSize = "Max packet size (maxPacketSize)"
+    override val edUpMbps = "Upload speed (Mbps)"
+    override val edDownMbps = "Download speed (Mbps)"
+    override val edAutoZero = "0 = auto"
+    override val edAllowInsecureTitle = "Allow insecure TLS"
+    override val edAllowInsecureSubtitle = "allowInsecure — skip server certificate verification"
+    override val edTransport = "Transport"
+    override val edSecurity = "Security"
+    override val edNaiveQuicSubtitle = "naive+quic:// instead of naive+https://"
+    override val olcInstallTitle = "Install olcRTC on VPS"
+    override val olcInstallDescFmt = "Connects to your VPS via SSH and starts one olcRTC process per room (%s). The encryption key is generated on the server and saved to the location with the rooms."
+    override val olcServiceLabel = "Service"
+    override val olcTransportLabel = "Transport"
+    override val olcJitsiInstance = "Jitsi instance"
+    override val olcRoomsLabelFmt = "Rooms (one per line, up to %s)"
+    override val olcServerDns = "Server DNS"
+    override val olcAppliedNote = "\nRooms and key saved to the location."
+    override val pnTitleFmt = "YPtun Panel (v%s)"
+    override val pnDescFmt = "Deploys the YPtun Panel Docker container on a Debian/Ubuntu VPS. Inside the panel under Server Artifacts, you can download cores from GitHub for client version %s in 1 click."
+    override val pnInstalledFmt = "Panel installed (ref: %s)."
+    override val pnAdminUrlFmt = "Admin URL: %s"
+    override val pnSshTunnelFmt = "SSH tunnel (if no domain):\n%s"
+    override val pnCopySsh = "Copy SSH"
+    override val pnOpenPanel = "Open panel"
+    override val pnVpsHostLabel = "VPS IP or domain"
+    override val pnPanelPort = "Panel port"
+    override val pnPanelDomainOpt = "Domain / URL (opt.)"
+    override val pnAccessTitle = "Panel access:"
+    override val pnAccessPublic = "By IP / domain (0.0.0.0)"
+    override val pnAdminUser = "Admin login"
+    override val pnAdminPass = "Admin password"
+    override val pnInstallBtn = "Install panel"
+    override val pnInstallingBtn = "Installing…"
+    override val pnInstallError = "Panel installation error"
     override val visitSubscriptionPage = "Visit subscription page"
     override val sshAuthUseKey = "Sign in with SSH key"
     override val sshPasswordLabel = "SSH password"
@@ -3112,6 +3256,54 @@ object FaStrings : Strings {
     override val ofDone = "انجام شد"
     override val ofRunning = "در حال اجرا…"
     override val ofInstallOrUpdate = "نصب / به‌روزرسانی"
+    override val edManualSetupFmt = "%s — تنظیم دستی"
+    override val edServerAddress = "آدرس سرور"
+    override val edPort = "پورت"
+    override val edUsername = "نام کاربری"
+    override val edPassword = "رمز عبور"
+    override val edPasswordAuth = "رمز عبور (auth)"
+    override val edSniDefaultHost = "پیش‌فرض همان آدرس سرور"
+    override val edAlpnComma = "ALPN (با کاما جدا شود)"
+    override val edPortHopping = "پرش پورت (mport / ports)"
+    override val edPortHoppingPlaceholder = "مثال: 443,5000-6000"
+    override val edObfsType = "نوع مبهم‌سازی (obfs)"
+    override val edObfsPlaceholder = "salamander، gecko یا خالی بگذارید"
+    override val edObfsPassword = "رمز مبهم‌سازی"
+    override val edMinPacketSize = "حداقل اندازه بسته (minPacketSize)"
+    override val edMaxPacketSize = "حداکثر اندازه بسته (maxPacketSize)"
+    override val edUpMbps = "سرعت آپلود (Mbps)"
+    override val edDownMbps = "سرعت دانلود (Mbps)"
+    override val edAutoZero = "0 = خودکار"
+    override val edAllowInsecureTitle = "اجازه TLS ناامن"
+    override val edAllowInsecureSubtitle = "allowInsecure — عدم بررسی گواهی سرور"
+    override val edTransport = "ترانسپورت"
+    override val edSecurity = "امنیت"
+    override val edNaiveQuicSubtitle = "naive+quic:// به‌جای naive+https://"
+    override val olcInstallTitle = "نصب olcRTC روی VPS"
+    override val olcInstallDescFmt = "از طریق SSH به VPS متصل می‌شود و برای هر اتاق یک پردازش olcRTC اجرا می‌کند (%s). کلید رمزنگاری روی سرور ساخته و ذخیره می‌شود."
+    override val olcServiceLabel = "سرویس"
+    override val olcTransportLabel = "ترانسپورت"
+    override val olcJitsiInstance = "سرور Jitsi"
+    override val olcRoomsLabelFmt = "اتاق‌ها (هر خط یک اتاق، تا %s)"
+    override val olcServerDns = "DNS سرور"
+    override val olcAppliedNote = "\nاتاق‌ها و کلید در مکان ذخیره شدند."
+    override val pnTitleFmt = "پنل YPtun (v%s)"
+    override val pnDescFmt = "کانتینر Docker پنل YPtun را روی VPS دبیان/اوبونتو راه‌اندازی می‌کند. دانلود هسته‌ها برای نسخه %s با ۱ کلیک در دسترس است."
+    override val pnInstalledFmt = "پنل نصب شد (نسخه: %s)."
+    override val pnAdminUrlFmt = "آدرس پنل: %s"
+    override val pnSshTunnelFmt = "تونل SSH (بدون دامنه):\n%s"
+    override val pnCopySsh = "کپی SSH"
+    override val pnOpenPanel = "باز کردن پنل"
+    override val pnVpsHostLabel = "IP یا دامنه VPS"
+    override val pnPanelPort = "پورت پنل"
+    override val pnPanelDomainOpt = "دامنه / URL (اختیاری)"
+    override val pnAccessTitle = "دسترسی به پنل:"
+    override val pnAccessPublic = "با IP / دامنه (0.0.0.0)"
+    override val pnAdminUser = "نام کاربری مدیر"
+    override val pnAdminPass = "رمز عبور مدیر"
+    override val pnInstallBtn = "نصب پنل"
+    override val pnInstallingBtn = "در حال نصب…"
+    override val pnInstallError = "خطای نصب پنل"
     override val visitSubscriptionPage = "مشاهده صفحه اشتراک"
     override val sshAuthUseKey = "ورود با کلید SSH"
     override val sshPasswordLabel = "رمز SSH"
@@ -4080,6 +4272,54 @@ object ZhStrings : Strings {
     override val ofDone = "完成"
     override val ofRunning = "正在安装…"
     override val ofInstallOrUpdate = "安装 / 更新"
+    override val edManualSetupFmt = "%s — 手动配置"
+    override val edServerAddress = "服务器地址"
+    override val edPort = "端口"
+    override val edUsername = "用户名"
+    override val edPassword = "密码"
+    override val edPasswordAuth = "密码 (auth)"
+    override val edSniDefaultHost = "默认与服务器地址相同"
+    override val edAlpnComma = "ALPN（逗号分隔）"
+    override val edPortHopping = "端口跳跃 (mport / ports)"
+    override val edPortHoppingPlaceholder = "例如：443,5000-6000"
+    override val edObfsType = "混淆类型 (obfs)"
+    override val edObfsPlaceholder = "salamander、gecko 或留空"
+    override val edObfsPassword = "混淆密码"
+    override val edMinPacketSize = "最小包大小 (minPacketSize)"
+    override val edMaxPacketSize = "最大包大小 (maxPacketSize)"
+    override val edUpMbps = "上传速率 (Mbps)"
+    override val edDownMbps = "下载速率 (Mbps)"
+    override val edAutoZero = "0 = 自动"
+    override val edAllowInsecureTitle = "允许不安全 TLS"
+    override val edAllowInsecureSubtitle = "allowInsecure — 跳过服务器证书验证"
+    override val edTransport = "传输协议"
+    override val edSecurity = "安全"
+    override val edNaiveQuicSubtitle = "使用 naive+quic:// 代替 naive+https://"
+    override val olcInstallTitle = "在 VPS 上安装 olcRTC"
+    override val olcInstallDescFmt = "通过 SSH 连接 VPS，为每个房间启动一个 olcRTC 进程（%s）。加密密钥将在服务器上生成并写入位置。"
+    override val olcServiceLabel = "服务"
+    override val olcTransportLabel = "传输"
+    override val olcJitsiInstance = "Jitsi 实例"
+    override val olcRoomsLabelFmt = "房间（每行一个，最多 %s 个）"
+    override val olcServerDns = "服务器 DNS"
+    override val olcAppliedNote = "\n房间和密钥已写入位置。"
+    override val pnTitleFmt = "YPtun 面板 (v%s)"
+    override val pnDescFmt = "在 Debian/Ubuntu VPS 上部署 YPtun 面板 Docker 容器，可在面板中一键下载对应客户端版本 %s 的核心。"
+    override val pnInstalledFmt = "面板已安装（分支/标签：%s）。"
+    override val pnAdminUrlFmt = "管理地址：%s"
+    override val pnSshTunnelFmt = "SSH 隧道（无域名时）：\n%s"
+    override val pnCopySsh = "复制 SSH"
+    override val pnOpenPanel = "打开面板"
+    override val pnVpsHostLabel = "VPS IP 或域名"
+    override val pnPanelPort = "面板端口"
+    override val pnPanelDomainOpt = "域名 / URL（可选）"
+    override val pnAccessTitle = "面板访问方式："
+    override val pnAccessPublic = "通过 IP / 域名 (0.0.0.0)"
+    override val pnAdminUser = "管理员账号"
+    override val pnAdminPass = "管理员密码"
+    override val pnInstallBtn = "安装面板"
+    override val pnInstallingBtn = "正在安装…"
+    override val pnInstallError = "面板安装失败"
     override val visitSubscriptionPage = "打开订阅页面"
     override val sshAuthUseKey = "使用 SSH 密钥登录"
     override val sshPasswordLabel = "SSH 密码"
