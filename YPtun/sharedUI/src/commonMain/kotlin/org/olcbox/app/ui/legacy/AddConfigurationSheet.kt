@@ -89,7 +89,7 @@ fun AddConfigurationSheet(
 
                 AddSheetAction(
                     title = s.pasteLink,
-                    value = "Ссылки, Xray/sing-box JSON, AmneziaWG и OpenVPN .ovpn",
+                    value = s.addPasteSubtitle,
                     icon = Icons.AutoMirrored.Outlined.Input,
                     onClick = onPasteLinkClick
                 )

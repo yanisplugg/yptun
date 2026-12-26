@@ -34,13 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.olcbox.app.data.model.MasterDnsConfig
 
-private val SMART_POOL_LB_OPTIONS = listOf(
-    MasterDnsConfig.SMART_POOL_LB_AUTO to "Адаптивная",
-    MasterDnsConfig.SMART_POOL_LB_LOWEST_LATENCY to "Мин. задержка",
-    MasterDnsConfig.SMART_POOL_LB_ROUND_ROBIN to "По кругу",
-    MasterDnsConfig.SMART_POOL_LB_WEIGHTED to "По весу",
-)
-
 private val SMART_POOL_SIZE_OPTIONS = listOf(6, 10, 16)
 
 /**
@@ -55,6 +48,7 @@ internal fun MasterDnsResolversEditor(
     enabled: Boolean,
     onChange: ((MasterDnsConfig) -> MasterDnsConfig) -> Unit,
 ) {
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
     val initiallyPureAuto = remember {
         val list = config.resolverList()
         list.size == 1 && list.first().equals(MasterDnsConfig.AUTO_RESOLVER, ignoreCase = true)
@@ -66,7 +60,7 @@ internal fun MasterDnsResolversEditor(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "DNS-резолверы",
+            text = s.mdnsResolversTitle,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -100,7 +94,7 @@ internal fun MasterDnsResolversEditor(
                         modifier = Modifier.size(16.dp),
                     )
                 },
-                label = { Text("Авто (Smart Pool)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(s.mdnsModeAuto, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
             FilterChip(
                 selected = manualTab,
@@ -123,7 +117,7 @@ internal fun MasterDnsResolversEditor(
                         modifier = Modifier.size(16.dp),
                     )
                 },
-                label = { Text("Свои / DoT / DoH", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(s.mdnsModeCustom, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
 
@@ -131,10 +125,10 @@ internal fun MasterDnsResolversEditor(
             OutlinedTextField(
                 value = config.resolvers,
                 onValueChange = { v -> onChange { it.copy(resolvers = v) } },
-                label = { Text("DNS-резолверы (UDP / TCP / DoT / DoH)") },
+                label = { Text(s.mdnsResolversFieldLabel) },
                 placeholder = { Text("1.1.1.1, dot://dns.google:853, https://1.1.1.1/dns-query") },
                 supportingText = {
-                    Text("Через запятую или с новой строки. Поддерживаются IP, CIDR (192.168.1.0/30), tcp://, dot://, https:// и auto.")
+                    Text(s.mdnsResolversFieldHint)
                 },
                 enabled = enabled,
                 minLines = 2,
@@ -158,17 +152,13 @@ internal fun MasterDnsResolversEditor(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Smart Pool поверх списка",
+                            text = s.mdnsSmartPoolTitle,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = if (schemeRequired) {
-                                "Включён автоматически: нужен для DoT / DoH / TCP и «auto»."
-                            } else {
-                                "Проверяет прохождение туннеля и защищает от rate-limit (выключите для прямого IP вашего VPS)."
-                            },
+                            text = if (schemeRequired) s.mdnsSmartPoolReqHint else s.mdnsSmartPoolOptHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -195,18 +185,18 @@ internal fun MasterDnsResolversEditor(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Автоподбор резолверов активен (auto)",
+                        text = s.mdnsAutoActiveTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Smart Pool подбирает до ${config.smartPoolWant.coerceIn(1, 50)} рабочих DNS из встроенного каталога (~5000+ серверов), проверяет каждый реальным запросом к туннелю и запоминает самые быстрые.",
+                        text = s.mdnsAutoActiveDescFmt.replace("%s", "${config.smartPoolWant.coerceIn(1, 50)}"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "Важно: для «auto» у домена туннеля в DNS должна быть NS-запись на ваш VPS. Если сервер работает в прямом режиме по IP без NS-делегирования, переключитесь на «Свои / DoT / DoH» и выключите Smart Pool.",
+                        text = s.mdnsAutoActiveNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     )
@@ -233,6 +223,13 @@ private fun SmartPoolControlsCard(
     showCountry: Boolean,
     onChange: ((MasterDnsConfig) -> MasterDnsConfig) -> Unit,
 ) {
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
+    val lbOptions = listOf(
+        MasterDnsConfig.SMART_POOL_LB_AUTO to s.mdnsLbAuto,
+        MasterDnsConfig.SMART_POOL_LB_LOWEST_LATENCY to s.mdnsLbLowestLatency,
+        MasterDnsConfig.SMART_POOL_LB_ROUND_ROBIN to s.mdnsLbRoundRobin,
+        MasterDnsConfig.SMART_POOL_LB_WEIGHTED to s.mdnsLbWeighted,
+    )
     val activeLb = MasterDnsConfig.normalizeSmartPoolLb(config.smartPoolLoadBalance)
     val activeWant = config.smartPoolWant.coerceIn(1, 50)
 
@@ -249,7 +246,7 @@ private fun SmartPoolControlsCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Балансировка Smart Pool",
+                text = s.mdnsLbTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -258,7 +255,7 @@ private fun SmartPoolControlsCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SMART_POOL_LB_OPTIONS.forEach { (value, label) ->
+                lbOptions.forEach { (value, label) ->
                     FilterChip(
                         selected = activeLb == value,
                         onClick = { onChange { it.copy(smartPoolLoadBalance = value) } },
@@ -269,7 +266,7 @@ private fun SmartPoolControlsCard(
             }
 
             Text(
-                text = "Максимум активных резолверов в пуле",
+                text = s.mdnsPoolSizeTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -295,8 +292,8 @@ private fun SmartPoolControlsCard(
                         val cleaned = raw.uppercase().filter { it.isLetter() }.take(2)
                         onChange { it.copy(smartPoolCountry = cleaned) }
                     },
-                    label = { Text("Приоритетная страна (ISO, необязательно)") },
-                    placeholder = { Text("RU, DE, NL — или пусто для всех") },
+                    label = { Text(s.mdnsCountryLabel) },
+                    placeholder = { Text(s.mdnsCountryPlaceholder) },
                     singleLine = true,
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),

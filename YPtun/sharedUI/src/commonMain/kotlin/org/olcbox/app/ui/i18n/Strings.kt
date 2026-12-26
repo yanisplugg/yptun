@@ -219,6 +219,28 @@ interface Strings {
     val pnInstallBtn: String
     val pnInstallingBtn: String
     val pnInstallError: String
+    val mdnsLbAuto: String
+    val mdnsLbLowestLatency: String
+    val mdnsLbRoundRobin: String
+    val mdnsLbWeighted: String
+    val mdnsResolversTitle: String
+    val mdnsModeAuto: String
+    val mdnsModeCustom: String
+    val mdnsResolversFieldLabel: String
+    val mdnsResolversFieldHint: String
+    val mdnsSmartPoolTitle: String
+    val mdnsSmartPoolReqHint: String
+    val mdnsSmartPoolOptHint: String
+    val mdnsAutoActiveTitle: String
+    val mdnsAutoActiveDescFmt: String
+    val mdnsAutoActiveNote: String
+    val mdnsLbTitle: String
+    val mdnsPoolSizeTitle: String
+    val mdnsCountryLabel: String
+    val mdnsCountryPlaceholder: String
+    val vkAccountTitle: String
+    val vkAccountSubtitle: String
+    val addPasteSubtitle: String
     val visitSubscriptionPage: String
     // VPS installer SSH auth (password vs key).
     val sshAuthUseKey: String
@@ -1278,6 +1300,28 @@ object RuStrings : Strings {
     override val pnInstallBtn = "Установить панель"
     override val pnInstallingBtn = "Установка…"
     override val pnInstallError = "Ошибка установки панели"
+    override val mdnsLbAuto = "Адаптивная"
+    override val mdnsLbLowestLatency = "Мин. задержка"
+    override val mdnsLbRoundRobin = "По кругу"
+    override val mdnsLbWeighted = "По весу"
+    override val mdnsResolversTitle = "DNS-резолверы"
+    override val mdnsModeAuto = "Авто (Smart Pool)"
+    override val mdnsModeCustom = "Свои / DoT / DoH"
+    override val mdnsResolversFieldLabel = "DNS-резолверы (UDP / TCP / DoT / DoH)"
+    override val mdnsResolversFieldHint = "Через запятую или с новой строки. Поддерживаются IP, CIDR (192.168.1.0/30), tcp://, dot://, https:// и auto."
+    override val mdnsSmartPoolTitle = "Smart Pool поверх списка"
+    override val mdnsSmartPoolReqHint = "Включён автоматически: нужен для DoT / DoH / TCP и «auto»."
+    override val mdnsSmartPoolOptHint = "Проверяет прохождение туннеля и защищает от rate-limit (выключите для прямого IP вашего VPS)."
+    override val mdnsAutoActiveTitle = "Автоподбор резолверов активен (auto)"
+    override val mdnsAutoActiveDescFmt = "Smart Pool подбирает до %s рабочих DNS из встроенного каталога (~5000+ серверов), проверяет каждый реальным запросом к туннелю и запоминает самые быстрые."
+    override val mdnsAutoActiveNote = "Важно: для «auto» у домена туннеля в DNS должна быть NS-запись на ваш VPS. Если сервер работает в прямом режиме по IP без NS-делегирования, переключитесь на «Свои / DoT / DoH» и выключите Smart Pool."
+    override val mdnsLbTitle = "Балансировка Smart Pool"
+    override val mdnsPoolSizeTitle = "Максимум активных резолверов в пуле"
+    override val mdnsCountryLabel = "Приоритетная страна (ISO, необязательно)"
+    override val mdnsCountryPlaceholder = "RU, DE, NL — или пусто для всех"
+    override val vkAccountTitle = "Аккаунт VK"
+    override val vkAccountSubtitle = "Авторизация VK для freeturn, qWDTT и Turnable"
+    override val addPasteSubtitle = "Ссылки, Xray/sing-box JSON, AmneziaWG и OpenVPN .ovpn"
     override val visitSubscriptionPage = "Посетить страницу подписки"
     override val sshAuthUseKey = "Вход по SSH-ключу"
     override val sshPasswordLabel = "Пароль SSH"
@@ -2294,6 +2338,28 @@ object EnStrings : Strings {
     override val pnInstallBtn = "Install panel"
     override val pnInstallingBtn = "Installing…"
     override val pnInstallError = "Panel installation error"
+    override val mdnsLbAuto = "Adaptive"
+    override val mdnsLbLowestLatency = "Lowest latency"
+    override val mdnsLbRoundRobin = "Round-robin"
+    override val mdnsLbWeighted = "Weighted"
+    override val mdnsResolversTitle = "DNS resolvers"
+    override val mdnsModeAuto = "Auto (Smart Pool)"
+    override val mdnsModeCustom = "Custom / DoT / DoH"
+    override val mdnsResolversFieldLabel = "DNS resolvers (UDP / TCP / DoT / DoH)"
+    override val mdnsResolversFieldHint = "Comma- or newline-separated. Supports IP, CIDR (192.168.1.0/30), tcp://, dot://, https://, and auto."
+    override val mdnsSmartPoolTitle = "Smart Pool over list"
+    override val mdnsSmartPoolReqHint = "Enabled automatically: required for DoT / DoH / TCP and \"auto\"."
+    override val mdnsSmartPoolOptHint = "Verifies tunnel reachability and prevents rate-limiting (turn off for your VPS's direct IP)."
+    override val mdnsAutoActiveTitle = "Auto resolver discovery active (auto)"
+    override val mdnsAutoActiveDescFmt = "Smart Pool selects up to %s working DNS servers from the built-in catalog (~5000+ servers), tests each with a real tunnel request, and remembers the fastest."
+    override val mdnsAutoActiveNote = "Important: \"auto\" requires an NS record pointing your tunnel domain to your VPS. If your server runs in direct IP mode without NS delegation, switch to \"Custom / DoT / DoH\" and disable Smart Pool."
+    override val mdnsLbTitle = "Smart Pool balancing"
+    override val mdnsPoolSizeTitle = "Max active resolvers in pool"
+    override val mdnsCountryLabel = "Preferred country (ISO, optional)"
+    override val mdnsCountryPlaceholder = "RU, DE, NL — or empty for all"
+    override val vkAccountTitle = "VK account"
+    override val vkAccountSubtitle = "VK authorization for freeturn, qWDTT, and Turnable"
+    override val addPasteSubtitle = "Links, Xray/sing-box JSON, AmneziaWG, and OpenVPN .ovpn"
     override val visitSubscriptionPage = "Visit subscription page"
     override val sshAuthUseKey = "Sign in with SSH key"
     override val sshPasswordLabel = "SSH password"
@@ -3304,6 +3370,28 @@ object FaStrings : Strings {
     override val pnInstallBtn = "نصب پنل"
     override val pnInstallingBtn = "در حال نصب…"
     override val pnInstallError = "خطای نصب پنل"
+    override val mdnsLbAuto = "تطبیقی"
+    override val mdnsLbLowestLatency = "کمترین تأخیر"
+    override val mdnsLbRoundRobin = "چرخشی"
+    override val mdnsLbWeighted = "وزن‌دار"
+    override val mdnsResolversTitle = "DNS-resolverها"
+    override val mdnsModeAuto = "خودکار (Smart Pool)"
+    override val mdnsModeCustom = "سفارشی / DoT / DoH"
+    override val mdnsResolversFieldLabel = "DNS-resolverها (UDP / TCP / DoT / DoH)"
+    override val mdnsResolversFieldHint = "با کاما یا خط جدید جدا کنید. از IP، CIDR، tcp://، dot://، https:// و auto پشتیبانی می‌شود."
+    override val mdnsSmartPoolTitle = "Smart Pool روی لیست"
+    override val mdnsSmartPoolReqHint = "به‌صورت خودکار فعال است: برای DoT / DoH / TCP و «auto» لازم است."
+    override val mdnsSmartPoolOptHint = "مسیر تونل را بررسی و از rate-limit جلوگیری می‌کند (برای IP مستقیم VPS خاموش کنید)."
+    override val mdnsAutoActiveTitle = "انتخاب خودکار resolverها فعال است (auto)"
+    override val mdnsAutoActiveDescFmt = "Smart Pool تا %s سرور DNS فعال را از کاتالوگ داخلی (~5000+ سرور) انتخاب و آزمایش می‌کند."
+    override val mdnsAutoActiveNote = "مهم: برای «auto» دامنه تونل باید رکورد NS به VPS شما داشته باشد."
+    override val mdnsLbTitle = "توازن بار Smart Pool"
+    override val mdnsPoolSizeTitle = "حداکثر resolverهای فعال در استخر"
+    override val mdnsCountryLabel = "کشور ترجیحی (ISO، اختیاری)"
+    override val mdnsCountryPlaceholder = "RU, DE, NL — یا خالی برای همه"
+    override val vkAccountTitle = "حساب VK"
+    override val vkAccountSubtitle = "ورود VK برای freeturn، qWDTT و Turnable"
+    override val addPasteSubtitle = "لینک‌ها، JSONهای Xray/sing-box، AmneziaWG و OpenVPN .ovpn"
     override val visitSubscriptionPage = "مشاهده صفحه اشتراک"
     override val sshAuthUseKey = "ورود با کلید SSH"
     override val sshPasswordLabel = "رمز SSH"
@@ -4320,6 +4408,28 @@ object ZhStrings : Strings {
     override val pnInstallBtn = "安装面板"
     override val pnInstallingBtn = "正在安装…"
     override val pnInstallError = "面板安装失败"
+    override val mdnsLbAuto = "自适应"
+    override val mdnsLbLowestLatency = "最低延迟"
+    override val mdnsLbRoundRobin = "轮询"
+    override val mdnsLbWeighted = "加权"
+    override val mdnsResolversTitle = "DNS 解析器"
+    override val mdnsModeAuto = "自动 (Smart Pool)"
+    override val mdnsModeCustom = "自定义 / DoT / DoH"
+    override val mdnsResolversFieldLabel = "DNS 解析器 (UDP / TCP / DoT / DoH)"
+    override val mdnsResolversFieldHint = "用逗号或换行分隔，支持 IP、CIDR (192.168.1.0/30)、tcp://、dot://、https:// 和 auto。"
+    override val mdnsSmartPoolTitle = "在列表上启用 Smart Pool"
+    override val mdnsSmartPoolReqHint = "已自动开启：DoT / DoH / TCP 及 \"auto\" 模式需要此项。"
+    override val mdnsSmartPoolOptHint = "检测隧道连通性并防止限速（使用 VPS 直连 IP 时请关闭）。"
+    override val mdnsAutoActiveTitle = "自动解析器发现已启用 (auto)"
+    override val mdnsAutoActiveDescFmt = "Smart Pool 从内置目录（~5000+ 服务器）中最多挑选 %s 个可用 DNS，逐一验证隧道连通性并记住最快的服务器。"
+    override val mdnsAutoActiveNote = "注意：\"auto\" 模式需要隧道域名配置指向你 VPS 的 NS 记录。若为直连 IP 模式，请切换至“自定义 / DoT / DoH”并关闭 Smart Pool。"
+    override val mdnsLbTitle = "Smart Pool 负载均衡"
+    override val mdnsPoolSizeTitle = "池中最大活跃解析器数"
+    override val mdnsCountryLabel = "优先国家/地区（ISO，可选）"
+    override val mdnsCountryPlaceholder = "RU, DE, NL — 留空表示不限"
+    override val vkAccountTitle = "VK 账号"
+    override val vkAccountSubtitle = "用于 freeturn、qWDTT 和 Turnable 的 VK 登录"
+    override val addPasteSubtitle = "链接、Xray/sing-box JSON、AmneziaWG 和 OpenVPN .ovpn"
     override val visitSubscriptionPage = "打开订阅页面"
     override val sshAuthUseKey = "使用 SSH 密钥登录"
     override val sshPasswordLabel = "SSH 密码"
