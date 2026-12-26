@@ -2199,6 +2199,27 @@ class OlcboxVpnService : VpnService() {
             // and the transport doesn't force a core — a per-location choice still wins (see resolvedCore).
             val isTproxy = connectionMode == AndroidConnectionMode.Tproxy
             val globalCore = loadAppBehavior().globalProxyCore
+            val trafficForPlan = loadTrafficSettings()
+            val rustCoreChoice = if (!isTproxy && !isClientWarp && !hasOpenVpn) {
+                val geoAvailable = if (routingProfile?.needsGeoFiles() == true &&
+                    effectiveProfile.rawXrayConfig.isNullOrBlank() &&
+                    !effectiveProfile.requiresXray() &&
+                    effectiveProfile.rawOutbound.isNullOrBlank()
+                ) ensureGeoAssetPath(routingProfile).isNotEmpty() else true
+                org.olcbox.app.vpn.RustPlan.chooseCore(
+                    location = config,
+                    profile = effectiveProfile,
+                    secondProfile = secondProfile,
+                    routingProfile = routingProfile,
+                    traffic = trafficForPlan,
+                    globalCore = globalCore,
+                    geoAvailable = geoAvailable,
+                )
+            } else null
+            if (rustCoreChoice != null) {
+                activeProxyCore = rustCoreChoice.first
+                rustCoreChoice.second?.let { addLog(it) }
+            } else {
             activeProxyCore = when {
                 isTproxy || isAwg || isTrustTunnel || isSstp || isHy2 || isTuic || isNaive || hasOpenVpn -> ProxyCore.SingBox
                 isClientWarp && profile.requiresXray() -> ProxyCore.Xray
@@ -2227,7 +2248,7 @@ class OlcboxVpnService : VpnService() {
                 activeProxyCore = ProxyCore.Xray
             }
             if (!isTproxy && activeProxyCore == ProxyCore.SingBox &&
-                (loadTrafficSettings().blockRuDomains || profileWantsXray) &&
+                (trafficForPlan.blockRuDomains || profileWantsXray) &&
                 effectiveProfile.rawOutbound.isNullOrBlank() &&
                 effectiveProfile.type in XRAY_SUPPORTED_TYPES
             ) {
@@ -2258,6 +2279,7 @@ class OlcboxVpnService : VpnService() {
             if (!isTproxy && secondProfile?.requiresXray() == true && activeProxyCore != ProxyCore.Xray) {
                 activeProxyCore = ProxyCore.Xray
                 addLog("Second (cascade) proxy uses xhttp → forcing Xray core")
+            }
             }
             // Cascade diagnostics — make the "second proxy is ignored / exits via the 1st" symptom
             // visible instead of silent: say whether the cascade is active, dropped as incomplete, or

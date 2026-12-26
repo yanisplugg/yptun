@@ -1,9 +1,11 @@
 //! Engine plan: what a location needs to run on a platform, as typed records.
 
-use yptun_core::engine::plan::{self, Platform, PlatformCaps, Step};
+use yptun_core::engine::plan::{self, CoreInputs, Platform, PlatformCaps, Step};
 use yptun_core::location::LocationConfig;
+use yptun_core::model::ProxyProfile;
+use yptun_core::routing::{RoutingProfile, TrafficSettings};
 
-use crate::{from_json, FfiError};
+use crate::{from_json, CoreKind, FfiError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum TargetPlatform {
@@ -83,6 +85,68 @@ fn location(location_json: &str) -> Result<LocationConfig, FfiError> {
 pub fn plan_check_supported(location_json: String, platform: TargetPlatform) -> Result<(), FfiError> {
     let l = location(&location_json)?;
     plan::check_supported(&l, &caps(platform)).map_err(|e| FfiError::Unsupported(e.message()))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CoreChoiceResult {
+    pub core: CoreKind,
+    pub log_line: Option<String>,
+}
+
+/// Runs `engine::plan::choose_core` for Android/Desktop controllers.
+#[uniffi::export]
+#[allow(clippy::too_many_arguments)]
+pub fn plan_choose_core_json(
+    location_json: String,
+    profile_json: String,
+    second_profile_json: Option<String>,
+    routing_profile_json: Option<String>,
+    traffic_json: String,
+    global_core: CoreKind,
+    platform: TargetPlatform,
+    geo_available: bool,
+) -> Result<CoreChoiceResult, FfiError> {
+    let loc: LocationConfig = from_json("LocationConfig", &location_json)?;
+    let profile: ProxyProfile = from_json("ProxyProfile", &profile_json)?;
+    let second: Option<ProxyProfile> = second_profile_json
+        .as_deref()
+        .map(|j| from_json("ProxyProfile", j))
+        .transpose()?;
+    let routing: Option<RoutingProfile> = routing_profile_json
+        .as_deref()
+        .map(|j| from_json("RoutingProfile", j))
+        .transpose()?;
+    let traffic: TrafficSettings = from_json("TrafficSettings", &traffic_json)?;
+    let c = caps(platform);
+    let choice = plan::choose_core(
+        &CoreInputs {
+            location: &loc,
+            profile: &profile,
+            second: second.as_ref(),
+            routing_profile: routing.as_ref(),
+            traffic: &traffic,
+            global_core: global_core.into(),
+            caps: &c,
+        },
+        || geo_available,
+    );
+    Ok(CoreChoiceResult {
+        core: choice.core.into(),
+        log_line: choice.reason.log_line(&profile),
+    })
+}
+
+/// True when sing-box must block QUIC for this profile (false for UDP/QUIC-native protocols).
+#[uniffi::export]
+pub fn plan_singbox_blocks_quic(profile_json: String) -> Result<bool, FfiError> {
+    let profile: ProxyProfile = from_json("ProxyProfile", &profile_json)?;
+    Ok(plan::singbox_blocks_quic(&profile))
+}
+
+/// True when the protocol kind always requires sing-box.
+#[uniffi::export]
+pub fn plan_forces_singbox(kind: String) -> bool {
+    plan::forces_singbox(&kind)
 }
 
 #[uniffi::export]

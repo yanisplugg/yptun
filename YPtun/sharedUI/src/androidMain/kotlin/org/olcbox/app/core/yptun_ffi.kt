@@ -819,6 +819,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_plan_check_supported(
     ): Int
+    external fun uniffi_yptun_ffi_checksum_func_plan_choose_core_json(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_plan_forces_singbox(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_plan_singbox_blocks_quic(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_func_plan_topology(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_sub_decode_base64_chunk(
@@ -1134,6 +1140,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_plan_check_supported(`locationJson`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_yptun_ffi_fn_func_plan_choose_core_json(`locationJson`: RustBuffer.ByValue,`profileJson`: RustBuffer.ByValue,`secondProfileJson`: RustBuffer.ByValue,`routingProfileJson`: RustBuffer.ByValue,`trafficJson`: RustBuffer.ByValue,`globalCore`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,`geoAvailable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_plan_forces_singbox(`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_plan_singbox_blocks_quic(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_yptun_ffi_fn_func_plan_topology(`locationJson`: RustBuffer.ByValue,`socksPort`: Int,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_sub_decode_base64_chunk(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1448,6 +1460,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_plan_check_supported() and 0xFFFF) != 20973) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_plan_choose_core_json() and 0xFFFF) != 21232) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_plan_forces_singbox() and 0xFFFF) != 12092) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_plan_singbox_blocks_quic() and 0xFFFF) != 3580) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_plan_topology() and 0xFFFF) != 56488) {
@@ -4415,6 +4436,44 @@ public object FfiConverterTypeAndroidTunnelConfig: FfiConverterRustBuffer<Androi
 
 
 
+data class CoreChoiceResult (
+    var `core`: CoreKind
+    , 
+    var `logLine`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreChoiceResult: FfiConverterRustBuffer<CoreChoiceResult> {
+    override fun read(buf: ByteBuffer): CoreChoiceResult {
+        return CoreChoiceResult(
+            FfiConverterTypeCoreKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreChoiceResult) = (
+            FfiConverterTypeCoreKind.allocationSize(value.`core`) +
+            FfiConverterOptionalString.allocationSize(value.`logLine`)
+    )
+
+    override fun write(value: CoreChoiceResult, buf: ByteBuffer) {
+            FfiConverterTypeCoreKind.write(value.`core`, buf)
+            FfiConverterOptionalString.write(value.`logLine`, buf)
+    }
+}
+
+
+
 /**
  * Per-start inbound/runtime options. Everything else comes from the session settings;
  * fields not listed keep the core defaults.
@@ -6384,6 +6443,57 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         FfiConverterTypeTargetPlatform.lower(`platform`),_status)
 }
     
+    
+
+        /**
+         * Runs `engine::plan::choose_core` for Android/Desktop controllers.
+         */
+    @Throws(FfiException::class) fun `planChooseCoreJson`(`locationJson`: kotlin.String, `profileJson`: kotlin.String, `secondProfileJson`: kotlin.String?, `routingProfileJson`: kotlin.String?, `trafficJson`: kotlin.String, `globalCore`: CoreKind, `platform`: TargetPlatform, `geoAvailable`: kotlin.Boolean): CoreChoiceResult {
+            return FfiConverterTypeCoreChoiceResult.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_plan_choose_core_json(
+    
+        
+        FfiConverterString.lower(`locationJson`),
+        FfiConverterString.lower(`profileJson`),
+        FfiConverterOptionalString.lower(`secondProfileJson`),
+        FfiConverterOptionalString.lower(`routingProfileJson`),
+        FfiConverterString.lower(`trafficJson`),
+        FfiConverterTypeCoreKind.lower(`globalCore`),
+        FfiConverterTypeTargetPlatform.lower(`platform`),
+        FfiConverterBoolean.lower(`geoAvailable`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * True when the protocol kind always requires sing-box.
+         */ fun `planForcesSingbox`(`kind`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_plan_forces_singbox(
+    
+        
+        FfiConverterString.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * True when sing-box must block QUIC for this profile (false for UDP/QUIC-native protocols).
+         */
+    @Throws(FfiException::class) fun `planSingboxBlocksQuic`(`profileJson`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_plan_singbox_blocks_quic(
+    
+        
+        FfiConverterString.lower(`profileJson`),_status)
+}
+    )
+    }
     
 
     @Throws(FfiException::class) fun `planTopology`(`locationJson`: kotlin.String, `socksPort`: kotlin.Int, `platform`: TargetPlatform): PlanTopology {

@@ -577,6 +577,26 @@ internal class DesktopEngineController(
         // The app-wide engine choice applies only when this server's own core is "Auto"; an explicit
         // per-server choice still wins (resolvedCore decides).
         val globalCore = JvmVpnSettings.loadAppBehavior().globalProxyCore
+        val rustCoreChoice = if (!isClientWarp && !hasOpenVpn) {
+            val geoAvailable = if (routingProfile?.needsGeoFiles() == true &&
+                effectiveProfile.rawXrayConfig.isNullOrBlank() &&
+                !effectiveProfile.requiresXray() &&
+                effectiveProfile.rawOutbound.isNullOrBlank()
+            ) ensureGeoAssetPath(routingProfile).isNotEmpty() else true
+            org.olcbox.app.vpn.RustPlan.chooseCore(
+                location = config,
+                profile = effectiveProfile,
+                secondProfile = secondProfile,
+                routingProfile = routingProfile,
+                traffic = traffic,
+                globalCore = globalCore,
+                geoAvailable = geoAvailable,
+            )
+        } else null
+        if (rustCoreChoice != null) {
+            activeProxyCore = rustCoreChoice.first
+            rustCoreChoice.second?.let { log(it) }
+        } else {
         activeProxyCore = when {
             isAwg || isHy2 || isTuic || isTrustTunnel || isSstp || hasOpenVpn -> ProxyCore.SingBox
             isClientWarp && profile.requiresXray() -> ProxyCore.Xray
@@ -612,6 +632,7 @@ internal class DesktopEngineController(
         if (secondProfile?.requiresXray() == true && activeProxyCore != ProxyCore.Xray) {
             activeProxyCore = ProxyCore.Xray
             log("Second (cascade) proxy uses xhttp → forcing Xray core")
+        }
         }
 
         // Say out loud what the cascade ended up doing — "the 2nd proxy does nothing" is otherwise
