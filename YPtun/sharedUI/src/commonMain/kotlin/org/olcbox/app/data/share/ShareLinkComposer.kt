@@ -40,6 +40,7 @@ object ShareLinkComposer {
             ProxyProfile.TYPE_SHADOWSOCKS -> composeShadowsocks(profile)
             ProxyProfile.TYPE_VMESS -> composeVmess(profile)
             ProxyProfile.TYPE_HYSTERIA2 -> composeHysteria2(profile)
+            ProxyProfile.TYPE_TUIC -> composeTuic(profile)
             ProxyProfile.TYPE_NAIVE -> composeNaive(profile)
             ProxyProfile.TYPE_SSTP -> composeSstp(profile)
             else -> profile.rawOutbound?.takeIf { it.isNotBlank() }
@@ -98,6 +99,24 @@ object ShareLinkComposer {
         }
         if (params.isNotEmpty()) {
             append("/?").append(params.joinToString("&") { (k, v) -> "$k=${percentEncode(v)}" })
+        }
+        appendRemark(p.tag)
+    }
+
+    private fun composeTuic(p: ProxyProfile): String = buildString {
+        append("tuic://")
+        append(percentEncode(p.uuid))
+        if (p.password.isNotEmpty()) append(':').append(percentEncode(p.password))
+        append('@').append(p.server).append(':').append(p.serverPort)
+        val params = buildList {
+            if (p.tuicCongestionControl.isNotBlank()) add("congestion_control" to p.tuicCongestionControl)
+            if (p.alpn.isNotEmpty()) add("alpn" to p.alpn.joinToString(","))
+            if (p.sni.isNotBlank()) add("sni" to p.sni)
+            if (p.tuicUdpRelayMode.isNotBlank()) add("udp_relay_mode" to p.tuicUdpRelayMode)
+            if (p.allowInsecure) add("allow_insecure" to "1")
+        }
+        if (params.isNotEmpty()) {
+            append('?').append(params.joinToString("&") { (k, v) -> "$k=${percentEncode(v)}" })
         }
         appendRemark(p.tag)
     }

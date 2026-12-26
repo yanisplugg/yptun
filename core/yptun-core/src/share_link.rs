@@ -26,6 +26,8 @@ pub fn parse(uri: &str) -> Option<ProxyProfile> {
         parse_shadowsocks(t)
     } else if starts_ci(t, "hysteria2://") || starts_ci(t, "hy2://") {
         parse_hysteria2(t)
+    } else if starts_ci(t, "tuic://") {
+        parse_tuic(t)
     } else if starts_ci(t, "naive+") || starts_ci(t, "naive://") {
         parse_naive(t)
     } else if starts_ci(t, "sstp://") {
@@ -364,6 +366,51 @@ fn parse_hysteria2(uri: &str) -> Option<ProxyProfile> {
         hy2_up_mbps: mbps(get(&params, "up")),
         hy2_down_mbps: mbps(get(&params, "down")),
         hy2_ports: ports,
+        ..Default::default()
+    })
+}
+
+// --- tuic://uuid:password@host:port?congestion_control=bbr&alpn=h3%2Cspdy%2F3.1&sni=&udp_relay_mode=native&allow_insecure=0#name ---
+fn parse_tuic(uri: &str) -> Option<ProxyProfile> {
+    let rest = &uri["tuic://".len()..];
+    let remark = percent_decode(after(rest, '#'));
+    let before_fragment = before(rest, '#');
+    let query = after(before_fragment, '?');
+    let mut authority = before(before_fragment, '?').trim_end_matches('/').to_string();
+
+    let at = authority.rfind('@').filter(|&i| i > 0)?;
+    let user_info = authority[..at].to_string();
+    let (uuid, password) = match user_info.find(':') {
+        Some(c) => (percent_decode(&user_info[..c]).trim().to_string(), percent_decode(&user_info[c + 1..])),
+        None => (percent_decode(&user_info).trim().to_string(), String::new()),
+    };
+    if uuid.is_empty() {
+        return None;
+    }
+    authority = authority[at + 1..].to_string();
+    let host_port = split_host_port(&authority);
+    let host = host_port.as_ref().map(|h| h.0.clone()).unwrap_or_else(|| authority.trim_matches(['[', ']']).to_string());
+    let port = host_port.map(|h| h.1).unwrap_or(443);
+    if host.trim().is_empty() || !(1..=65535).contains(&port) {
+        return None;
+    }
+    let params = parse_query(query);
+    let insecure = ["allow_insecure", "allowInsecure", "insecure", "skip-cert-verify"]
+        .iter()
+        .any(|k| matches!(params.get(*k), Some(v) if v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("yes")));
+    Some(ProxyProfile {
+        tag: remark,
+        kind: TYPE_TUIC.into(),
+        server: host,
+        server_port: port,
+        uuid,
+        password,
+        security: SECURITY_TLS.into(), // TUIC v5 always runs over QUIC+TLS
+        sni: sni_of(&params),
+        alpn: split_list(get(&params, "alpn")),
+        allow_insecure: insecure,
+        tuic_congestion_control: get(&params, "congestion_control").trim().to_ascii_lowercase(),
+        tuic_udp_relay_mode: get(&params, "udp_relay_mode").trim().to_ascii_lowercase(),
         ..Default::default()
     })
 }

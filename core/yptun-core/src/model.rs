@@ -81,6 +81,7 @@ pub const TYPE_SHADOWSOCKS: &str = "shadowsocks";
 pub const TYPE_AMNEZIAWG: &str = "amneziawg";
 pub const TYPE_TRUSTTUNNEL: &str = "trusttunnel";
 pub const TYPE_HYSTERIA2: &str = "hysteria2";
+pub const TYPE_TUIC: &str = "tuic";
 pub const TYPE_NAIVE: &str = "naive";
 pub const TYPE_SSTP: &str = "sstp";
 /// sing-box 1.14 OpenVPN client endpoint (JSON is stored in `raw_outbound`).
@@ -191,6 +192,12 @@ pub struct ProxyProfile {
     /// Naive over QUIC (`naive+quic://`).
     #[serde(rename = "naive_quic")]
     pub naive_quic: bool,
+    /// TUIC v5 congestion control (`congestion_control`, e.g. `bbr`, `cubic`, `new_reno`).
+    #[serde(default, rename = "tuic_congestion_control")]
+    pub tuic_congestion_control: String,
+    /// TUIC v5 UDP relay mode (`udp_relay_mode`, e.g. `native`, `quic`).
+    #[serde(default, rename = "tuic_udp_relay_mode")]
+    pub tuic_udp_relay_mode: String,
     /// VLESS Encryption (`encryption`, e.g. mlkem768x25519plus…); blank = none.
     #[serde(rename = "vless_encryption")]
     pub vless_encryption: String,
@@ -257,6 +264,8 @@ impl Default for ProxyProfile {
             hy2_down_mbps: 0,
             hy2_ports: String::new(),
             naive_quic: false,
+            tuic_congestion_control: String::new(),
+            tuic_udp_relay_mode: String::new(),
             vless_encryption: String::new(),
             xhttp_mode: String::new(),
             xhttp_extra: String::new(),
@@ -293,6 +302,7 @@ impl ProxyProfile {
         let port_ok = (1..=65535).contains(&self.server_port);
         match self.kind.as_str() {
             TYPE_HYSTERIA2 | TYPE_NAIVE | TYPE_SSTP => return not_blank(&self.server) && port_ok,
+            TYPE_TUIC => return not_blank(&self.server) && port_ok && not_blank(&self.uuid),
             TYPE_AMNEZIAWG => return not_blank(&self.awg_config),
             TYPE_TRUSTTUNNEL => return not_blank(&self.tt_config),
             _ => {}

@@ -542,6 +542,7 @@ internal class DesktopEngineController(
         // through; like AWG it carries UDP/QUIC itself, so QUIC stays unblocked.
         val isAwg = profile.type == ProxyProfile.TYPE_AMNEZIAWG
         val isHy2 = profile.type == ProxyProfile.TYPE_HYSTERIA2
+        val isTuic = profile.type == ProxyProfile.TYPE_TUIC
         // Trust Tunnel (AdGuard) — like AmneziaWG, raises a local SOCKS5 (its own client, SOCKS-only)
         // that the proxy routes through; a full TCP/UDP tunnel over HTTP2/QUIC.
         val isTrustTunnel = profile.type == ProxyProfile.TYPE_TRUSTTUNNEL
@@ -553,7 +554,7 @@ internal class DesktopEngineController(
             isAwg -> prepareAmneziaWgProxy(profile, listenPort)
             isTrustTunnel -> prepareTrustTunnelProxy(profile, listenPort)
             isSstp -> prepareSstpProxy(profile, listenPort)
-            isHy2 -> profile
+            isHy2 || isTuic -> profile
             // Dial the proxy server by its host-resolved IP (keeping the original host as TLS SNI) so
             // sing-box never re-resolves the server domain per-connection through the bootstrap DNS.
             // That bootstrap (AliDNS 223.5.5.5) is slow/unreachable from RU on desktop → "lookup
@@ -561,7 +562,7 @@ internal class DesktopEngineController(
             // (Telegram) survived. The host OS resolver does this once, reliably.
             else -> dialByServerIp(profile)
         }
-        val isLocalUdpTunnel = isAwg || isHy2 || isTrustTunnel || isSstp || hasOpenVpn || isClientWarp
+        val isLocalUdpTunnel = isAwg || isHy2 || isTuic || isTrustTunnel || isSstp || hasOpenVpn || isClientWarp
 
         val traffic = JvmVpnSettings.loadTraffic()
         val routing = loadRoutingExpandingAsn()
@@ -577,7 +578,7 @@ internal class DesktopEngineController(
         // per-server choice still wins (resolvedCore decides).
         val globalCore = JvmVpnSettings.loadAppBehavior().globalProxyCore
         activeProxyCore = when {
-            isAwg || isHy2 || isTrustTunnel || isSstp || hasOpenVpn -> ProxyCore.SingBox
+            isAwg || isHy2 || isTuic || isTrustTunnel || isSstp || hasOpenVpn -> ProxyCore.SingBox
             isClientWarp && profile.requiresXray() -> ProxyCore.Xray
             isClientWarp -> config.copy(proxy = profile, proxy2 = null).resolvedCore(globalCore)
             else -> config.resolvedCore(globalCore)
@@ -739,6 +740,7 @@ internal class DesktopEngineController(
         } else {
             if (isAwg) log("AmneziaWG outbound: QUIC allowed + sniff-override→IPv4")
             if (isHy2) log("Hysteria2 outbound: QUIC allowed + sniff-override→IPv4")
+            if (isTuic) log("TUIC outbound: QUIC allowed + sniff-override→IPv4")
             if (hasOpenVpn) log("OpenVPN endpoint: native sing-box 1.14 (TCP/UDP allowed)")
             log("Starting sing-box engine=${config.engine} via ${effectiveProfile.server}:${effectiveProfile.serverPort}" +
                 if (requestedTun) " (in-core TUN + per-process rules)" else "")

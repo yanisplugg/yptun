@@ -308,6 +308,7 @@ private fun resolveIngressProtocol(config: LocationConfig?): String {
                 ProxyProfile.TYPE_AMNEZIAWG -> if (p.isPlainWireGuard()) "WireGuard" else "AmneziaWG"
                 "wireguard" -> "WireGuard"
                 ProxyProfile.TYPE_HYSTERIA2 -> "Hysteria 2"
+                ProxyProfile.TYPE_TUIC -> "TUIC"
                 ProxyProfile.TYPE_MIERU -> "Mieru"
                 ProxyProfile.TYPE_TRUSTTUNNEL -> "TrustTunnel"
                 ProxyProfile.TYPE_NAIVE -> "NaïveProxy"

@@ -20,6 +20,7 @@ object ShareLinkParser {
             trimmed.startsWith("trojan://", true) -> parseTrojan(trimmed)
             trimmed.startsWith("ss://", true) -> parseShadowsocks(trimmed)
             trimmed.startsWith("hysteria2://", true) || trimmed.startsWith("hy2://", true) -> parseHysteria2(trimmed)
+            trimmed.startsWith("tuic://", true) -> parseTuic(trimmed)
             trimmed.startsWith("naive+", true) || trimmed.startsWith("naive://", true) -> parseNaive(trimmed)
             trimmed.startsWith("sstp://", true) -> parseSstp(trimmed)
             trimmed.startsWith("mieru://", true) || trimmed.startsWith("mierus://", true) -> parseMieru(trimmed)
@@ -248,6 +249,49 @@ object ShareLinkParser {
             hy2UpMbps = mbps(params["up"]),
             hy2DownMbps = mbps(params["down"]),
             hy2Ports = (params["mport"] ?: params["ports"] ?: portSpec.takeIf { it.isNotEmpty() }).orEmpty(),
+        )
+    }
+
+    // --- tuic://uuid:password@host:port?congestion_control=bbr&alpn=h3%2Cspdy%2F3.1&sni=&udp_relay_mode=native&allow_insecure=0#name ---
+    private fun parseTuic(uri: String): ProxyProfile? {
+        val withoutScheme = uri.substring("tuic://".length)
+        val remark = withoutScheme.substringAfter('#', "").let(UriCodec::percentDecode)
+        val beforeFragment = withoutScheme.substringBefore('#')
+        val query = beforeFragment.substringAfter('?', "")
+        var authority = beforeFragment.substringBefore('?').trimEnd('/')
+
+        val atIndex = authority.lastIndexOf('@')
+        if (atIndex <= 0) return null
+        val userInfo = authority.substring(0, atIndex)
+        val uuid = UriCodec.percentDecode(userInfo.substringBefore(':')).trim()
+        val password = UriCodec.percentDecode(userInfo.substringAfter(':', ""))
+        authority = authority.substring(atIndex + 1)
+        if (uuid.isBlank()) return null
+
+        val hostPort = UriCodec.splitHostPort(authority)
+        val host = hostPort?.first ?: authority.trim('[', ']')
+        val port = hostPort?.second ?: 443
+        if (host.isBlank() || port !in 1..65535) return null
+
+        val params = UriCodec.parseQuery(query)
+        val allowInsecure = listOf("allow_insecure", "allowInsecure", "insecure", "skip-cert-verify")
+            .any { key ->
+                val v = params[key]
+                v == "1" || v.equals("true", true) || v.equals("yes", true)
+            }
+        return ProxyProfile(
+            tag = remark,
+            type = ProxyProfile.TYPE_TUIC,
+            server = host,
+            serverPort = port,
+            uuid = uuid,
+            password = password,
+            security = ProxyProfile.SECURITY_TLS, // TUIC v5 always runs over QUIC+TLS
+            sni = (params["sni"] ?: params["peer"]).orEmpty(),
+            alpn = params["alpn"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() },
+            allowInsecure = allowInsecure,
+            tuicCongestionControl = params["congestion_control"].orEmpty().trim().lowercase(),
+            tuicUdpRelayMode = params["udp_relay_mode"].orEmpty().trim().lowercase(),
         )
     }
 
