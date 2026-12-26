@@ -25,6 +25,7 @@ internal fun ServerDialogDismissActions(
     onUninstall: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -32,13 +33,13 @@ internal fun ServerDialogDismissActions(
         TextButton(
             enabled = !running && canManage,
             onClick = onRestart,
-        ) { Text("Перезагрузить") }
+        ) { Text(s.serverRestart) }
         TextButton(
             enabled = !running && canManage,
             onClick = onUninstall,
         ) {
             Text(
-                "Удалить с VPS",
+                s.serverUninstallVps,
                 color = if (!running && canManage) {
                     MaterialTheme.colorScheme.error
                 } else {
@@ -47,7 +48,7 @@ internal fun ServerDialogDismissActions(
             )
         }
         TextButton(onClick = onDismiss, enabled = !running) {
-            Text(if (succeeded) "Закрыть" else "Отмена")
+            Text(if (succeeded) s.serverClose else s.serverCancel)
         }
     }
 }

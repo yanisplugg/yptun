@@ -108,6 +108,37 @@ interface Strings {
     val simpleModeRuNoAds: String
     val simpleModeRuWithAds: String
     val simpleModeServersTitle: String
+    val freeServersAvailableFmt: String
+    val reorderDone: String
+    val reorderButton: String
+    val zapretTitle: String
+    val zapretSubtitleExists: String
+    val zapretSubtitleFree: String
+    val zapretSubtitleFreeShort: String
+    val zapretCreatedSnackbar: String
+    val ownVlessDesc: String
+    val ownHysteria2Desc: String
+    val ownSstpDesc: String
+    val ownNaiveDesc: String
+    val panelSectionTitle: String
+    val panelInstallTitle: String
+    val panelInstallSubtitle: String
+    val lockedVkAutoCallHint: String
+    val lockedVkTeamsOptionalHint: String
+    val lockedVkAutoCreateLabel: String
+    val lockedVkAuthModeTitle: String
+    val lockedAuthAuto: String
+    val lockedAuthAccount: String
+    val lockedAuthAnonymous: String
+    val lockedRawModeLabel: String
+    val lockedVideoObfsLabel: String
+    val lockedTurnTcpLabel: String
+    val lockedAutoCaptchaLabel: String
+    val lockedTurnStreamsLabel: String
+    val serverRestart: String
+    val serverUninstallVps: String
+    val serverClose: String
+    val serverCancel: String
     val visitSubscriptionPage: String
     // VPS installer SSH auth (password vs key).
     val sshAuthUseKey: String
@@ -1056,6 +1087,37 @@ object RuStrings : Strings {
     override val simpleModeRuNoAds = "РФ без рекламы"
     override val simpleModeRuWithAds = "РФ с рекламой"
     override val simpleModeServersTitle = "Серверы"
+    override val freeServersAvailableFmt = "Доступно рабочих серверов: %d"
+    override val reorderDone = "Готово"
+    override val reorderButton = "Порядок"
+    override val zapretTitle = "Zapret (обход DPI)"
+    override val zapretSubtitleExists = "Локация уже создана (доступна только 1 локация)"
+    override val zapretSubtitleFree = "Бесплатный локальный обход DPI без сервера (1 локация)"
+    override val zapretSubtitleFreeShort = "Бесплатный локальный обход DPI без сервера"
+    override val zapretCreatedSnackbar = "Создана локация Zapret (DPI)"
+    override val ownVlessDesc = "Свой VLESS-сервер: вставьте ссылку или заполните поля вручную"
+    override val ownHysteria2Desc = "Свой Hysteria 2 сервер (QUIC): вставьте ссылку или заполните поля вручную"
+    override val ownSstpDesc = "Свой SSTP-сервер: вставьте ссылку или заполните поля вручную"
+    override val ownNaiveDesc = "Свой Naïve-сервер (HTTPS/QUIC): вставьте ссылку или заполните поля вручную"
+    override val panelSectionTitle = "Панель YPtun"
+    override val panelInstallTitle = "Установить панель YPtun"
+    override val panelInstallSubtitle = "Развернуть веб-панель управления серверами и нодами на своём VPS"
+    override val lockedVkAutoCallHint = "Если выполнен вход в VK, звонок создастся автоматически (поле можно оставить пустым)."
+    override val lockedVkTeamsOptionalHint = "Необязательно для VK Teams (оставьте пустым или укажите ссылку для резервного режима)."
+    override val lockedVkAutoCreateLabel = "Автосоздание звонка VK (при авторизации)"
+    override val lockedVkAuthModeTitle = "Режим авторизации VK (qWDTT)"
+    override val lockedAuthAuto = "Авто"
+    override val lockedAuthAccount = "Аккаунт VK"
+    override val lockedAuthAnonymous = "Анонимно"
+    override val lockedRawModeLabel = "Raw-режим (SOCKS5 без WireGuard)"
+    override val lockedVideoObfsLabel = "Видео-обфускация (по умолчанию аудио)"
+    override val lockedTurnTcpLabel = "TURN через TCP (вместо UDP)"
+    override val lockedAutoCaptchaLabel = "Авто-решение капчи VK"
+    override val lockedTurnStreamsLabel = "Потоки TURN (0 = авто)"
+    override val serverRestart = "Перезагрузить"
+    override val serverUninstallVps = "Удалить с VPS"
+    override val serverClose = "Закрыть"
+    override val serverCancel = "Отмена"
     override val visitSubscriptionPage = "Посетить страницу подписки"
     override val sshAuthUseKey = "Вход по SSH-ключу"
     override val sshPasswordLabel = "Пароль SSH"
@@ -1961,6 +2023,37 @@ object EnStrings : Strings {
     override val simpleModeRuNoAds = "RU no ads"
     override val simpleModeRuWithAds = "RU with ads"
     override val simpleModeServersTitle = "Servers"
+    override val freeServersAvailableFmt = "Working servers available: %d"
+    override val reorderDone = "Done"
+    override val reorderButton = "Order"
+    override val zapretTitle = "Zapret (DPI bypass)"
+    override val zapretSubtitleExists = "Location already created (only 1 allowed)"
+    override val zapretSubtitleFree = "Free local DPI bypass without a server (1 location)"
+    override val zapretSubtitleFreeShort = "Free local DPI bypass without a server"
+    override val zapretCreatedSnackbar = "Zapret (DPI) location created"
+    override val ownVlessDesc = "Your own VLESS server: paste a link or fill in the fields manually"
+    override val ownHysteria2Desc = "Your own Hysteria 2 server (QUIC): paste a link or fill in the fields manually"
+    override val ownSstpDesc = "Your own SSTP server: paste a link or fill in the fields manually"
+    override val ownNaiveDesc = "Your own Naïve server (HTTPS/QUIC): paste a link or fill in the fields manually"
+    override val panelSectionTitle = "YPtun Panel"
+    override val panelInstallTitle = "Install YPtun Panel"
+    override val panelInstallSubtitle = "Deploy the web panel for managing servers and nodes on your own VPS"
+    override val lockedVkAutoCallHint = "If you are signed in to VK, a call is created automatically (you can leave this empty)."
+    override val lockedVkTeamsOptionalHint = "Optional for VK Teams (leave empty or provide a fallback link)."
+    override val lockedVkAutoCreateLabel = "Auto-create VK call (when signed in)"
+    override val lockedVkAuthModeTitle = "VK auth mode (qWDTT)"
+    override val lockedAuthAuto = "Auto"
+    override val lockedAuthAccount = "VK Account"
+    override val lockedAuthAnonymous = "Anonymous"
+    override val lockedRawModeLabel = "Raw mode (SOCKS5 without WireGuard)"
+    override val lockedVideoObfsLabel = "Video obfuscation (audio by default)"
+    override val lockedTurnTcpLabel = "TURN over TCP (instead of UDP)"
+    override val lockedAutoCaptchaLabel = "Auto-solve VK captcha"
+    override val lockedTurnStreamsLabel = "TURN streams (0 = auto)"
+    override val serverRestart = "Restart"
+    override val serverUninstallVps = "Remove from VPS"
+    override val serverClose = "Close"
+    override val serverCancel = "Cancel"
     override val visitSubscriptionPage = "Visit subscription page"
     override val sshAuthUseKey = "Sign in with SSH key"
     override val sshPasswordLabel = "SSH password"
@@ -2860,6 +2953,37 @@ object FaStrings : Strings {
     override val simpleModeRuNoAds = "روسیه بدون تبلیغ"
     override val simpleModeRuWithAds = "روسیه با تبلیغ"
     override val simpleModeServersTitle = "سرورها"
+    override val freeServersAvailableFmt = "سرورهای فعال موجود: %d"
+    override val reorderDone = "انجام شد"
+    override val reorderButton = "ترتیب"
+    override val zapretTitle = "Zapret (دور زدن DPI)"
+    override val zapretSubtitleExists = "مکان قبلاً ساخته شده است (فقط ۱ مکان مجاز است)"
+    override val zapretSubtitleFree = "دور زدن محلی رایگان DPI بدون سرور (۱ مکان)"
+    override val zapretSubtitleFreeShort = "دور زدن محلی رایگان DPI بدون سرور"
+    override val zapretCreatedSnackbar = "مکان Zapret (DPI) ساخته شد"
+    override val ownVlessDesc = "سرور VLESS شخصی: لینک را بچسبانید یا فیلدها را دستی پر کنید"
+    override val ownHysteria2Desc = "سرور Hysteria 2 شخصی (QUIC): لینک را بچسبانید یا فیلدها را دستی پر کنید"
+    override val ownSstpDesc = "سرور SSTP شخصی: لینک را بچسبانید یا فیلدها را دستی پر کنید"
+    override val ownNaiveDesc = "سرور Naïve شخصی (HTTPS/QUIC): لینک را بچسبانید یا فیلدها را دستی پر کنید"
+    override val panelSectionTitle = "پنل YPtun"
+    override val panelInstallTitle = "نصب پنل YPtun"
+    override val panelInstallSubtitle = "راه‌اندازی پنل وب مدیریت سرورها و نودها روی VPS شخصی"
+    override val lockedVkAutoCallHint = "در صورت ورود به VK، تماس به‌صورت خودکار ایجاد می‌شود (می‌توانید خالی بگذارید)."
+    override val lockedVkTeamsOptionalHint = "برای VK Teams اختیاری است (خالی بگذارید یا لینک پشتیبان وارد کنید)."
+    override val lockedVkAutoCreateLabel = "ایجاد خودکار تماس VK (هنگام ورود)"
+    override val lockedVkAuthModeTitle = "حالت احراز هویت VK (qWDTT)"
+    override val lockedAuthAuto = "خودکار"
+    override val lockedAuthAccount = "حساب VK"
+    override val lockedAuthAnonymous = "ناشناس"
+    override val lockedRawModeLabel = "حالت Raw (SOCKS5 بدون WireGuard)"
+    override val lockedVideoObfsLabel = "مبهم‌سازی ویدیو (پیش‌فرض صدا)"
+    override val lockedTurnTcpLabel = "TURN روی TCP (به‌جای UDP)"
+    override val lockedAutoCaptchaLabel = "حل خودکار کپچای VK"
+    override val lockedTurnStreamsLabel = "جریان‌های TURN (۰ = خودکار)"
+    override val serverRestart = "راه‌اندازی مجدد"
+    override val serverUninstallVps = "حذف از VPS"
+    override val serverClose = "بستن"
+    override val serverCancel = "لغو"
     override val visitSubscriptionPage = "مشاهده صفحه اشتراک"
     override val sshAuthUseKey = "ورود با کلید SSH"
     override val sshPasswordLabel = "رمز SSH"
@@ -3765,6 +3889,37 @@ object ZhStrings : Strings {
     override val simpleModeRuNoAds = "俄罗斯无广告"
     override val simpleModeRuWithAds = "俄罗斯有广告"
     override val simpleModeServersTitle = "服务器"
+    override val freeServersAvailableFmt = "可用服务器数量：%d"
+    override val reorderDone = "完成"
+    override val reorderButton = "排序"
+    override val zapretTitle = "Zapret（DPI 绕过）"
+    override val zapretSubtitleExists = "位置已创建（最多允许 1 个）"
+    override val zapretSubtitleFree = "无需服务器的免费本地 DPI 绕过（1 个位置）"
+    override val zapretSubtitleFreeShort = "无需服务器的免费本地 DPI 绕过"
+    override val zapretCreatedSnackbar = "已创建 Zapret (DPI) 位置"
+    override val ownVlessDesc = "自建 VLESS 服务器：粘贴链接或手动填写"
+    override val ownHysteria2Desc = "自建 Hysteria 2 服务器 (QUIC)：粘贴链接或手动填写"
+    override val ownSstpDesc = "自建 SSTP 服务器：粘贴链接或手动填写"
+    override val ownNaiveDesc = "自建 Naïve 服务器 (HTTPS/QUIC)：粘贴链接或手动填写"
+    override val panelSectionTitle = "YPtun 面板"
+    override val panelInstallTitle = "安装 YPtun 面板"
+    override val panelInstallSubtitle = "在自己的 VPS 上部署用于管理服务器和节点的 Web 面板"
+    override val lockedVkAutoCallHint = "登录 VK 后将自动创建通话（此栏可留空）。"
+    override val lockedVkTeamsOptionalHint = "VK Teams 可选（留空或填写备用链接）。"
+    override val lockedVkAutoCreateLabel = "自动创建 VK 通话（已登录时）"
+    override val lockedVkAuthModeTitle = "VK 认证模式 (qWDTT)"
+    override val lockedAuthAuto = "自动"
+    override val lockedAuthAccount = "VK 账号"
+    override val lockedAuthAnonymous = "匿名"
+    override val lockedRawModeLabel = "Raw 模式（无 WireGuard 的 SOCKS5）"
+    override val lockedVideoObfsLabel = "视频混淆（默认音频）"
+    override val lockedTurnTcpLabel = "通过 TCP 使用 TURN（而非 UDP）"
+    override val lockedAutoCaptchaLabel = "自动识别 VK 验证码"
+    override val lockedTurnStreamsLabel = "TURN 流数（0 = 自动）"
+    override val serverRestart = "重启"
+    override val serverUninstallVps = "从 VPS 卸载"
+    override val serverClose = "关闭"
+    override val serverCancel = "取消"
     override val visitSubscriptionPage = "打开订阅页面"
     override val sshAuthUseKey = "使用 SSH 密钥登录"
     override val sshPasswordLabel = "SSH 密码"
