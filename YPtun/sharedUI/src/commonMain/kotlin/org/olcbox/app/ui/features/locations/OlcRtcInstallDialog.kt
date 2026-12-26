@@ -54,6 +54,7 @@ internal fun OlcRtcInstallDialog(
 ) {
     val installer = rememberOlcRtcServerInstaller()
     val scope = rememberCoroutineScope()
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
 
     var ip by remember { mutableStateOf("") }
     var sshPort by remember { mutableStateOf("22") }
@@ -104,22 +105,20 @@ internal fun OlcRtcInstallDialog(
 
     AlertDialog(
         onDismissRequest = { if (!running) onDismiss() },
-        title = { Text("Установка olcRTC на VPS") },
+        title = { Text(s.olcInstallTitle) },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    "Подключусь к VPS по SSH и подниму по процессу olcRTC на каждую комнату " +
-                        "(${rooms.size.coerceAtLeast(1)} шт., $provider/$transport). Ключ шифрования " +
-                        "сгенерируется на сервере и подставится в локацию вместе с комнатами.",
+                    s.olcInstallDescFmt.replace("%s", "${rooms.size.coerceAtLeast(1)}, $provider/$transport"),
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
                     value = ip,
                     onValueChange = { ip = it.trim() },
-                    label = { Text("IP/хост VPS") },
+                    label = { Text(s.ofVpsHostLabel) },
                     singleLine = true,
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth()
@@ -128,7 +127,7 @@ internal fun OlcRtcInstallDialog(
                     OutlinedTextField(
                         value = login,
                         onValueChange = { login = it.trim() },
-                        label = { Text("Логин SSH") },
+                        label = { Text(s.ofSshLoginLabel) },
                         singleLine = true,
                         enabled = !running,
                         modifier = Modifier.weight(1f)
@@ -136,7 +135,7 @@ internal fun OlcRtcInstallDialog(
                     OutlinedTextField(
                         value = sshPort,
                         onValueChange = { v -> sshPort = v.filter(Char::isDigit) },
-                        label = { Text("Порт") },
+                        label = { Text(s.ofSshPortLabel) },
                         singleLine = true,
                         enabled = !running,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -156,7 +155,7 @@ internal fun OlcRtcInstallDialog(
                 )
                 HorizontalDivider()
                 SettingsDropdown(
-                    label = "Сервис",
+                    label = s.olcServiceLabel,
                     selectedValue = provider,
                     options = OLCRTC_PROVIDERS,
                     enabled = !running,
@@ -169,7 +168,7 @@ internal fun OlcRtcInstallDialog(
                     valueLabel = { it }
                 )
                 SettingsDropdown(
-                    label = "Транспорт",
+                    label = s.olcTransportLabel,
                     selectedValue = transport,
                     options = OLCRTC_TRANSPORTS.filter { it in providerTransports },
                     enabled = !running,
@@ -182,7 +181,7 @@ internal fun OlcRtcInstallDialog(
                     OutlinedTextField(
                         value = jitsiInstance,
                         onValueChange = { jitsiInstance = it.trim() },
-                        label = { Text("Инстанс jitsi") },
+                        label = { Text(s.olcJitsiInstance) },
                         singleLine = true,
                         enabled = !running,
                         modifier = Modifier.fillMaxWidth()
@@ -199,7 +198,7 @@ internal fun OlcRtcInstallDialog(
                 OutlinedTextField(
                     value = roomsText,
                     onValueChange = { roomsText = it },
-                    label = { Text("Комнаты (по одной в строке, до $OLCRTC_MAX_ROOMS)") },
+                    label = { Text(s.olcRoomsLabelFmt.replace("%s", "$OLCRTC_MAX_ROOMS")) },
                     enabled = !running,
                     minLines = 2,
                     maxLines = 6,
@@ -208,7 +207,7 @@ internal fun OlcRtcInstallDialog(
                 OutlinedTextField(
                     value = dns,
                     onValueChange = { dns = it.trim() },
-                    label = { Text("DNS сервера") },
+                    label = { Text(s.olcServerDns) },
                     singleLine = true,
                     enabled = !running,
                     modifier = Modifier.fillMaxWidth()
@@ -216,7 +215,7 @@ internal fun OlcRtcInstallDialog(
                 InstallLogView(log, logScroll)
                 result?.exceptionOrNull()?.let { err ->
                     Text(
-                        err.message ?: "Ошибка установки",
+                        err.message ?: s.ofInstallError,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -224,7 +223,7 @@ internal fun OlcRtcInstallDialog(
                 if (succeeded) {
                     Text(
                         result?.getOrNull().orEmpty() +
-                            if (removed) "" else "\nКомнаты и ключ подставлены в локацию.",
+                            if (removed) "" else s.olcAppliedNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -233,7 +232,7 @@ internal fun OlcRtcInstallDialog(
         },
         confirmButton = {
             if (succeeded && !removed) {
-                TextButton(onClick = onDismiss) { Text("Готово") }
+                TextButton(onClick = onDismiss) { Text(s.ofDone) }
             } else {
                 TextButton(
                     enabled = canInstall,
@@ -257,7 +256,7 @@ internal fun OlcRtcInstallDialog(
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(if (running) "Выполняется…" else "Установить / Обновить")
+                    Text(if (running) s.ofRunning else s.ofInstallOrUpdate)
                 }
             }
         },

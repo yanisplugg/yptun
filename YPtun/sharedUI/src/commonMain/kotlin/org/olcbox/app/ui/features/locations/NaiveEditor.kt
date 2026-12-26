@@ -23,6 +23,7 @@ import org.olcbox.app.ui.components.SettingsCardToggle
 @Composable
 internal fun NaiveEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((ProxyProfile) -> ProxyProfile) -> Unit) {
     val p = proxy ?: ProxyProfile(type = ProxyProfile.TYPE_NAIVE, serverPort = 443)
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
 
     @Composable
     fun field(label: String, value: String, keyboard: KeyboardType = KeyboardType.Text, placeholder: String = "", set: (ProxyProfile, String) -> ProxyProfile) {
@@ -39,30 +40,30 @@ internal fun NaiveEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((Proxy
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SettingsCaption("NaïveProxy — ручная настройка")
+        SettingsCaption(s.edManualSetupFmt.replace("%s", "NaïveProxy"))
         SettingsCard {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                field("Адрес сервера", p.server, KeyboardType.Uri, placeholder = "naive.example.com") { x, v -> x.copy(server = v) }
-                field("Порт", p.serverPort.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = "443") { x, v ->
+                field(s.edServerAddress, p.server, KeyboardType.Uri, placeholder = "naive.example.com") { x, v -> x.copy(server = v) }
+                field(s.edPort, p.serverPort.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = "443") { x, v ->
                     x.copy(serverPort = v.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)
                 }
-                field("Имя пользователя (логин)", p.username, placeholder = "user") { x, v -> x.copy(username = v) }
-                field("Пароль", p.password, KeyboardType.Password, placeholder = "password") { x, v -> x.copy(password = v) }
-                field("SNI (Server Name Indication)", p.sni, placeholder = "По умолчанию совпадает с адресом") { x, v -> x.copy(sni = v) }
+                field(s.edUsername, p.username, placeholder = "user") { x, v -> x.copy(username = v) }
+                field(s.edPassword, p.password, KeyboardType.Password, placeholder = "password") { x, v -> x.copy(password = v) }
+                field("SNI (Server Name Indication)", p.sni, placeholder = s.edSniDefaultHost) { x, v -> x.copy(sni = v) }
             }
             SettingsCardToggle(
                 title = "QUIC (HTTP/3)",
-                subtitle = "naive+quic:// вместо naive+https://",
+                subtitle = s.edNaiveQuicSubtitle,
                 checked = p.naiveQuic,
                 enabled = enabled,
                 onCheckedChange = { on -> onEdit { it.copy(naiveQuic = on) } },
             )
             SettingsCardToggle(
-                title = "Разрешить небезопасный TLS",
-                subtitle = "allowInsecure — не проверять сертификат сервера",
+                title = s.edAllowInsecureTitle,
+                subtitle = s.edAllowInsecureSubtitle,
                 checked = p.allowInsecure,
                 enabled = enabled,
                 onCheckedChange = { on -> onEdit { it.copy(allowInsecure = on) } },

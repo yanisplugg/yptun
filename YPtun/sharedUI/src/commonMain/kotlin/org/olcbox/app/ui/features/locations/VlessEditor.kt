@@ -34,6 +34,7 @@ private val XHTTP_MODES = listOf("", "auto", "packet-up", "stream-up", "stream-o
 @Composable
 internal fun VlessEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((ProxyProfile) -> ProxyProfile) -> Unit) {
     val p = proxy ?: ProxyProfile()
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
     val tls = p.security == ProxyProfile.SECURITY_TLS
     val reality = p.security == ProxyProfile.SECURITY_REALITY
     val xhttp = p.network == ProxyProfile.NETWORK_XHTTP
@@ -56,14 +57,14 @@ internal fun VlessEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((Proxy
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SettingsCaption("VLESS — ручная настройка")
+        SettingsCaption(s.edManualSetupFmt.replace("%s", "VLESS"))
         SettingsCard {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                field("Адрес сервера", p.server, KeyboardType.Uri) { x, v -> x.copy(server = v) }
-                field("Порт", p.serverPort.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number) { x, v ->
+                field(s.edServerAddress, p.server, KeyboardType.Uri) { x, v -> x.copy(server = v) }
+                field(s.edPort, p.serverPort.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number) { x, v ->
                     x.copy(serverPort = v.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)
                 }
                 field("UUID", p.uuid) { x, v -> x.copy(uuid = v) }
@@ -72,7 +73,7 @@ internal fun VlessEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((Proxy
                     x.copy(vlessEncryption = if (v == "none") "" else v)
                 }
 
-                dropdown("Транспорт", p.network, NETWORKS) { x, v -> x.copy(network = v) }
+                dropdown(s.edTransport, p.network, NETWORKS) { x, v -> x.copy(network = v) }
                 if (p.network != ProxyProfile.NETWORK_TCP) {
                     field(if (p.network == ProxyProfile.NETWORK_GRPC) "serviceName" else "Path", p.path) { x, v -> x.copy(path = v) }
                     if (p.network != ProxyProfile.NETWORK_GRPC) field("Host", p.host) { x, v -> x.copy(host = v) }
@@ -83,7 +84,7 @@ internal fun VlessEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((Proxy
                     field("xhttp extra (JSON)", p.xhttpExtra, placeholder = "{\"xPaddingBytes\":\"100-1000\"}") { x, v -> x.copy(xhttpExtra = v) }
                 }
 
-                dropdown("Безопасность", p.security, SECURITIES) { x, v -> x.copy(security = v) }
+                dropdown(s.edSecurity, p.security, SECURITIES) { x, v -> x.copy(security = v) }
                 if (tls || reality) {
                     field("SNI", p.sni) { x, v -> x.copy(sni = v) }
                     dropdown("Fingerprint (uTLS)", p.fingerprint, FINGERPRINTS) { x, v -> x.copy(fingerprint = v) }
@@ -97,7 +98,7 @@ internal fun VlessEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((Proxy
                             alpn = v
                             onEdit { it.copy(alpn = v.split(',').map(String::trim).filter(String::isNotEmpty)) }
                         },
-                        label = { Text("ALPN (через запятую)") },
+                        label = { Text(s.edAlpnComma) },
                         placeholder = { Text("h2,http/1.1") },
                         enabled = enabled,
                         singleLine = true,
@@ -115,8 +116,8 @@ internal fun VlessEditor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((Proxy
             }
             if (tls) {
                 SettingsCardToggle(
-                    title = "Разрешить небезопасный TLS",
-                    subtitle = "allowInsecure — не проверять сертификат",
+                    title = s.edAllowInsecureTitle,
+                    subtitle = s.edAllowInsecureSubtitle,
                     checked = p.allowInsecure,
                     enabled = enabled,
                     onCheckedChange = { on -> onEdit { it.copy(allowInsecure = on) } },
