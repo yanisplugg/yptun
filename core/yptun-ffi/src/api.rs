@@ -8,6 +8,7 @@ use yptun_core::integrity;
 use yptun_core::location::{self, LocationConfig};
 use yptun_core::model::ProxyProfile;
 use yptun_core::routing::{self, RoutingProfile};
+use yptun_core::share;
 use yptun_core::share_link;
 use yptun_core::warp;
 
@@ -25,6 +26,13 @@ pub fn parse_share_link(uri: String) -> Result<Option<String>, FfiError> {
 #[uniffi::export]
 pub fn parse_subscription(body: String) -> Result<String, FfiError> {
     to_json(&share_link::parse_subscription(&body))
+}
+
+/// ProxyProfile JSON -> share link (None = cannot be represented as a link).
+#[uniffi::export]
+pub fn compose_share_link(profile_json: String) -> Result<Option<String>, FfiError> {
+    let p: ProxyProfile = from_json("ProxyProfile", &profile_json)?;
+    Ok(share::compose(&p))
 }
 
 #[uniffi::export]

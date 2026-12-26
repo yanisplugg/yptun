@@ -32,10 +32,11 @@ pub fn parse(uri: &str) -> Option<ProxyProfile> {
         parse_naive(t)
     } else if starts_ci(t, "sstp://") {
         parse_sstp(t)
-    } else if starts_ci(t, "amneziawg://") {
-        // amneziawg://<base64url(wg-quick INI)>#name — the `#name` (the panel's host name) wins
+    } else if starts_ci(t, "amneziawg://") || starts_ci(t, "wireguard://") {
+        // amneziawg:// or wireguard://<base64url(wg-quick INI)>#name — the `#name` (the panel's host name) wins
         // over the INI's own comment.
-        let rest = &t["amneziawg://".len()..];
+        let scheme_len = if starts_ci(t, "wireguard://") { "wireguard://".len() } else { "amneziawg://".len() };
+        let rest = &t[scheme_len..];
         let name = percent_decode(after(rest, '#')).trim().to_string();
         let ini = decode_base64_chunk(before(rest, '#'))?;
         let mut p = parse_amneziawg(&ini)?;
