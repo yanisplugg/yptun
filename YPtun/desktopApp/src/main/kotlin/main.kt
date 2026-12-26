@@ -1442,6 +1442,7 @@ private fun runApp(args: Array<String>) = application {
                         onBackgroundColorSelected = dependencies.settings::setBackgroundColor,
                         onColoredPingChanged = dependencies.settings::setColoredPingByLatency,
                         onAnimatedGlowChanged = dependencies.settings::setAnimatedConnectGlow,
+                        onNewYearThemeChanged = dependencies.settings::setNewYearTheme,
                         onModeSelected = { mode ->
                             if (needsElevationFor(mode)) {
                                 tunElevationPrompt = true

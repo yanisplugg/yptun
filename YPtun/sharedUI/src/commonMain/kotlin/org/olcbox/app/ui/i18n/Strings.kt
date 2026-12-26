@@ -139,6 +139,9 @@ interface Strings {
     val serverUninstallVps: String
     val serverClose: String
     val serverCancel: String
+    val newYearThemeTitle: String
+    val newYearThemeOn: String
+    val newYearThemeOff: String
     val visitSubscriptionPage: String
     // VPS installer SSH auth (password vs key).
     val sshAuthUseKey: String
@@ -1118,6 +1121,9 @@ object RuStrings : Strings {
     override val serverUninstallVps = "Удалить с VPS"
     override val serverClose = "Закрыть"
     override val serverCancel = "Отмена"
+    override val newYearThemeTitle = "Новогодняя тема"
+    override val newYearThemeOn = "Включена (26 дек — 14 янв)"
+    override val newYearThemeOff = "Выключена"
     override val visitSubscriptionPage = "Посетить страницу подписки"
     override val sshAuthUseKey = "Вход по SSH-ключу"
     override val sshPasswordLabel = "Пароль SSH"
@@ -2054,6 +2060,9 @@ object EnStrings : Strings {
     override val serverUninstallVps = "Remove from VPS"
     override val serverClose = "Close"
     override val serverCancel = "Cancel"
+    override val newYearThemeTitle = "New Year theme"
+    override val newYearThemeOn = "On (Dec 26 – Jan 14)"
+    override val newYearThemeOff = "Off"
     override val visitSubscriptionPage = "Visit subscription page"
     override val sshAuthUseKey = "Sign in with SSH key"
     override val sshPasswordLabel = "SSH password"
@@ -2984,6 +2993,9 @@ object FaStrings : Strings {
     override val serverUninstallVps = "حذف از VPS"
     override val serverClose = "بستن"
     override val serverCancel = "لغو"
+    override val newYearThemeTitle = "تم سال نو"
+    override val newYearThemeOn = "روشن (۲۶ دسامبر تا ۱۴ ژانویه)"
+    override val newYearThemeOff = "خاموش"
     override val visitSubscriptionPage = "مشاهده صفحه اشتراک"
     override val sshAuthUseKey = "ورود با کلید SSH"
     override val sshPasswordLabel = "رمز SSH"
@@ -3920,6 +3932,9 @@ object ZhStrings : Strings {
     override val serverUninstallVps = "从 VPS 卸载"
     override val serverClose = "关闭"
     override val serverCancel = "取消"
+    override val newYearThemeTitle = "新年主题"
+    override val newYearThemeOn = "已开启（12月26日–1月14日）"
+    override val newYearThemeOff = "已关闭"
     override val visitSubscriptionPage = "打开订阅页面"
     override val sshAuthUseKey = "使用 SSH 密钥登录"
     override val sshPasswordLabel = "SSH 密码"

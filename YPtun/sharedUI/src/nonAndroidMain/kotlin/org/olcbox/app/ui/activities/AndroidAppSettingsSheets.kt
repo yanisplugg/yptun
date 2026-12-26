@@ -229,7 +229,8 @@ fun AppSettingsSheet(
     onSplitTunnelAppToggled: (AndroidSplitTunnelList, String) -> Unit,
     onSplitTunnelAppsSelected: (AndroidSplitTunnelList, Set<String>) -> Unit,
     onColoredPingChanged: ((Boolean) -> Unit)? = null,
-    onAnimatedGlowChanged: ((Boolean) -> Unit)? = null
+    onAnimatedGlowChanged: ((Boolean) -> Unit)? = null,
+    onNewYearThemeChanged: ((Boolean) -> Unit)? = null
 ) {
     if (appBehavior.legacyUi) {
         org.olcbox.app.ui.activities.legacy.AppSettingsSheet(
@@ -407,6 +408,7 @@ fun AppSettingsSheet(
                     onBackgroundColorSelected = onBackgroundColorSelected,
                     onColoredPingChanged = onColoredPingChanged,
                     onAnimatedGlowChanged = onAnimatedGlowChanged,
+                    onNewYearThemeChanged = onNewYearThemeChanged,
                     onBack = { route = AppSettingsRoute.Hub }
                 )
 
@@ -3696,6 +3698,7 @@ private fun AppearanceContent(
     onBackgroundColorSelected: (Color?) -> Unit,
     onColoredPingChanged: ((Boolean) -> Unit)? = null,
     onAnimatedGlowChanged: ((Boolean) -> Unit)? = null,
+    onNewYearThemeChanged: ((Boolean) -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val s = LocalStrings.current
@@ -3736,6 +3739,17 @@ private fun AppearanceContent(
             onCheckedChange = {
                 ThemeState.animatedConnectGlow = it
                 onAnimatedGlowChanged?.invoke(it)
+            }
+        )
+        SettingsSwitchRow(
+            title = s.newYearThemeTitle,
+            value = if (ThemeState.newYearTheme) s.newYearThemeOn else s.newYearThemeOff,
+            icon = Icons.Outlined.Palette,
+            checked = ThemeState.newYearTheme,
+            enabled = true,
+            onCheckedChange = {
+                ThemeState.newYearTheme = it
+                onNewYearThemeChanged?.invoke(it)
             }
         )
         if (!dynamicThemeEnabled) {

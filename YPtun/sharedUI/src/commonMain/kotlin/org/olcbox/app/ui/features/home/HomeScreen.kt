@@ -781,6 +781,10 @@ fun HomeScreen(
             }
         }
 
+        Box(modifier = Modifier.fillMaxSize()) {
+        if (org.olcbox.app.ui.theme.ThemeState.newYearTheme) {
+            org.olcbox.app.ui.theme.NewYearSnowOverlay()
+        }
         if (appBehavior?.simpleMode == true) {
             SimpleModeContent(
                 innerPadding = innerPadding,
@@ -884,6 +888,7 @@ fun HomeScreen(
                 connectItems()
                 locationItems()
             }
+        }
         }
         }
 
