@@ -12,8 +12,19 @@ import org.olcbox.app.data.model.ProxyProfile
  */
 object ShareLinkParser {
 
+    private val rustJson = Json { ignoreUnknownKeys = true }
+
     fun parse(uri: String): ProxyProfile? {
         val trimmed = uri.trim()
+        if (trimmed.isEmpty()) return null
+        // Mieru protobuf/simple links are decoded only in Kotlin (separate GPL-3.0 mieru binary).
+        if (!trimmed.startsWith("mieru://", true) && !trimmed.startsWith("mierus://", true)) {
+            RustShareLink.parseJson(trimmed)?.let { json ->
+                runCatching { rustJson.decodeFromString(ProxyProfile.serializer(), json) }
+                    .getOrNull()
+                    ?.let { return it }
+            }
+        }
         return when {
             trimmed.startsWith("vless://", true) -> VlessUriParser.parse(trimmed)
             trimmed.startsWith("vmess://", true) -> parseVmess(trimmed)

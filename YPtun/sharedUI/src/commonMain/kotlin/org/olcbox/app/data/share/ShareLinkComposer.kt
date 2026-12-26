@@ -2,9 +2,11 @@ package org.olcbox.app.data.share
 
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.olcbox.app.data.importer.RustShareLink
 import org.olcbox.app.data.model.ProxyProfile
 
 /**
@@ -14,9 +16,18 @@ import org.olcbox.app.data.model.ProxyProfile
  */
 object ShareLinkComposer {
 
+    private val rustJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
     /** Returns a share string for [profile], or null when it cannot be represented as a link. */
     @OptIn(ExperimentalEncodingApi::class)
     fun compose(profile: ProxyProfile): String? {
+        // Mieru is handled only in Kotlin.
+        if (profile.type != ProxyProfile.TYPE_MIERU) {
+            runCatching { rustJson.encodeToString(ProxyProfile.serializer(), profile) }
+                .getOrNull()
+                ?.let { RustShareLink.composeJson(it) }
+                ?.let { return it }
+        }
         // AmneziaWG: encode the wg-quick INI as a compact amneziawg://<base64url> link (round-trips
         // via ShareLinkParser), instead of dumping the raw multi-line config text.
         if (profile.type == ProxyProfile.TYPE_AMNEZIAWG) {

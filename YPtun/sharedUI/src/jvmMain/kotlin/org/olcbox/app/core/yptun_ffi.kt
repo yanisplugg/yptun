@@ -739,6 +739,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_android_vkturn_streams(
     ): Int
+    external fun uniffi_yptun_ffi_checksum_func_compose_share_link(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_func_delta_parse_manifest(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_i18n_catalog(
@@ -800,6 +802,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_yptun_ffi_checksum_func_warp_parse_ini(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_warp_plain_wireguard(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_build_singbox_config_json(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_build_xray_config_json(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_prepare_raw_xray_json(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_http_proxy_port_for(
     ): Int
@@ -1046,6 +1054,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_android_vkturn_streams(`vkLinks`: RustBuffer.ByValue,`requestedStreams`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    external fun uniffi_yptun_ffi_fn_func_compose_share_link(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_delta_parse_manifest(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_i18n_catalog(`languageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1107,6 +1117,12 @@ internal object UniffiLib {
     external fun uniffi_yptun_ffi_fn_func_warp_parse_ini(`ini`: RustBuffer.ByValue,`tag`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_warp_plain_wireguard(`ini`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_build_singbox_config_json(`profileJson`: RustBuffer.ByValue,`optionsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_build_xray_config_json(`profileJson`: RustBuffer.ByValue,`optionsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_prepare_raw_xray_json(`rawConfigJson`: RustBuffer.ByValue,`optionsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_http_proxy_port_for(`socksPort`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
@@ -1314,6 +1330,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_yptun_ffi_checksum_func_android_vkturn_streams() and 0xFFFF) != 33978) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_yptun_ffi_checksum_func_compose_share_link() and 0xFFFF) != 57200) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_yptun_ffi_checksum_func_delta_parse_manifest() and 0xFFFF) != 2045) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1405,6 +1424,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_warp_plain_wireguard() and 0xFFFF) != 40393) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_build_singbox_config_json() and 0xFFFF) != 39699) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_build_xray_config_json() and 0xFFFF) != 34417) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_prepare_raw_xray_json() and 0xFFFF) != 10892) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_http_proxy_port_for() and 0xFFFF) != 55661) {
@@ -5840,6 +5868,21 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
 
         /**
+         * ProxyProfile JSON -> share link (None = cannot be represented as a link).
+         */
+    @Throws(FfiException::class) fun `composeShareLink`(`profileJson`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_compose_share_link(
+    
+        
+        FfiConverterString.lower(`profileJson`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Delta-update manifest bytes -> Manifest JSON.
          */
     @Throws(FfiException::class) fun `deltaParseManifest`(`bytes`: kotlin.ByteArray): kotlin.String {
@@ -6225,6 +6268,54 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
     
         
         FfiConverterString.lower(`ini`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds a sing-box JSON config from `ProxyProfile` JSON and `SingBoxOptionsDto` JSON.
+         */
+    @Throws(FfiException::class) fun `buildSingboxConfigJson`(`profileJson`: kotlin.String, `optionsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_build_singbox_config_json(
+    
+        
+        FfiConverterString.lower(`profileJson`),
+        FfiConverterString.lower(`optionsJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds an Xray-core JSON config from `ProxyProfile` JSON and `XrayOptionsDto` JSON.
+         */
+    @Throws(FfiException::class) fun `buildXrayConfigJson`(`profileJson`: kotlin.String, `optionsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_build_xray_config_json(
+    
+        
+        FfiConverterString.lower(`profileJson`),
+        FfiConverterString.lower(`optionsJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Prepares a verbatim user Xray-core JSON config from `RawXrayOptionsDto` JSON.
+         */
+    @Throws(FfiException::class) fun `prepareRawXrayJson`(`rawConfigJson`: kotlin.String, `optionsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_prepare_raw_xray_json(
+    
+        
+        FfiConverterString.lower(`rawConfigJson`),
+        FfiConverterString.lower(`optionsJson`),_status)
 }
     )
     }
