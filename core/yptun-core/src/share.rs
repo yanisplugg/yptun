@@ -35,6 +35,7 @@ pub fn compose(p: &ProxyProfile) -> Option<String> {
         }
         TYPE_VMESS => Some(compose_vmess(p)),
         TYPE_HYSTERIA2 => Some(compose_hysteria2(p)),
+        TYPE_TUIC => Some(compose_tuic(p)),
         TYPE_NAIVE => Some(compose_naive(p)),
         TYPE_SSTP => Some(compose_sstp(p)),
         _ => p.raw_outbound.clone().filter(|s| !s.trim().is_empty()),
@@ -124,6 +125,31 @@ fn compose_hysteria2(p: &ProxyProfile) -> String {
     }
     if !params.is_empty() {
         s += &format!("/?{}", query(&params));
+    }
+    s + &remark(&p.tag)
+}
+
+fn compose_tuic(p: &ProxyProfile) -> String {
+    let mut s = String::from("tuic://");
+    s += &percent_encode(&p.uuid);
+    if !p.password.is_empty() {
+        s += &format!(":{}", percent_encode(&p.password));
+    }
+    s += &format!("@{}:{}", p.server, p.server_port);
+    let mut params: Vec<(&str, String)> = Vec::new();
+    let mut add = |k, v: &str| {
+        if !v.trim().is_empty() {
+            params.push((k, v.to_string()))
+        }
+    };
+    add("congestion_control", &p.tuic_congestion_control);
+    add("alpn", &p.alpn.join(","));
+    add("sni", &p.sni);
+    add("udp_relay_mode", &p.tuic_udp_relay_mode);
+    add("allow_insecure", if p.allow_insecure { "1" } else { "" });
+    if !params.is_empty() {
+        s.push('?');
+        s += &query(&params);
     }
     s + &remark(&p.tag)
 }

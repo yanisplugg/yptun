@@ -198,6 +198,14 @@ data class ProxyProfile(
      */
     @SerialName("naive_quic")
     val naiveQuic: Boolean = false,
+    /**
+     * TUIC v5 ([TYPE_TUIC]) parameters. Auth uses [uuid] and [password]; server/[serverPort],
+     * [sni], [alpn] and [allowInsecure] are reused. Served natively by sing-box's tuic outbound.
+     */
+    @SerialName("tuic_congestion_control")
+    val tuicCongestionControl: String = "",
+    @SerialName("tuic_udp_relay_mode")
+    val tuicUdpRelayMode: String = "",
     /*
      * Xray-only knobs that modern panel links carry (3x-ui: encryption/mode/extra/fm/pcs/vcn/ech/pqv/spx).
      * They used to be dropped at parse time, so a server that needs one was dead in YPtun while Happ
@@ -238,6 +246,7 @@ data class ProxyProfile(
 
     fun isComplete(): Boolean {
         if (type == TYPE_HYSTERIA2) return server.isNotBlank() && serverPort in 1..65535
+        if (type == TYPE_TUIC) return server.isNotBlank() && serverPort in 1..65535 && uuid.isNotBlank()
         if (type == TYPE_NAIVE) return server.isNotBlank() && serverPort in 1..65535
         if (type == TYPE_SSTP) return server.isNotBlank() && serverPort in 1..65535
         if (type == TYPE_AMNEZIAWG) return awgConfig.isNotBlank()
@@ -275,6 +284,7 @@ data class ProxyProfile(
         TYPE_MIERU -> "Mieru"
         TYPE_NAIVE -> "Naive"
         TYPE_HYSTERIA2 -> "Hysteria2"
+        TYPE_TUIC -> "TUIC"
         TYPE_SSTP -> "SSTP"
         TYPE_OPENVPN -> "OpenVPN"
         TYPE_TRUSTTUNNEL -> "Trust Tunnel"
@@ -323,6 +333,7 @@ data class ProxyProfile(
         const val TYPE_AMNEZIAWG = "amneziawg"
         const val TYPE_TRUSTTUNNEL = "trusttunnel"
         const val TYPE_HYSTERIA2 = "hysteria2"
+        const val TYPE_TUIC = "tuic"
         const val TYPE_NAIVE = "naive"
         const val TYPE_MIERU = "mieru"
         const val TYPE_SSTP = "sstp"

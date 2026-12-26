@@ -188,6 +188,7 @@ internal class IosEngineController(
         // are native sing-box outbounds that carry UDP/QUIC themselves.
         val isAwg = profile.type == ProxyProfile.TYPE_AMNEZIAWG
         val isHy2 = profile.type == ProxyProfile.TYPE_HYSTERIA2
+        val isTuic = profile.type == ProxyProfile.TYPE_TUIC
         val isNaive = profile.type == ProxyProfile.TYPE_NAIVE
         val isOpenVpn = profile.type == ProxyProfile.TYPE_OPENVPN
         val hasOpenVpn = isOpenVpn || secondProfile?.type == ProxyProfile.TYPE_OPENVPN
@@ -210,7 +211,7 @@ internal class IosEngineController(
 
         // The app-wide engine choice applies only when this server's own core is "Auto".
         val globalCore = IosSharedStore.loadAppBehavior().globalProxyCore
-        activeProxyCore = if (isAwg || isHy2 || isNaive || hasOpenVpn) ProxyCore.SingBox else config.resolvedCore(globalCore)
+        activeProxyCore = if (isAwg || isHy2 || isTuic || isNaive || hasOpenVpn) ProxyCore.SingBox else config.resolvedCore(globalCore)
         val profileWantsXray = routingProfile != null && routingProfile.dnsHosts.isNotEmpty()
         if (!effectiveProfile.rawXrayConfig.isNullOrBlank()) {
             if (activeProxyCore != ProxyCore.Xray) log("Raw Xray config present → forcing Xray core")

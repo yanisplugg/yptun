@@ -2158,6 +2158,7 @@ class OlcboxVpnService : VpnService() {
             }
             val isAwg = profile.type == ProxyProfile.TYPE_AMNEZIAWG
             val isHy2 = profile.type == ProxyProfile.TYPE_HYSTERIA2
+            val isTuic = profile.type == ProxyProfile.TYPE_TUIC
             // Naive (NaïveProxy) is a native sing-box outbound (cronet) — xray has no equivalent.
             val isNaive = profile.type == ProxyProfile.TYPE_NAIVE
             // Trust Tunnel (AdGuard) — like AmneziaWG, raises a local SOCKS5 (its own native client in
@@ -2199,7 +2200,7 @@ class OlcboxVpnService : VpnService() {
             val isTproxy = connectionMode == AndroidConnectionMode.Tproxy
             val globalCore = loadAppBehavior().globalProxyCore
             activeProxyCore = when {
-                isTproxy || isAwg || isTrustTunnel || isSstp || isHy2 || isNaive || hasOpenVpn -> ProxyCore.SingBox
+                isTproxy || isAwg || isTrustTunnel || isSstp || isHy2 || isTuic || isNaive || hasOpenVpn -> ProxyCore.SingBox
                 isClientWarp && profile.requiresXray() -> ProxyCore.Xray
                 isClientWarp -> config.copy(proxy = profile, proxy2 = null).resolvedCore(globalCore)
                 else -> config.resolvedCore(globalCore)
@@ -2382,6 +2383,7 @@ class OlcboxVpnService : VpnService() {
                 // IPv6 leak) AND Chrome's IPv6 attempts aren't rejected/flooded.
                 if (isAwg) addLog("AmneziaWG outbound: QUIC allowed + sniff-override→IPv4 (no IPv6 leak)")
                 if (isHy2) addLog("Hysteria2 outbound: native sing-box (QUIC allowed)")
+                if (isTuic) addLog("TUIC outbound: native sing-box (QUIC allowed)")
                 if (isNaive) addLog("Naive outbound: native sing-box (cronet${if (effectiveProfile.naiveQuic) ", QUIC" else ""})")
                 if (hasOpenVpn) addLog("OpenVPN endpoint: native sing-box 1.14 (TCP/UDP allowed)")
                 val json = SingBoxConfig.build(
@@ -2406,7 +2408,7 @@ class OlcboxVpnService : VpnService() {
                     singboxGeositeBase = profilesState.singboxGeositeBase,
                     singboxGeoipBase = profilesState.singboxGeoipBase,
                     // A naive+quic server needs its own QUIC uplink unblocked too.
-                    blockQuic = blockCellularWarpQuic || !(isLocalUdpTunnel || isHy2 || hasOpenVpn || (isNaive && effectiveProfile.naiveQuic)),
+                    blockQuic = blockCellularWarpQuic || !(isLocalUdpTunnel || isHy2 || isTuic || hasOpenVpn || (isNaive && effectiveProfile.naiveQuic)),
                     sniffOverrideDestination = isLocalUdpTunnel,
                     // STRICT "IPv4 only": forceFamilyResolve (default true) keeps the `::/0 reject` so a real
                     // IPv6 destination never leaves. This stays on EVEN with fakeip — but fakeip now also

@@ -329,7 +329,7 @@ class IosVpnManager(
      */
     private fun proxyUrlTest(profile: ProxyProfile, url: String, method: String): Long? {
         if (profile.server.isBlank() || profile.type == ProxyProfile.TYPE_HYSTERIA2 ||
-            profile.type == ProxyProfile.TYPE_OPENVPN
+            profile.type == ProxyProfile.TYPE_TUIC || profile.type == ProxyProfile.TYPE_OPENVPN
         ) return null
         val listenPort = (20_000..60_000).random()
         val raw = profile.rawXrayConfig

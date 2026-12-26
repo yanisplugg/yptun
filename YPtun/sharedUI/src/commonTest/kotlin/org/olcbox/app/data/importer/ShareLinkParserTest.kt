@@ -135,4 +135,65 @@ class ShareLinkParserTest {
         assertEquals(p.tag, reparsed.tag)
         assertEquals(p.allowInsecure, reparsed.allowInsecure)
     }
+
+    @Test
+    fun parsesComposesAndBuildsSingBoxTuicLink() {
+        val uri = "tuic://UUID:PASS%40WORD@example.com:443?congestion_control=bbr&alpn=h3%2Cspdy%2F3.1&sni=example.com&udp_relay_mode=native&allow_insecure=0#TUIC"
+        val p = ShareLinkParser.parse(uri)
+        kotlin.test.assertNotNull(p)
+        assertEquals(ProxyProfile.TYPE_TUIC, p.type)
+        assertEquals("example.com", p.server)
+        assertEquals(443, p.serverPort)
+        assertEquals("UUID", p.uuid)
+        assertEquals("PASS@WORD", p.password)
+        assertEquals("bbr", p.tuicCongestionControl)
+        assertEquals("native", p.tuicUdpRelayMode)
+        assertEquals(listOf("h3", "spdy/3.1"), p.alpn)
+        assertEquals("example.com", p.sni)
+        assertEquals(ProxyProfile.SECURITY_TLS, p.security)
+        assertEquals(false, p.allowInsecure)
+        assertEquals("TUIC", p.tag)
+        assertTrue(p.isComplete())
+
+        val composed = org.olcbox.app.data.share.ShareLinkComposer.compose(p)
+        kotlin.test.assertNotNull(composed)
+        assertTrue(composed.startsWith("tuic://UUID:PASS%40WORD@example.com:443?"))
+        assertTrue("congestion_control=bbr" in composed)
+        assertTrue("udp_relay_mode=native" in composed)
+        assertTrue(composed.endsWith("#TUIC"))
+
+        val reparsed = ShareLinkParser.parse(composed)
+        kotlin.test.assertNotNull(reparsed)
+        assertEquals(p, reparsed)
+
+        val insecure = ShareLinkParser.parse("tuic://1234@host.example:8443?allow_insecure=1")
+        kotlin.test.assertNotNull(insecure)
+        assertEquals(8443, insecure.serverPort)
+        assertEquals("", insecure.password)
+        assertTrue(insecure.allowInsecure)
+
+        val sub = ShareLinkParser.parseSubscription(uri)
+        assertEquals(1, sub.size)
+        assertEquals(ProxyProfile.TYPE_TUIC, sub[0].type)
+
+        val singbox = org.olcbox.app.vpn.singbox.SingBoxConfig.build(profile = p, listenPort = 10808, blockQuic = false)
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(singbox) as kotlinx.serialization.json.JsonObject
+        val outbounds = root["outbounds"] as kotlinx.serialization.json.JsonArray
+        val proxy = outbounds
+            .map { it as kotlinx.serialization.json.JsonObject }
+            .first { (it["tag"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "proxy" }
+        assertEquals("tuic", (proxy["type"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("UUID", (proxy["uuid"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("PASS@WORD", (proxy["password"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("bbr", (proxy["congestion_control"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("native", (proxy["udp_relay_mode"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val tls = proxy["tls"] as kotlinx.serialization.json.JsonObject
+        assertEquals("example.com", (tls["server_name"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals(
+            listOf("h3", "spdy/3.1"),
+            (tls["alpn"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content },
+        )
+        assertTrue("multiplex" !in proxy)
+        assertTrue("transport" !in proxy)
+    }
 }

@@ -1125,6 +1125,18 @@ object SingBoxConfig {
                     }
                 }
 
+                // TUIC v5 — native sing-box outbound over QUIC+TLS.
+                ProxyProfile.TYPE_TUIC -> {
+                    put("uuid", profile.uuid)
+                    if (profile.password.isNotBlank()) put("password", profile.password)
+                    if (profile.tuicCongestionControl.isNotBlank()) {
+                        put("congestion_control", profile.tuicCongestionControl)
+                    }
+                    if (profile.tuicUdpRelayMode.isNotBlank()) {
+                        put("udp_relay_mode", profile.tuicUdpRelayMode)
+                    }
+                }
+
                 // NaïveProxy — native sing-box outbound (with_naive_outbound, cronet-based). TLS is
                 // mandatory and comes from buildTls below; QUIC flag from a naive+quic:// link.
                 ProxyProfile.TYPE_NAIVE -> {
@@ -1138,14 +1150,14 @@ object SingBoxConfig {
             // naive carry their own protocol: TLS yes (mandatory), but no v2ray transport layer.
             if (profile.type != ProxyProfile.TYPE_SHADOWSOCKS) {
                 buildTls(profile)?.let { put("tls", it) }
-                if (profile.type != ProxyProfile.TYPE_HYSTERIA2 && profile.type != ProxyProfile.TYPE_NAIVE) {
+                if (profile.type != ProxyProfile.TYPE_HYSTERIA2 && profile.type != ProxyProfile.TYPE_TUIC && profile.type != ProxyProfile.TYPE_NAIVE) {
                     buildTransport(profile)?.let { put("transport", it) }
                 }
             }
 
             if (detourTag != null) put("detour", detourTag)
-            // hysteria2/naive have no plain TCP leg and no smux support: skip tcp_fast_open + multiplex.
-            if (profile.type != ProxyProfile.TYPE_HYSTERIA2 && profile.type != ProxyProfile.TYPE_NAIVE) {
+            // hysteria2/tuic/naive have no plain TCP leg and no smux support: skip tcp_fast_open + multiplex.
+            if (profile.type != ProxyProfile.TYPE_HYSTERIA2 && profile.type != ProxyProfile.TYPE_TUIC && profile.type != ProxyProfile.TYPE_NAIVE) {
                 if (tfo) put("tcp_fast_open", true)
                 buildMultiplex(traffic, advanced)?.let { put("multiplex", it) }
             }

@@ -695,6 +695,18 @@ fn proxy_outbound(
                 m.insert("server_ports".into(), json!(ranges));
             }
         }
+        TYPE_TUIC => {
+            m.insert("uuid".into(), json!(p.uuid));
+            if not_blank(&p.password) {
+                m.insert("password".into(), json!(p.password));
+            }
+            if not_blank(&p.tuic_congestion_control) {
+                m.insert("congestion_control".into(), json!(p.tuic_congestion_control));
+            }
+            if not_blank(&p.tuic_udp_relay_mode) {
+                m.insert("udp_relay_mode".into(), json!(p.tuic_udp_relay_mode));
+            }
+        }
         TYPE_NAIVE => {
             if not_blank(&p.username) {
                 m.insert("username".into(), json!(p.username));
@@ -712,7 +724,7 @@ fn proxy_outbound(
         if let Some(tls) = tls(p) {
             m.insert("tls".into(), tls);
         }
-        if p.kind != TYPE_HYSTERIA2 && p.kind != TYPE_NAIVE {
+        if p.kind != TYPE_HYSTERIA2 && p.kind != TYPE_TUIC && p.kind != TYPE_NAIVE {
             if let Some(t) = transport(p)? {
                 m.insert("transport".into(), t);
             }
@@ -721,7 +733,7 @@ fn proxy_outbound(
     if let Some(d) = detour {
         m.insert("detour".into(), json!(d));
     }
-    if p.kind != TYPE_HYSTERIA2 && p.kind != TYPE_NAIVE {
+    if p.kind != TYPE_HYSTERIA2 && p.kind != TYPE_TUIC && p.kind != TYPE_NAIVE {
         if tfo {
             m.insert("tcp_fast_open".into(), json!(true));
         }
