@@ -142,6 +142,35 @@ interface Strings {
     val newYearThemeTitle: String
     val newYearThemeOn: String
     val newYearThemeOff: String
+    val ofInstallTitle: String
+    val ofInstallDescFmt: String
+    val ofVpsHostLabel: String
+    val ofSshLoginLabel: String
+    val ofSshPortLabel: String
+    val ofDirectPortSuffix: String
+    val ofCupsRoomsSuffix: String
+    val ofLinksSuffix: String
+    val ofSecretAutoHint: String
+    val ofMaxTokenLabel: String
+    val ofMaxTokenHint: String
+    val ofMailruLinksLabel: String
+    val ofCupsRoomsLabel: String
+    val ofTelemostLinksLabel: String
+    val ofYandexDocLinksLabel: String
+    val ofCupsPlaceholder: String
+    val ofCupsSupportHint: String
+    val ofMultiLinksSupportHint: String
+    val ofCupsCountTitle: String
+    val ofCupsCustomCountFmt: String
+    val ofNodeModeTitle: String
+    val ofNodeModeL3: String
+    val ofNodeModeL4: String
+    val ofNodeModeL3Hint: String
+    val ofNodeModeL4Hint: String
+    val ofInstallError: String
+    val ofDone: String
+    val ofRunning: String
+    val ofInstallOrUpdate: String
     val visitSubscriptionPage: String
     // VPS installer SSH auth (password vs key).
     val sshAuthUseKey: String
@@ -1124,6 +1153,35 @@ object RuStrings : Strings {
     override val newYearThemeTitle = "Новогодняя тема"
     override val newYearThemeOn = "Включена (26 дек — 14 янв)"
     override val newYearThemeOff = "Выключена"
+    override val ofInstallTitle = "Автоустановка выходной ноды OpenFlux"
+    override val ofInstallDescFmt = "Подключусь к VPS по SSH, загружу OpenFlux и запущу выходную ноду службой systemd (%s)."
+    override val ofVpsHostLabel = "IP/хост VPS"
+    override val ofSshLoginLabel = "Логин SSH"
+    override val ofSshPortLabel = "Порт"
+    override val ofDirectPortSuffix = "порт VPS"
+    override val ofCupsRoomsSuffix = "комнаты (пусто = создать)"
+    override val ofLinksSuffix = "ссылки (по одной в строке)"
+    override val ofSecretAutoHint = "Ключ шифрования (AES-256-GCM) сгенерируется автоматически и подставится в локацию."
+    override val ofMaxTokenLabel = "Токен MAX выходной ноды"
+    override val ofMaxTokenHint = "Отдельный аккаунт, которому звонит клиент. Хранится только на VPS."
+    override val ofMailruLinksLabel = "Ссылки Mail.ru (одна или несколько)"
+    override val ofCupsRoomsLabel = "Комнаты cups.online (пусто = создать на VPS)"
+    override val ofTelemostLinksLabel = "Ссылки Телемоста (одна или несколько)"
+    override val ofYandexDocLinksLabel = "Ссылки на Яндекс Документ (одна или несколько)"
+    override val ofCupsPlaceholder = "Оставьте пустым для автосоздания\nили вставьте готовый список / ссылки"
+    override val ofCupsSupportHint = "Оставьте поле пустым — нода сама создаст выбранное число комнат на interview.cups.online и подставит их в локацию."
+    override val ofMultiLinksSupportHint = "Можно указать несколько ссылок по одной в строке — нода и клиент объединят их в мультикомнаты для скорости."
+    override val ofCupsCountTitle = "Количество комнат cups.online (мультикомнаты)"
+    override val ofCupsCustomCountFmt = "Своё число комнат (%s)"
+    override val ofNodeModeTitle = "Режим работы ноды"
+    override val ofNodeModeL3 = "L3 (быстрый, x3 скорость)"
+    override val ofNodeModeL4 = "L4 (совместимый)"
+    override val ofNodeModeL3Hint = "Пакетный режим L3 (CAP_NET_RAW + правило RST только для IP ноды) значительно быстрее L4 — рекомендуется для мультитранспорта."
+    override val ofNodeModeL4Hint = "Потоковый режим L4 (gVisor) работает без iptables/raw-сокетов, но ограничивает пропускную способность."
+    override val ofInstallError = "Ошибка установки"
+    override val ofDone = "Готово"
+    override val ofRunning = "Выполняется…"
+    override val ofInstallOrUpdate = "Установить / Обновить"
     override val visitSubscriptionPage = "Посетить страницу подписки"
     override val sshAuthUseKey = "Вход по SSH-ключу"
     override val sshPasswordLabel = "Пароль SSH"
@@ -2063,6 +2121,35 @@ object EnStrings : Strings {
     override val newYearThemeTitle = "New Year theme"
     override val newYearThemeOn = "On (Dec 26 – Jan 14)"
     override val newYearThemeOff = "Off"
+    override val ofInstallTitle = "OpenFlux exit node auto-install"
+    override val ofInstallDescFmt = "Connects to your VPS via SSH, downloads OpenFlux, and starts the exit node as a systemd service (%s)."
+    override val ofVpsHostLabel = "VPS IP/host"
+    override val ofSshLoginLabel = "SSH login"
+    override val ofSshPortLabel = "Port"
+    override val ofDirectPortSuffix = "VPS port"
+    override val ofCupsRoomsSuffix = "rooms (empty = create)"
+    override val ofLinksSuffix = "links (one per line)"
+    override val ofSecretAutoHint = "An encryption key (AES-256-GCM) will be generated automatically and saved to the location."
+    override val ofMaxTokenLabel = "Exit node MAX token"
+    override val ofMaxTokenHint = "A separate account that the client calls. Stored only on the VPS."
+    override val ofMailruLinksLabel = "Mail.ru links (one or more)"
+    override val ofCupsRoomsLabel = "cups.online rooms (empty = create on VPS)"
+    override val ofTelemostLinksLabel = "Telemost links (one or more)"
+    override val ofYandexDocLinksLabel = "Yandex Doc links (one or more)"
+    override val ofCupsPlaceholder = "Leave empty to auto-create\nor paste an existing list / links"
+    override val ofCupsSupportHint = "Leave empty and the node will automatically create the selected number of rooms on interview.cups.online and save them to the location."
+    override val ofMultiLinksSupportHint = "You can enter multiple links, one per line — the node and client combine them into multi-rooms for speed."
+    override val ofCupsCountTitle = "cups.online room count (multi-rooms)"
+    override val ofCupsCustomCountFmt = "Custom room count (%s)"
+    override val ofNodeModeTitle = "Node mode"
+    override val ofNodeModeL3 = "L3 (fast, 3x speed)"
+    override val ofNodeModeL4 = "L4 (compatible)"
+    override val ofNodeModeL3Hint = "Packet mode L3 (CAP_NET_RAW + RST rule only for the node IP) is much faster than L4 — recommended for multi-transport."
+    override val ofNodeModeL4Hint = "Stream mode L4 (gVisor) works without iptables/raw sockets, but limits throughput."
+    override val ofInstallError = "Installation error"
+    override val ofDone = "Done"
+    override val ofRunning = "Installing…"
+    override val ofInstallOrUpdate = "Install / Update"
     override val visitSubscriptionPage = "Visit subscription page"
     override val sshAuthUseKey = "Sign in with SSH key"
     override val sshPasswordLabel = "SSH password"
@@ -2996,6 +3083,35 @@ object FaStrings : Strings {
     override val newYearThemeTitle = "تم سال نو"
     override val newYearThemeOn = "روشن (۲۶ دسامبر تا ۱۴ ژانویه)"
     override val newYearThemeOff = "خاموش"
+    override val ofInstallTitle = "نصب خودکار نود خروجی OpenFlux"
+    override val ofInstallDescFmt = "از طریق SSH به VPS متصل می‌شود، OpenFlux را دانلود می‌کند و نود خروجی را به‌عنوان سرویس systemd اجرا می‌کند (%s)."
+    override val ofVpsHostLabel = "IP یا هاست VPS"
+    override val ofSshLoginLabel = "نام کاربری SSH"
+    override val ofSshPortLabel = "پورت"
+    override val ofDirectPortSuffix = "پورت VPS"
+    override val ofCupsRoomsSuffix = "اتاق‌ها (خالی = ایجاد خودکار)"
+    override val ofLinksSuffix = "لینک‌ها (هر خط یک لینک)"
+    override val ofSecretAutoHint = "کلید رمزنگاری (AES-256-GCM) به‌صورت خودکار ساخته و در مکان ذخیره می‌شود."
+    override val ofMaxTokenLabel = "توکن MAX نود خروجی"
+    override val ofMaxTokenHint = "حساب جداگانه‌ای که کلاینت با آن تماس می‌گیرد. فقط روی VPS ذخیره می‌شود."
+    override val ofMailruLinksLabel = "لینک‌های Mail.ru (یک یا چند)"
+    override val ofCupsRoomsLabel = "اتاق‌های cups.online (خالی = ایجاد روی VPS)"
+    override val ofTelemostLinksLabel = "لینک‌های Telemost (یک یا چند)"
+    override val ofYandexDocLinksLabel = "لینک‌های Yandex Doc (یک یا چند)"
+    override val ofCupsPlaceholder = "برای ایجاد خودکار خالی بگذارید\nیا لیست / لینک‌ها را بچسبانید"
+    override val ofCupsSupportHint = "اگر خالی بگذارید، نود به‌صورت خودکار تعداد اتاق انتخاب‌شده را در interview.cups.online ایجاد کرده و در مکان قرار می‌دهد."
+    override val ofMultiLinksSupportHint = "می‌توانید چند لینک را هر کدام در یک خط وارد کنید تا برای سرعت بیشتر ترکیب شوند."
+    override val ofCupsCountTitle = "تعداد اتاق‌های cups.online (چنداتاقه)"
+    override val ofCupsCustomCountFmt = "تعداد دلخواه اتاق (%s)"
+    override val ofNodeModeTitle = "حالت کاری نود"
+    override val ofNodeModeL3 = "L3 (سریع، ۳ برابر سرعت)"
+    override val ofNodeModeL4 = "L4 (سازگار)"
+    override val ofNodeModeL3Hint = "حالت بسته‌ای L3 بسیار سریع‌تر از L4 است و برای چندترانسپورت پیشنهاد می‌شود."
+    override val ofNodeModeL4Hint = "حالت جریانی L4 (gVisor) بدون iptables کار می‌کند اما سرعت را محدود می‌کند."
+    override val ofInstallError = "خطای نصب"
+    override val ofDone = "انجام شد"
+    override val ofRunning = "در حال اجرا…"
+    override val ofInstallOrUpdate = "نصب / به‌روزرسانی"
     override val visitSubscriptionPage = "مشاهده صفحه اشتراک"
     override val sshAuthUseKey = "ورود با کلید SSH"
     override val sshPasswordLabel = "رمز SSH"
@@ -3935,6 +4051,35 @@ object ZhStrings : Strings {
     override val newYearThemeTitle = "新年主题"
     override val newYearThemeOn = "已开启（12月26日–1月14日）"
     override val newYearThemeOff = "已关闭"
+    override val ofInstallTitle = "自动安装 OpenFlux 出口节点"
+    override val ofInstallDescFmt = "通过 SSH 连接 VPS，下载 OpenFlux 并作为 systemd 服务启动出口节点（%s）。"
+    override val ofVpsHostLabel = "VPS IP/主机"
+    override val ofSshLoginLabel = "SSH 用户名"
+    override val ofSshPortLabel = "端口"
+    override val ofDirectPortSuffix = "VPS 端口"
+    override val ofCupsRoomsSuffix = "房间（留空 = 自动创建）"
+    override val ofLinksSuffix = "链接（每行一个）"
+    override val ofSecretAutoHint = "加密密钥 (AES-256-GCM) 将自动生成并填入该位置。"
+    override val ofMaxTokenLabel = "出口节点 MAX 令牌"
+    override val ofMaxTokenHint = "供客户端呼叫的独立账号，仅保存在 VPS 上。"
+    override val ofMailruLinksLabel = "Mail.ru 链接（一个或多个）"
+    override val ofCupsRoomsLabel = "cups.online 房间（留空 = 在 VPS 创建）"
+    override val ofTelemostLinksLabel = "Telemost 链接（一个或多个）"
+    override val ofYandexDocLinksLabel = "Yandex 文档链接（一个或多个）"
+    override val ofCupsPlaceholder = "留空以自动创建\n或粘贴已有列表 / 链接"
+    override val ofCupsSupportHint = "留空时节点会在 interview.cups.online 自动创建所选数量的房间并写入该位置。"
+    override val ofMultiLinksSupportHint = "可每行填写多个链接，节点与客户端会自动合并为多房间以提升速度。"
+    override val ofCupsCountTitle = "cups.online 房间数量（多房间）"
+    override val ofCupsCustomCountFmt = "自定义房间数（%s）"
+    override val ofNodeModeTitle = "节点工作模式"
+    override val ofNodeModeL3 = "L3（高速，3 倍速度）"
+    override val ofNodeModeL4 = "L4（兼容）"
+    override val ofNodeModeL3Hint = "L3 包模式（CAP_NET_RAW + 仅针对节点 IP 的 RST 规则）远快于 L4，推荐用于多传输。"
+    override val ofNodeModeL4Hint = "L4 流模式（gVisor）无需 iptables/原始套接字，但吞吐量较低。"
+    override val ofInstallError = "安装失败"
+    override val ofDone = "完成"
+    override val ofRunning = "正在安装…"
+    override val ofInstallOrUpdate = "安装 / 更新"
     override val visitSubscriptionPage = "打开订阅页面"
     override val sshAuthUseKey = "使用 SSH 密钥登录"
     override val sshPasswordLabel = "SSH 密码"
