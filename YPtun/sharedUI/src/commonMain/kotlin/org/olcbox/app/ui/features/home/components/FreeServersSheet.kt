@@ -91,7 +91,7 @@ fun FreeServersSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Доступно рабочих серверов: ${servers.size}",
+                text = s.freeServersAvailableFmt.replace("%d", servers.size.toString()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

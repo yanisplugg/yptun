@@ -246,12 +246,8 @@ private fun AddMainPage(
         if (!ios) {
             SettingsCardDivider()
             SettingsCardRow(
-                title = "Zapret (обход DPI)",
-                subtitle = if (hasZapretLocation) {
-                    "Локация уже создана (доступна только 1 локация)"
-                } else {
-                    "Бесплатный локальный обход DPI без сервера (1 локация)"
-                },
+                title = s.zapretTitle,
+                subtitle = if (hasZapretLocation) s.zapretSubtitleExists else s.zapretSubtitleFree,
                 icon = Icons.Outlined.Shield,
                 onClick = onCreateZapret
             )
@@ -453,8 +449,8 @@ private fun ManualTypePage(
             SettingsCardRow("OpenFlux", s.engineOpenFluxDesc, icon = Icons.Outlined.Description) { onPick(EngineType.OpenFlux, false) }
             SettingsCardDivider()
             SettingsCardRow(
-                "Zapret (обход DPI)",
-                if (hasZapretLocation) "Локация уже создана (доступна 1 локация)" else "Бесплатный локальный обход DPI без сервера",
+                s.zapretTitle,
+                if (hasZapretLocation) s.zapretSubtitleExists else s.zapretSubtitleFreeShort,
                 icon = Icons.Outlined.Shield
             ) { onPickZapret() }
         }
@@ -462,13 +458,13 @@ private fun ManualTypePage(
 
     SettingsCaption(s.manualOwnServer)
     SettingsCard {
-        SettingsCardRow("VLESS", "Свой VLESS-сервер: вставьте ссылку или заполните поля вручную", icon = Icons.Outlined.Public) { onPickVless() }
+        SettingsCardRow("VLESS", s.ownVlessDesc, icon = Icons.Outlined.Public) { onPickVless() }
         SettingsCardDivider()
-        SettingsCardRow("Hysteria 2", "Свой Hysteria 2 сервер (QUIC): вставьте ссылку или заполните поля вручную", icon = Icons.Outlined.Public) { onPickHysteria2() }
+        SettingsCardRow("Hysteria 2", s.ownHysteria2Desc, icon = Icons.Outlined.Public) { onPickHysteria2() }
         SettingsCardDivider()
-        SettingsCardRow("SSTP", "Свой SSTP-сервер: вставьте ссылку или заполните поля вручную", icon = Icons.Outlined.Public) { onPickSstp() }
+        SettingsCardRow("SSTP", s.ownSstpDesc, icon = Icons.Outlined.Public) { onPickSstp() }
         SettingsCardDivider()
-        SettingsCardRow("NaïveProxy", "Свой Naïve-сервер (HTTPS/QUIC): вставьте ссылку или заполните поля вручную", icon = Icons.Outlined.Public) { onPickNaive() }
+        SettingsCardRow("NaïveProxy", s.ownNaiveDesc, icon = Icons.Outlined.Public) { onPickNaive() }
         SettingsCardDivider()
         SettingsCardRow("AmneziaWG / WireGuard", s.engineWireguardDesc, icon = Icons.Outlined.Shield) { onPick(EngineType.Standard, true) }
         if (android) {
@@ -484,11 +480,11 @@ private fun ManualTypePage(
     }
 
     if (!ios && platform != "macos") {
-        SettingsCaption("Панель YPtun")
+        SettingsCaption(s.panelSectionTitle)
         SettingsCard {
             SettingsCardRow(
-                "Установить панель YPtun",
-                "Развернуть веб-панель управления серверами и нодами на своём VPS",
+                s.panelInstallTitle,
+                s.panelInstallSubtitle,
                 icon = Icons.Outlined.Build,
             ) { onOpenPanel() }
         }

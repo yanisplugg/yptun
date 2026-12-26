@@ -1018,7 +1018,7 @@ fun HomeScreen(
                     locationViewModel.createOrSelectZapretLocation(
                         onCreated = {
                             scope.launch {
-                                snackbarHostState.showSnackbar("Создана локация Zapret (DPI)")
+                                snackbarHostState.showSnackbar(s.zapretCreatedSnackbar)
                             }
                         },
                         onAlreadyExists = { msg ->
