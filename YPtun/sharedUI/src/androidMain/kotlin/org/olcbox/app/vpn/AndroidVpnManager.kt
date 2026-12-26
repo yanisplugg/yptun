@@ -54,6 +54,7 @@ import org.olcbox.app.vpn.data.KEY_ANDROID_DYNAMIC_THEME
 import org.olcbox.app.vpn.data.KEY_ANDROID_LIGHT_THEME
 import org.olcbox.app.vpn.data.KEY_ANDROID_COLORED_PING
 import org.olcbox.app.vpn.data.KEY_ANDROID_ANIMATED_GLOW
+import org.olcbox.app.vpn.data.KEY_ANDROID_NEW_YEAR_THEME
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_BYPASS_APPS
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_MODE
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_PROXY_APPS
@@ -218,6 +219,8 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                 ThemeState.lightMode = preferences[KEY_ANDROID_LIGHT_THEME] == true
                 ThemeState.coloredPingByLatency = preferences[KEY_ANDROID_COLORED_PING] == true
                 ThemeState.animatedConnectGlow = preferences[KEY_ANDROID_ANIMATED_GLOW] == true
+                ThemeState.newYearTheme = preferences[KEY_ANDROID_NEW_YEAR_THEME]
+                    ?: org.olcbox.app.ui.theme.NewYearTheme.shouldAutoEnable()
             }
         }
     }
@@ -637,6 +640,15 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         scope.launch {
             appContext.vpnPrefDataStore.edit { preferences ->
                 preferences[KEY_ANDROID_ANIMATED_GLOW] = enabled
+            }
+        }
+    }
+
+    fun setNewYearTheme(enabled: Boolean) {
+        ThemeState.newYearTheme = enabled
+        scope.launch {
+            appContext.vpnPrefDataStore.edit { preferences ->
+                preferences[KEY_ANDROID_NEW_YEAR_THEME] = enabled
             }
         }
     }

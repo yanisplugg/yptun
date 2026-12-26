@@ -43,16 +43,20 @@ actual fun AppTheme(
         val background = if (dynamic || lightMode) null else ThemeState.background
 
         var colorScheme = if (lightMode) OlcboxLightColorScheme else OlcboxDarkColorScheme
-        if (accent != null) colorScheme = colorScheme.withAccent(accent)
-        if (background != null) {
-            colorScheme = colorScheme.copy(
-                background = background,
-                surface = background,
-                surfaceContainerLowest = background
-            )
-        }
-        if (textColor != null) {
-            colorScheme = colorScheme.copy(onBackground = textColor, onSurface = textColor)
+        if (ThemeState.newYearTheme) {
+            colorScheme = colorScheme.withNewYearPalette(lightMode = lightMode)
+        } else {
+            if (accent != null) colorScheme = colorScheme.withAccent(accent)
+            if (background != null) {
+                colorScheme = colorScheme.copy(
+                    background = background,
+                    surface = background,
+                    surfaceContainerLowest = background
+                )
+            }
+            if (textColor != null) {
+                colorScheme = colorScheme.copy(onBackground = textColor, onSurface = textColor)
+            }
         }
 
         MaterialTheme(

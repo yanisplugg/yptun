@@ -64,7 +64,9 @@ actual fun AppTheme(
         // Custom colors apply ONLY when dynamic theme is off. With dynamic on, use the pure
         // device (Material You) scheme so the two systems never mix.
         var colorScheme = baseScheme
-        if (!useDynamicColor) {
+        if (ThemeState.newYearTheme) {
+            colorScheme = colorScheme.withNewYearPalette(lightMode = lightMode)
+        } else if (!useDynamicColor) {
             if (accent != null) colorScheme = colorScheme.withAccent(accent)
             // The background/text swatches are all dark-canvas colors; applying them over the light
             // scheme would put a black canvas (or near-white text) under light-scheme content.

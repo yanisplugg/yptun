@@ -823,6 +823,7 @@ fun AndroidMainScreen(
             onBackgroundColorSelected = vpnManager::setBackgroundColor,
             onColoredPingChanged = vpnManager::setColoredPingByLatency,
             onAnimatedGlowChanged = vpnManager::setAnimatedConnectGlow,
+            onNewYearThemeChanged = vpnManager::setNewYearTheme,
             onModeSelected = { mode ->
                 if (mode != connectionMode && homeState.isVpnConnected) {
                     val prepIntent = if (mode == AndroidConnectionMode.Tun) {
