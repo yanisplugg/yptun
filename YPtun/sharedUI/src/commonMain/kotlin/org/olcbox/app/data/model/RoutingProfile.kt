@@ -75,7 +75,12 @@ data class RoutingProfile(
         (blockIp + directIp + proxyIp).any { it.trim().isNotEmpty() }
 
     /** The ASN numbers referenced by any IP bucket's `asn:` selectors (need network resolution to CIDRs). */
-    fun referencedAsns(): Set<String> = Asn.collect(blockIp + directIp + proxyIp)
+    fun referencedAsns(): Set<String> {
+        val encoded = runCatching { exportJson.encodeToString(serializer(), this) }.getOrNull()
+        encoded?.let { org.olcbox.app.data.importer.RustRouting.referencedAsns(it) }
+            ?.let { return it.toSet() }
+        return Asn.collect(blockIp + directIp + proxyIp)
+    }
 
     /**
      * A copy with every `asn:N` selector replaced by that ASN's CIDR list (from [cidrsByAsn]). Applied
@@ -149,6 +154,7 @@ data class RoutingProfile(
     fun toHappLink(): String {
         // Drop the local-only id before export so the link is portable.
         val json = exportJson.encodeToString(serializer(), copy(id = ""))
+        org.olcbox.app.data.importer.RustRouting.happLink(json)?.let { return it }
         val payload = Base64.UrlSafe.encode(json.encodeToByteArray()).trimEnd('=')
         return "happ://routing/add/$payload"
     }

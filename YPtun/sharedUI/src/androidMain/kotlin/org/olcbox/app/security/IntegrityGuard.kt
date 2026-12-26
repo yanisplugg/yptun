@@ -61,7 +61,8 @@ object IntegrityGuard {
     // ──────────────────────────────────────────────────────────────────────
 
     private fun String?.matchesOfficial(): Boolean =
-        this != null && this.equals(OFFICIAL_SIGNING_SHA256, ignoreCase = true)
+        runCatching { org.olcbox.app.core.isOfficialSigningSha256(this) }
+            .getOrElse { this != null && this.equals(OFFICIAL_SIGNING_SHA256, ignoreCase = true) }
 
     @Suppress("DEPRECATION", "PackageManagerGetSignatures")
     private fun packageInfo(pm: PackageManager, pkg: String): PackageInfo? = runCatching {
@@ -94,6 +95,9 @@ object IntegrityGuard {
     }
 
     private fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
+        runCatching { org.olcbox.app.core.sha256Hex(bytes) }
+            .getOrElse {
+                MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
+            }
 }

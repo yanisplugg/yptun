@@ -44,7 +44,8 @@ object HappRoutingParser {
     }
 
     /** True if [link] looks like a routing link (Happ `happ://` or our `routing://` scheme). */
-    fun isHappRoutingLink(link: String): Boolean = schemePrefixOf(link) != null
+    fun isHappRoutingLink(link: String): Boolean =
+        RustRouting.isRoutingLink(link) ?: (schemePrefixOf(link) != null)
 
     /** True if [text] looks like raw Happ routing JSON (a JSON object carrying routing-profile keys). */
     fun isRoutingJson(text: String): Boolean {
@@ -56,11 +57,14 @@ object HappRoutingParser {
 
     /** True if [text] is importable as a routing profile (a happ:// link or routing JSON). */
     fun looksLikeRoutingProfile(text: String): Boolean =
-        isHappRoutingLink(text) || isRoutingJson(text)
+        RustRouting.looksLikeRoutingProfile(text) ?: (isHappRoutingLink(text) || isRoutingJson(text))
 
     /** Returns the decoded profile, or null if the link is not a valid Happ routing link. */
     fun parse(link: String): RoutingProfile? {
         val trimmed = link.trim()
+        RustRouting.parseProfileJson(trimmed)?.let { decoded ->
+            runCatching { json.decodeFromString<RoutingProfile>(decoded) }.getOrNull()?.let { return it }
+        }
         val scheme = schemePrefixOf(trimmed) ?: return null
         // Strip the scheme + any trailing #fragment / ?query before decoding the base64 payload.
         val payload = trimmed.substring(scheme.length)
@@ -74,8 +78,12 @@ object HappRoutingParser {
 
     /** Decodes raw Happ routing JSON, or null when it isn't valid routing JSON. */
     fun parseJson(text: String): RoutingProfile? {
-        if (!isRoutingJson(text)) return null
-        return runCatching { json.decodeFromString<RoutingProfile>(text.trim()) }.getOrNull()
+        val trimmed = text.trim()
+        RustRouting.parseProfileJson(trimmed)?.let { decoded ->
+            runCatching { json.decodeFromString<RoutingProfile>(decoded) }.getOrNull()?.let { return it }
+        }
+        if (!isRoutingJson(trimmed)) return null
+        return runCatching { json.decodeFromString<RoutingProfile>(trimmed) }.getOrNull()
     }
 
     /** Parses a profile from either form (happ:// link or raw JSON). */
