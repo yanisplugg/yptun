@@ -30,7 +30,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import artifacts_sync, core, errors, extra, protocols, web_extra
+from . import artifacts_sync, core, errors, extra, panel_update, protocols, web_extra
 from .core import check_password, hash_password  # noqa: F401  (hash_password нужен cli.py)
 
 HERE = Path(__file__).parent
@@ -559,7 +559,24 @@ def create_app(db_path: str | None = None) -> FastAPI:
             "FROM nodes n LEFT JOIN servers s ON s.id=n.server_id ORDER BY n.protocol, n.id") if protocols.is_deployed(r["protocol"], r["params"])]
         return page(request, "artifacts.html", a=a, role=a["role"], items=core.list_artifacts(), nodes=nodes,
                     panel_version=artifacts_sync.panel_version(),
+                    update_info=request.session.pop("panel_update_info", None),
+                    update_cmd_release=panel_update.update_command("release"),
+                    update_cmd_beta=panel_update.update_command("beta"),
                     wanted=[(k, v["artifact"], v["net"]) for k, v in protocols.FORMS.items() if v.get("deploy")])
+
+    @app.post("/admin/panel/check-update")
+    async def panel_check_update(request: Request, a=Depends(admin)):
+        if a["role"] != "admin":
+            raise core.PanelError("forbidden", "проверять обновления может только администратор", 403)
+        form = await request.form()
+        channel = str(form.get("channel") or "release").strip().lower()
+        info = panel_update.check_update(channel=channel)
+        request.session["panel_update_info"] = info
+        if info["has_update"]:
+            request.session["flash_ok"] = f"Доступно обновление панели: v{info['current']} → {info['ref_label']}."
+        else:
+            request.session["flash_ok"] = f"Установлена актуальная версия панели ({info['ref_label']}, v{info['current']})."
+        return RedirectResponse("/admin/artifacts", 303)
 
     @app.post("/admin/artifacts/sync-github")
     async def artifact_sync_github(request: Request, a=Depends(admin)):
