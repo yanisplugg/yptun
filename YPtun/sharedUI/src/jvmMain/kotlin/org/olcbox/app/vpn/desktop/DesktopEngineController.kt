@@ -699,7 +699,24 @@ internal class DesktopEngineController(
             val frontXray = requestedTun
             val xrayPort = if (frontXray) singBoxFrontPort(listenPort) else listenPort
             val xrayHost = if (frontXray) "127.0.0.1" else listenHost
-            val xrayProfile = if (isClientWarp) profile else effectiveProfile
+            val xrayProfile = if (isClientWarp) {
+                val host = profile.server
+                val looksLikeIp = host.isBlank() || host == "127.0.0.1" || host.contains(':') ||
+                    (host.count { it == '.' } == 3 && host.all { it.isDigit() || it == '.' })
+                val ip = if (looksLikeIp) null else runCatching {
+                    java.net.InetAddress.getAllByName(host)
+                        .filterIsInstance<java.net.Inet4Address>()
+                        .firstOrNull()?.hostAddress
+                }.getOrNull()
+                if (!ip.isNullOrBlank()) {
+                    log("WARP: resolved exit server $host -> $ip (avoids awgproxy DNS lookup on 1.1.1.1)")
+                    WarpHelper.exitByIp(profile, ip)
+                } else {
+                    profile
+                }
+            } else {
+                effectiveProfile
+            }
             val rawXray = xrayProfile.rawXrayConfig
             var assetPath = ""
             val json = if (!rawXray.isNullOrBlank()) {
