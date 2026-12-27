@@ -86,6 +86,7 @@ internal class DesktopEngineController(
     )
 
     /** True after [start] when sing-box owns the TUN itself (no external tun2socks needed). */
+    private val extraTunExcludeAddresses = mutableSetOf<String>()
     var tunHandledInCore: Boolean = false
         private set
 
@@ -118,6 +119,7 @@ internal class DesktopEngineController(
             null
         }
         tunHandledInCore = false
+        extraTunExcludeAddresses.clear()
         masterDnsProxyActive = false
         openFluxProxyActive = false
         snolcProxyActive = false
@@ -182,6 +184,7 @@ internal class DesktopEngineController(
         // previous sing-box session, made the manager skip tun2socks on the NEXT olcRTC connect: the
         // log said "Windows TUN owned by sing-box" while nothing owned it and no TUN existed at all.
         tunHandledInCore = false
+        extraTunExcludeAddresses.clear()
         masterDnsProxyActive = false
         openFluxProxyActive = false
         snolcProxyActive = false
@@ -439,10 +442,17 @@ internal class DesktopEngineController(
         // Both protocols run in the awgproxy engine (plain WG = the INI without obfuscation), like on Android:
         //  Client side: awgproxy SOCKS on awgLocalPort; the main proxy dials through it.
         //  Server side: awgproxy SOCKS is the exit; its UDP rides the main proxy through a core relay (warpRelay).
+        val explicitWarpAwg = configuredSecondProfile?.takeIf {
+            config.warpEnabled && config.warpMode == WarpMode.Client &&
+                config.warpProtocol == WarpProtocol.Awg &&
+                it.type == ProxyProfile.TYPE_AMNEZIAWG &&
+                it.awgConfig.isNotBlank()
+        }
+        val cascadeExit = configuredSecondProfile.takeUnless { explicitWarpAwg != null }
         var warpAwgIni: String? = null
         var warpChainPort: Int? = null
         var warpRelay: WarpRelay? = null
-        var secondProfile = configuredSecondProfile
+        var secondProfile = cascadeExit
         if (config.warpEnabled) {
             val serverSide = config.warpMode == WarpMode.Server
             val awg = config.warpProtocol == WarpProtocol.Awg
@@ -462,19 +472,25 @@ internal class DesktopEngineController(
                 log("WARNING: WARP skipped: $skipReason")
             } else {
                 val clientAwg = awg && !serverSide
-                var ini = TelegramProxyStore.loadConfig()
-                if (!ini.isNullOrBlank() && !ini.contains("PrivateKey", ignoreCase = true)) ini = null
-                if (!clientAwg && !ini.isNullOrBlank() && !WarpHelper.isUsableCachedAccount(ini, requireI1 = false)) {
-                    log("WARP: cached config is missing valid Reserved, regenerating...")
-                    ini = null
-                }
+                var ini = explicitWarpAwg?.awgConfig ?: TelegramProxyStore.loadConfig()
+                if (explicitWarpAwg == null) {
+                    if (!ini.isNullOrBlank() && !ini.contains("PrivateKey", ignoreCase = true)) ini = null
+                    if (clientAwg && !ini.isNullOrBlank() && !WarpHelper.isUsableCachedAccount(ini, requireI1 = true)) {
+                        log("WARP: cached client AWG config is missing valid Reserved/I1, regenerating...")
+                        ini = null
+                    }
+                    if (!clientAwg && !ini.isNullOrBlank() && !WarpHelper.isUsableCachedAccount(ini, requireI1 = false)) {
+                        log("WARP: cached config is missing valid Reserved, regenerating...")
+                        ini = null
+                    }
 
-                if (ini.isNullOrBlank()) {
-                    log("WARP: generating Cloudflare WARP config...")
-                    ini = runCatching { WarpConfigGenerator.generate(log, officialFirst = !clientAwg) }
-                        .onFailure { log("WARP: generation failed: ${it.message}") }.getOrNull()
-                    if (ini != null) {
-                        runCatching { TelegramProxyStore.saveConfig(ini) }
+                    if (ini.isNullOrBlank()) {
+                        log("WARP: generating Cloudflare WARP config...")
+                        ini = runCatching { WarpConfigGenerator.generate(log, officialFirst = !clientAwg) }
+                            .onFailure { log("WARP: generation failed: ${it.message}") }.getOrNull()
+                        if (ini != null) {
+                            runCatching { TelegramProxyStore.saveConfig(ini) }
+                        }
                     }
                 }
                 if (ini == null) {
@@ -507,7 +523,7 @@ internal class DesktopEngineController(
         // SOCKS. (On the SERVER side awgproxy starts AFTER the core, whose relay it sends its UDP to.)
         if (warpAwgIni != null && warpRelay == null) {
             val ini = if (config.warpProtocol == WarpProtocol.Awg) {
-                suspend fun probe(account: String): String? = WarpHelper.clientAwgCandidates(account).firstOrNull { candidate ->
+                suspend fun probe(candidates: List<String>): String? = candidates.firstOrNull { candidate ->
                     val (host, port) = WarpHelper.endpointOf(candidate)
                     val reserved = WarpHelper.isUsableCachedAccount(candidate, requireI1 = false)
                     log("WARP: probing AmneziaWG via $host:$port (Reserved=$reserved)")
@@ -518,14 +534,29 @@ internal class DesktopEngineController(
                     delayMs >= 0
                 }
                 log("WARP: AmneziaWG core ${YpTunCore.awgVersion()}")
-                probe(warpAwgIni) ?: run {
+                if (explicitWarpAwg != null) log("WARP: using selected AmneziaWG location config")
+                val candidates = if (explicitWarpAwg != null) listOf(warpAwgIni)
+                else WarpHelper.clientAwgCandidates(warpAwgIni)
+                probe(candidates) ?: run {
+                    check(explicitWarpAwg == null) {
+                        "WARP: selected AmneziaWG location failed to connect to VLESS."
+                    }
                     log("WARP: current account failed the probe. Registering a new Cloudflare account.")
                     val fresh = WarpConfigGenerator.registerClientAccount()
-                    val ready = probe(fresh) ?: error("WARP: the new Cloudflare account could not pass AmneziaWG traffic.")
+                    val ready = probe(WarpHelper.clientAwgCandidates(fresh))
+                        ?: error("WARP: the new Cloudflare account could not pass AmneziaWG traffic.")
                     TelegramProxyStore.saveConfig(fresh)
                     ready
                 }
             } else warpAwgIni
+            // Carve the live WARP/AWG endpoint IP out of the Windows in-core TUN so awgproxy's own
+            // WireGuard UDP packets never loop back into the tunnel (deadlock).
+            val (warpHost, _) = WarpHelper.endpointOf(ini)
+            extraTunExcludeAddresses += WarpHelper.pinnedHost(warpHost)
+            if (explicitWarpAwg == null) {
+                extraTunExcludeAddresses += "162.159.192.1"
+                extraTunExcludeAddresses += "188.114.99.4"
+            }
             startWarpAwg(ini, listenPort)
         }
 
@@ -551,7 +582,14 @@ internal class DesktopEngineController(
         val hasOpenVpn = isOpenVpn || secondProfile?.type == ProxyProfile.TYPE_OPENVPN
         val effectiveProfile = when {
             isClientWarp -> localSocksProfile("WARP", awgLocalPort(listenPort))
-            isAwg -> prepareAmneziaWgProxy(profile, listenPort)
+            isAwg -> {
+                val (awgHost, _) = WarpHelper.endpointOf(profile.awgConfig)
+                if (awgHost.isNotBlank()) {
+                    runCatching { java.net.InetAddress.getByName(awgHost).hostAddress }
+                        .getOrNull()?.takeIf { it.isNotBlank() }?.let { extraTunExcludeAddresses += it }
+                }
+                prepareAmneziaWgProxy(profile, listenPort)
+            }
             isTrustTunnel -> prepareTrustTunnelProxy(profile, listenPort)
             isSstp -> prepareSstpProxy(profile, listenPort)
             isHy2 || isTuic -> profile
@@ -793,7 +831,7 @@ internal class DesktopEngineController(
                     dnsStrategyOverride = if (requestedTun && !tunIpv6) "ipv4_only" else null,
                     splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
                     splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
-                    tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
+                    tunExcludeAddresses = (tunRequest?.excludeAddresses.orEmpty() + extraTunExcludeAddresses).distinct(),
                     // Desktop always fronts sing-box with a TUN (in-core or external tun2socks); the OS
                     // funnels all DNS into it, so sing-box must hijack & resolve DNS itself (see param doc).
                     hijackDns = true,
@@ -918,7 +956,7 @@ internal class DesktopEngineController(
                 splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
                 splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
                 extraBypassProcesses = extraBypassProcesses,
-                tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
+                tunExcludeAddresses = (tunRequest?.excludeAddresses.orEmpty() + extraTunExcludeAddresses).distinct(),
                 mixedInbound = true,
                 logFilePath = singBoxLogPath(),
                 cacheFilePath = singBoxCachePath(),
@@ -1666,7 +1704,7 @@ internal class DesktopEngineController(
                         tunMode = requestedTun,
                         splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
                         splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
-                        tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
+                        tunExcludeAddresses = (tunRequest?.excludeAddresses.orEmpty() + extraTunExcludeAddresses).distinct(),
                         // SOCKS+HTTP so desktop proxy mode can point the Windows system proxy here.
                         mixedInbound = true,
                         logFilePath = singBoxLogPath(),
@@ -1695,7 +1733,7 @@ internal class DesktopEngineController(
                         tunMode = requestedTun,
                         splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
                         splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
-                        tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
+                        tunExcludeAddresses = (tunRequest?.excludeAddresses.orEmpty() + extraTunExcludeAddresses).distinct(),
                         // SOCKS+HTTP so desktop proxy mode can point the Windows system proxy here.
                         mixedInbound = true,
                         logFilePath = singBoxLogPath(),
@@ -1726,7 +1764,7 @@ internal class DesktopEngineController(
                             tunMode = requestedTun,
                             splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
                             splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
-                            tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
+                            tunExcludeAddresses = (tunRequest?.excludeAddresses.orEmpty() + extraTunExcludeAddresses).distinct(),
                             // SOCKS+HTTP so desktop proxy mode can point the Windows system proxy here.
                             mixedInbound = true,
                             logFilePath = singBoxLogPath(),
@@ -1752,7 +1790,7 @@ internal class DesktopEngineController(
                             tunMode = requestedTun,
                             splitTunnelMode = tunRequest?.splitMode ?: SingBoxConfig.SPLIT_TUNNEL_ALL,
                             splitTunnelProcesses = tunRequest?.processes ?: emptyList(),
-                            tunExcludeAddresses = tunRequest?.excludeAddresses ?: emptyList(),
+                            tunExcludeAddresses = (tunRequest?.excludeAddresses.orEmpty() + extraTunExcludeAddresses).distinct(),
                             // SOCKS+HTTP so desktop proxy mode can point the Windows system proxy here.
                             mixedInbound = true,
                             logFilePath = singBoxLogPath(),
