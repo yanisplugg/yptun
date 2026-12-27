@@ -1,5 +1,6 @@
 package org.olcbox.app.data.share
 
+import org.olcbox.app.data.importer.RustSubscription
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -21,6 +22,7 @@ object SubscriptionCrypto {
     data class Decrypted(val text: String, val encrypted: Boolean)
 
     fun decryptLines(text: String): Decrypted {
+        RustSubscription.decryptLines(text)?.let { (t, enc) -> return Decrypted(t, enc) }
         var found = false
         val lines = text.lines().mapNotNull { raw ->
             val line = raw.trim()
@@ -33,6 +35,8 @@ object SubscriptionCrypto {
 
     @OptIn(ExperimentalEncodingApi::class)
     fun decrypt(line: String): String? {
+        val rust = RustSubscription.decryptLine(line)
+        if (rust.isSuccess) return rust.getOrNull()
         if (!line.startsWith(PREFIX)) return null
         val body = line.removePrefix(PREFIX).filterNot { it.isWhitespace() }.trimEnd('=')
         val blob = runCatching { Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).decode(body) }.getOrNull() ?: return null

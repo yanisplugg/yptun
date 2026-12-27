@@ -49,6 +49,12 @@ object ThemeState {
      */
     var animatedConnectGlow by mutableStateOf(false)
 
+    /**
+     * Seasonal New Year theme (auto-enabled 2026-12-26..2027-01-14 for American/European date
+     * formats unless overridden in Appearance settings).
+     */
+    var newYearTheme by mutableStateOf(false)
+
     /** Theme (background) swatches; first = default (black). */
     val backgroundPresets: List<Color> = listOf(
         Color(0xFF000000), // black (default)

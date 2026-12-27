@@ -39,7 +39,8 @@ if [[ ! -f "$config/panel.env" ]]; then
   printf 'PANEL_SECRET=%s\nPANEL_SESSION_SECRET=%s\nPANEL_PUBLIC_URL=%s\n' "$(secret)" "$(secret)" "${url%/}" > "$tmp"
   mv -- "$tmp" "$config/panel.env"
 fi
-install -d -m 700 -o 10001 "$state"
+install -d -m 700 "$state"
+chown 10001:10001 "$state"
 docker run -d --name "$name" --restart unless-stopped \
   --env-file "$config/panel.env" -v "$state:/data" \
   -p "${bind}:${port}:8081" "$name:local" >/dev/null

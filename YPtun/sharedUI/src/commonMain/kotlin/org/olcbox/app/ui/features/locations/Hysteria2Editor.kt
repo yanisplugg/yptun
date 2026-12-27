@@ -27,6 +27,7 @@ import org.olcbox.app.ui.components.SettingsCardToggle
 @Composable
 internal fun Hysteria2Editor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((ProxyProfile) -> ProxyProfile) -> Unit) {
     val p = proxy ?: ProxyProfile(type = ProxyProfile.TYPE_HYSTERIA2, serverPort = 443, security = ProxyProfile.SECURITY_TLS)
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
 
     @Composable
     fun field(label: String, value: String, keyboard: KeyboardType = KeyboardType.Text, placeholder: String = "", set: (ProxyProfile, String) -> ProxyProfile) {
@@ -43,18 +44,18 @@ internal fun Hysteria2Editor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((P
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SettingsCaption("Hysteria 2 — ручная настройка")
+        SettingsCaption(s.edManualSetupFmt.replace("%s", "Hysteria 2"))
         SettingsCard {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                field("Адрес сервера", p.server, KeyboardType.Uri, placeholder = "hy2.example.com") { x, v -> x.copy(server = v) }
-                field("Порт", p.serverPort.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = "443") { x, v ->
+                field(s.edServerAddress, p.server, KeyboardType.Uri, placeholder = "hy2.example.com") { x, v -> x.copy(server = v) }
+                field(s.edPort, p.serverPort.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = "443") { x, v ->
                     x.copy(serverPort = v.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)
                 }
-                field("Пароль (auth)", p.password, KeyboardType.Password, placeholder = "password") { x, v -> x.copy(password = v) }
-                field("SNI (Server Name Indication)", p.sni, placeholder = "По умолчанию совпадает с адресом") { x, v -> x.copy(sni = v) }
+                field(s.edPasswordAuth, p.password, KeyboardType.Password, placeholder = "password") { x, v -> x.copy(password = v) }
+                field("SNI (Server Name Indication)", p.sni, placeholder = s.edSniDefaultHost) { x, v -> x.copy(sni = v) }
 
                 var alpn by remember { mutableStateOf(p.alpn.joinToString(",")) }
                 OutlinedTextField(
@@ -63,36 +64,36 @@ internal fun Hysteria2Editor(proxy: ProxyProfile?, enabled: Boolean, onEdit: ((P
                         alpn = v
                         onEdit { it.copy(alpn = v.split(',').map(String::trim).filter(String::isNotEmpty)) }
                     },
-                    label = { Text("ALPN (через запятую)") },
+                    label = { Text(s.edAlpnComma) },
                     placeholder = { Text("h3") },
                     enabled = enabled,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                field("Порт-хоппинг (mport / ports)", p.hy2Ports, placeholder = "например: 443,5000-6000") { x, v -> x.copy(hy2Ports = v) }
-                field("Тип обфускации (obfs)", p.hy2Obfs, placeholder = "salamander, gecko или оставьте пустым") { x, v -> x.copy(hy2Obfs = v) }
+                field(s.edPortHopping, p.hy2Ports, placeholder = s.edPortHoppingPlaceholder) { x, v -> x.copy(hy2Ports = v) }
+                field(s.edObfsType, p.hy2Obfs, placeholder = s.edObfsPlaceholder) { x, v -> x.copy(hy2Obfs = v) }
                 if (p.hy2Obfs.isNotBlank()) {
-                    field("Пароль обфускации", p.hy2ObfsPassword, KeyboardType.Password, placeholder = "obfs-password") { x, v -> x.copy(hy2ObfsPassword = v) }
+                    field(s.edObfsPassword, p.hy2ObfsPassword, KeyboardType.Password, placeholder = "obfs-password") { x, v -> x.copy(hy2ObfsPassword = v) }
                 }
                 if (p.hy2Obfs.equals("gecko", ignoreCase = true)) {
-                    field("Мин. размер пакета (minPacketSize)", if (p.hy2ObfsMinPacketSize > 0) p.hy2ObfsMinPacketSize.toString() else "", KeyboardType.Number, placeholder = "512") { x, v ->
+                    field(s.edMinPacketSize, if (p.hy2ObfsMinPacketSize > 0) p.hy2ObfsMinPacketSize.toString() else "", KeyboardType.Number, placeholder = "512") { x, v ->
                         x.copy(hy2ObfsMinPacketSize = v.filter(Char::isDigit).toIntOrNull() ?: 0)
                     }
-                    field("Макс. размер пакета (maxPacketSize)", if (p.hy2ObfsMaxPacketSize > 0) p.hy2ObfsMaxPacketSize.toString() else "", KeyboardType.Number, placeholder = "1200") { x, v ->
+                    field(s.edMaxPacketSize, if (p.hy2ObfsMaxPacketSize > 0) p.hy2ObfsMaxPacketSize.toString() else "", KeyboardType.Number, placeholder = "1200") { x, v ->
                         x.copy(hy2ObfsMaxPacketSize = v.filter(Char::isDigit).toIntOrNull() ?: 0)
                     }
                 }
-                field("Скорость отдачи (Upload, Mbps)", p.hy2UpMbps.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = "0 = авто") { x, v ->
+                field(s.edUpMbps, p.hy2UpMbps.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = s.edAutoZero) { x, v ->
                     x.copy(hy2UpMbps = v.filter(Char::isDigit).toIntOrNull() ?: 0)
                 }
-                field("Скорость загрузки (Download, Mbps)", p.hy2DownMbps.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = "0 = авто") { x, v ->
+                field(s.edDownMbps, p.hy2DownMbps.takeIf { it > 0 }?.toString().orEmpty(), KeyboardType.Number, placeholder = s.edAutoZero) { x, v ->
                     x.copy(hy2DownMbps = v.filter(Char::isDigit).toIntOrNull() ?: 0)
                 }
             }
             SettingsCardToggle(
-                title = "Разрешить небезопасный TLS",
-                subtitle = "allowInsecure — не проверять сертификат сервера",
+                title = s.edAllowInsecureTitle,
+                subtitle = s.edAllowInsecureSubtitle,
                 checked = p.allowInsecure,
                 enabled = enabled,
                 onCheckedChange = { on -> onEdit { it.copy(allowInsecure = on) } },

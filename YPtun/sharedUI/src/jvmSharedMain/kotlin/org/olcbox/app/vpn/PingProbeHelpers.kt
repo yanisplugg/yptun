@@ -47,13 +47,19 @@ object PingProbeHelpers {
     internal fun isIpLiteral(host: String): Boolean {
         val h = host.trim().trim('[', ']')
         if (h.isEmpty()) return false
-        if (':' in h) return true
-        val parts = h.split('.')
-        return parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }
+        return runCatching { RustPing.isIpLiteral(h) }.getOrElse {
+            if (':' in h) return true
+            val parts = h.split('.')
+            parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }
+        }
     }
 
     fun tcpPing(host: String?, port: Int?, timeoutMs: Int, attempts: Int): Long? {
-        if (host.isNullOrBlank() || port == null || port !in 1..65535) return null
+        if (host.isNullOrBlank() || port == null || port !in 1..65535 || attempts <= 0) return null
+        val rustAttempt = runCatching {
+            RustPing.tcpPing(host, port, timeoutMs, attempts)
+        }
+        if (rustAttempt.isSuccess) return rustAttempt.getOrNull()
         val addrs = runCatching { resolveAddressesPreferIpv4(host) }.getOrNull().orEmpty()
         if (addrs.isEmpty()) return null
         var best: Long? = null
@@ -73,6 +79,22 @@ object PingProbeHelpers {
             }
         }
         return best
+    }
+
+    /** Probes many TCP targets in parallel via the Rust worker pool (falls back to sequential JVM probes). */
+    fun tcpPingBatch(
+        targets: List<Pair<String, Int>>,
+        timeoutMs: Int,
+        attempts: Int,
+        maxParallelism: Int = 16,
+    ): List<Long?> {
+        if (targets.isEmpty()) return emptyList()
+        val safe = targets.map { (h, p) -> h.trim() to p.coerceIn(0, 65535) }
+        return runCatching {
+            RustPing.tcpPingBatch(safe, timeoutMs, attempts, maxParallelism)
+        }.getOrElse {
+            safe.map { (h, p) -> tcpPing(h, p, timeoutMs, attempts) }
+        }
     }
 
     fun tlsPing(

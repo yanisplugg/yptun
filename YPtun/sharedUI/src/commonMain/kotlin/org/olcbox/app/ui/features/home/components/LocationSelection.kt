@@ -241,12 +241,12 @@ fun LazyListScope.locationSelectorContent(
                 ) {
                     Icon(
                         imageVector = if (reorderMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
-                        contentDescription = if (reorderMode) "Готово" else "Порядок",
+                        contentDescription = if (reorderMode) org.olcbox.app.ui.i18n.LocalStrings.current.reorderDone else org.olcbox.app.ui.i18n.LocalStrings.current.reorderButton,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = if (reorderMode) "Готово" else "Порядок",
+                        text = if (reorderMode) org.olcbox.app.ui.i18n.LocalStrings.current.reorderDone else org.olcbox.app.ui.i18n.LocalStrings.current.reorderButton,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                     )

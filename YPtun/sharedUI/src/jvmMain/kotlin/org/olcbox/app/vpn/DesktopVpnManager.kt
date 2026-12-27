@@ -311,7 +311,7 @@ class DesktopVpnManager private constructor(
                         ProxyProfile.TYPE_AMNEZIAWG ->
                             if (isActive && isConnected.value) tunnelPing()
                             else awgProbePing(profile?.awgConfig.orEmpty())
-                        ProxyProfile.TYPE_HYSTERIA2 ->
+                        ProxyProfile.TYPE_HYSTERIA2, ProxyProfile.TYPE_TUIC ->
                             if (isActive && isConnected.value) tunnelPing()
                             else icmpPing(profile?.server.orEmpty())
                         else -> tcpPing(server, serverPort)
@@ -336,7 +336,7 @@ class DesktopVpnManager private constructor(
             proxyType == ProxyProfile.TYPE_AMNEZIAWG ->
                 if (isActive && isConnected.value) tunnelPing()
                 else awgProbePing(profile?.awgConfig.orEmpty())
-            proxyType == ProxyProfile.TYPE_HYSTERIA2 ->
+            proxyType == ProxyProfile.TYPE_HYSTERIA2 || proxyType == ProxyProfile.TYPE_TUIC ->
                 if (isActive && isConnected.value) tunnelPing()
                 else icmpPing(profile?.server.orEmpty())
             // Trust Tunnel: through the live tunnel when up, else TCP to the endpoint decoded from the tt:// link.
@@ -629,7 +629,7 @@ class DesktopVpnManager private constructor(
                 }
                 return@withContext naiveReachabilityPing(profile)
             }
-            if (profile.type == ProxyProfile.TYPE_HYSTERIA2 || profile.type == ProxyProfile.TYPE_OPENVPN || profile.type == ProxyProfile.TYPE_SSTP) {
+            if (profile.type == ProxyProfile.TYPE_HYSTERIA2 || profile.type == ProxyProfile.TYPE_TUIC || profile.type == ProxyProfile.TYPE_OPENVPN || profile.type == ProxyProfile.TYPE_SSTP) {
                 addLog("Proxy $method ping: ${profile.type} is not supported by the Xray probe (use Auto/ICMP)")
                 return@withContext null
             }
@@ -928,13 +928,28 @@ class DesktopVpnManager private constructor(
 
     fun close() {
         runBlocking {
+            autoReconnect = false
             generation++
+            operationJob?.cancel()
 
-            mutex.withLock {
-                stopDesktopMode(finalStatus = true)
+            val stopped = withTimeoutOrNull(4_000L) {
+                mutex.withLock {
+                    stopDesktopMode(finalStatus = true)
+                }
+            } != null
+
+            if (!stopped) {
+                // Best-effort teardown when a stalled start still holds [mutex], so closing the app
+                // can never freeze the UI indefinitely on Windows.
+                runCatching { httpProxyBridge?.stop() }
+                httpProxyBridge = null
+                runCatching { adMitmProxy?.stop() }
+                adMitmProxy = null
+                runCatching { pacServer.stop() }
+                withTimeoutOrNull(2_000L) { runCatching { proxyController.restore() } }
             }
 
-            engineController.close()
+            withTimeoutOrNull(2_000L) { runCatching { engineController.close() } }
             scope.cancel()
         }
     }

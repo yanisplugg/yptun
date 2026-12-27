@@ -2,6 +2,7 @@
 //! panel link families, config generation. Each platform app (Kotlin on Android, Swift on
 //! iOS/macOS, Rust on Windows/Linux) is a thin UI over this crate.
 
+pub mod adblock_proxy;
 pub mod asn_resolver;
 pub mod android_vpn;
 pub mod awg;

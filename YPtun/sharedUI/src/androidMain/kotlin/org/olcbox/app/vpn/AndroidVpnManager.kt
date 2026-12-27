@@ -54,6 +54,7 @@ import org.olcbox.app.vpn.data.KEY_ANDROID_DYNAMIC_THEME
 import org.olcbox.app.vpn.data.KEY_ANDROID_LIGHT_THEME
 import org.olcbox.app.vpn.data.KEY_ANDROID_COLORED_PING
 import org.olcbox.app.vpn.data.KEY_ANDROID_ANIMATED_GLOW
+import org.olcbox.app.vpn.data.KEY_ANDROID_NEW_YEAR_THEME
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_BYPASS_APPS
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_MODE
 import org.olcbox.app.vpn.data.KEY_ANDROID_SPLIT_TUNNEL_PROXY_APPS
@@ -218,6 +219,8 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                 ThemeState.lightMode = preferences[KEY_ANDROID_LIGHT_THEME] == true
                 ThemeState.coloredPingByLatency = preferences[KEY_ANDROID_COLORED_PING] == true
                 ThemeState.animatedConnectGlow = preferences[KEY_ANDROID_ANIMATED_GLOW] == true
+                ThemeState.newYearTheme = preferences[KEY_ANDROID_NEW_YEAR_THEME]
+                    ?: org.olcbox.app.ui.theme.NewYearTheme.shouldAutoEnable()
             }
         }
     }
@@ -641,6 +644,15 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         }
     }
 
+    fun setNewYearTheme(enabled: Boolean) {
+        ThemeState.newYearTheme = enabled
+        scope.launch {
+            appContext.vpnPrefDataStore.edit { preferences ->
+                preferences[KEY_ANDROID_NEW_YEAR_THEME] = enabled
+            }
+        }
+    }
+
     fun updateProxySettings(
         host: String,
         username: String,
@@ -867,7 +879,7 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                         ProxyProfile.TYPE_AMNEZIAWG ->
                             if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
                             else awgProbePing(locationConfig.proxy?.awgConfig.orEmpty())
-                        ProxyProfile.TYPE_HYSTERIA2 ->
+                        ProxyProfile.TYPE_HYSTERIA2, ProxyProfile.TYPE_TUIC ->
                             if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
                             else icmpPing(server)
                         else -> tcpPing(server, serverPort)
@@ -899,8 +911,8 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
                 // probe gives a real RTT even before connecting (the endpoint may be UDP/blocked).
                 if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
                 else awgProbePing(locationConfig.proxy?.awgConfig.orEmpty())
-            proxyType == ProxyProfile.TYPE_HYSTERIA2 ->
-                // Hysteria2 is UDP/QUIC-only (TCP to the port usually fails), so before connecting
+            proxyType == ProxyProfile.TYPE_HYSTERIA2 || proxyType == ProxyProfile.TYPE_TUIC ->
+                // Hysteria2/TUIC are UDP/QUIC-only (TCP to the port usually fails), so before connecting
                 // an ICMP probe to the server host gives the truest path RTT; once up, measure through
                 // the live tunnel.
                 if (isActive && OlcboxVpnState.activeSocks != null) tunnelPing()
@@ -1188,9 +1200,10 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
             if (profile.type == ProxyProfile.TYPE_NAIVE) {
                 return@withContext naiveUrlTest(profile, isActiveLocation, url, method)
             }
-            // Hysteria2, OpenVPN and SSTP are native sing-box protocols, not xray-serviceable; the via-proxy
+            // Hysteria2, TUIC, OpenVPN and SSTP are native sing-box protocols, not xray-serviceable; the via-proxy
             // URL test isn't available (use Auto/ICMP ping mode instead).
             if (profile.type == ProxyProfile.TYPE_HYSTERIA2 ||
+                profile.type == ProxyProfile.TYPE_TUIC ||
                 profile.type == ProxyProfile.TYPE_OPENVPN || profile.type == ProxyProfile.TYPE_SSTP
             ) {
                 OlcboxVpnState.addLog("Proxy $method ping: ${profile.type} not supported (use Auto/ICMP)")

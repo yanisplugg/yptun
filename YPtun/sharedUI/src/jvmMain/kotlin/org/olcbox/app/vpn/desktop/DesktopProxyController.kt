@@ -384,7 +384,8 @@ internal class WindowsProxyController : DesktopProxyController {
 
     override suspend fun clearStaleProxy() = withContext(Dispatchers.IO) {
         val current = runCatching { readState() }.getOrNull() ?: return@withContext
-        if (current.looksLikeOurs()) {
+        val ours = RustDesktopProxy.looksLikeOurs(current) ?: current.looksLikeOurs()
+        if (ours) {
             // A previous run left a loopback proxy set but nothing is serving it now → disable it so
             // the machine has working internet again.
             apply(restoreEdits(DISABLED_STATE))
@@ -493,10 +494,16 @@ internal class WindowsProxyController : DesktopProxyController {
     }
 
     companion object {
-        private const val REGISTRY_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"
+        // Subkey under HKEY_CURRENT_USER (Advapi32Util takes WinReg.HKEY_CURRENT_USER separately;
+        // prefixing "HKCU\\" previously pointed at the non-existent HKCU\HKCU\... key!).
+        private val REGISTRY_KEY: String
+            get() = RustDesktopProxy.registryKey()
+                ?: "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"
 
         /** What never goes through the proxy. Mirrors v2rayN's default bypass list. */
-        const val PROXY_BYPASS = "<local>;localhost;127.*;10.*;172.16.*;192.168.*"
+        val PROXY_BYPASS: String
+            get() = RustDesktopProxy.bypass()
+                ?: "<local>;localhost;127.*;10.*;172.16.*;192.168.*"
 
         private const val INTERNET_OPTION_PER_CONNECTION_OPTION = 75
         private const val OPTION_FLAGS = 1
@@ -514,6 +521,7 @@ internal class WindowsProxyController : DesktopProxyController {
         )
 
         fun enableHttpEdits(hostPort: String): List<RegistryEdit> {
+            RustDesktopProxy.enableHttpEdits(hostPort)?.let { return it }
             return listOf(
                 // Clear any PAC so it cannot race with the fixed proxy.
                 RegistryEdit.Delete("AutoConfigURL"),
@@ -525,6 +533,7 @@ internal class WindowsProxyController : DesktopProxyController {
         }
 
         fun restoreEdits(state: WindowsProxyState): List<RegistryEdit> {
+            RustDesktopProxy.restoreEdits(state)?.let { return it }
             return listOf(
                 dwordEdit("ProxyEnable", state.proxyEnable),
                 stringEdit("ProxyServer", state.proxyServer),

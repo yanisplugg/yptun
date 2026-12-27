@@ -208,6 +208,8 @@ def register(app, conn, page, admin, a_op, public_url):
         need_admin(a)
         f = await request.form()
         vals = {k: str(f.get(k, "")) for k in ("sub_title", "sub_interval", "sub_public_url", "sub_support_url", "sub_announce", "sub_web_url", "sub_logo_url",
+                                              "sub_routing_mode", "sub_routing_name", "sub_routing_direct_sites", "sub_routing_direct_ip",
+                                              "sub_routing_block_sites", "sub_routing_block_ip", "sub_routing_raw",
                                               "remark_expired", "remark_limited", "remark_disabled", "remark_devices")}
         vals["hwid_enabled"] = "1" if f.get("hwid_enabled") else "0"
         vals["sub_encrypt"] = "1" if f.get("sub_encrypt") else "0"

@@ -444,13 +444,17 @@ class AdMitmProxy(
             if (canInjectCosmetic) {
                 val rawBody = readHttpBodyBytes(uIn, contentLength, isChunked, MAX_HTML_INJECT_BYTES)
                 if (rawBody != null) {
-                    val plainBody = if (contentEncoding == "gzip") {
-                        runCatching { GZIPInputStream(ByteArrayInputStream(rawBody)).readBytes() }.getOrNull()
-                    } else {
-                        rawBody
+                    val modified = runCatching {
+                        RustAdblock.injectCosmeticHtml(rawBody, contentEncoding)
+                    }.getOrNull() ?: run {
+                        val plainBody = if (contentEncoding == "gzip") {
+                            runCatching { GZIPInputStream(ByteArrayInputStream(rawBody)).readBytes() }.getOrNull()
+                        } else {
+                            rawBody
+                        }
+                        plainBody?.let { injectCosmeticCss(it) }
                     }
-                    if (plainBody != null) {
-                        val modified = injectCosmeticCss(plainBody)
+                    if (modified != null) {
                         val rewrittenHead = buildModifiedHtmlHeader(respLines, modified.size)
                         clientOut.write(rewrittenHead)
                         clientOut.write(modified)
@@ -486,14 +490,18 @@ class AdMitmProxy(
     private fun shouldBypassHost(host: String): Boolean {
         val h = host.lowercase().trimEnd('.')
         if (autoBypassedHosts.contains(h)) return true
-        return EXEMPT_SUFFIXES.any { suffix -> h == suffix || h.endsWith(".$suffix") }
+        return runCatching { RustAdblock.isExemptHost(h) }
+            .getOrElse { EXEMPT_SUFFIXES.any { suffix -> h == suffix || h.endsWith(".$suffix") } }
     }
 
     private fun isBlockedHttpRequest(host: String, path: String): Boolean {
-        val h = host.lowercase()
-        val p = path.lowercase()
-        if (BLOCKED_EXACT_HOSTS.any { h == it || h.endsWith(".$it") }) return true
-        return BLOCKED_URL_PATTERNS.any { pattern -> p.contains(pattern) }
+        return runCatching { RustAdblock.shouldBlockUrl(host, path) }
+            .getOrElse {
+                val h = host.lowercase()
+                val p = path.lowercase()
+                BLOCKED_EXACT_HOSTS.any { h == it || h.endsWith(".$it") } ||
+                    BLOCKED_URL_PATTERNS.any { pattern -> p.contains(pattern) }
+            }
     }
 
     private fun injectCosmeticCss(htmlBytes: ByteArray): ByteArray {
@@ -725,6 +733,10 @@ class AdMitmProxy(
     }
 
     private fun parseTlsSni(record: ByteArray): String? {
+        return runCatching { RustAdblock.parseTlsSni(record) }.getOrElse { parseTlsSniFallback(record) }
+    }
+
+    private fun parseTlsSniFallback(record: ByteArray): String? {
         if (record.size < 43) return null
         if (record[0] != 0x16.toByte() || record[5] != 0x01.toByte()) return null
         var pos = 5 + 4 + 2 + 32 // record(5) + handshake(4) + version(2) + random(32)
@@ -759,9 +771,11 @@ class AdMitmProxy(
     }
 
     private fun isIpLiteral(host: String): Boolean {
-        if (host.contains(':')) return true
-        val parts = host.split('.')
-        return parts.size == 4 && parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }
+        return runCatching { RustAdblock.isIpLiteral(host) }.getOrElse {
+            if (host.contains(':')) return true
+            val parts = host.split('.')
+            parts.size == 4 && parts.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }
+        }
     }
 
     private class PrefixInputStream(

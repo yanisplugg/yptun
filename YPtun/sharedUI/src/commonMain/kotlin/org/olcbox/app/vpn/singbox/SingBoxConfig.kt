@@ -23,6 +23,7 @@ import org.olcbox.app.data.model.ProxyProfile
 import org.olcbox.app.data.model.RoutingProfile
 import org.olcbox.app.data.model.RoutingRules
 import org.olcbox.app.data.model.TrafficSettings
+import org.olcbox.app.vpn.RustConfigGen
 import org.olcbox.app.vpn.warp.WarpRelay
 
 /**
@@ -229,6 +230,61 @@ object SingBoxConfig {
         // Null (or FakeDNS off) → no `experimental` block at all, i.e. unchanged behaviour.
         cacheFilePath: String? = null,
     ): String {
+        // Fast path via Rust yptun-core/yptun-ffi. Skip when Kotlin-only options are active.
+        if (tunIpv6 && extraBypassProcesses.isEmpty()) {
+            val rustResult = runCatching {
+                val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+                val profileJson = codec.encodeToString(ProxyProfile.serializer(), profile)
+                val optionsObj = buildJsonObject {
+                    put("listen_port", listenPort)
+                    put("listen_host", listenHost)
+                    put("socks_username", socksUsername)
+                    put("socks_password", socksPassword)
+                    olcrtcChainPort?.let { put("olcrtc_chain_port", it) }
+                    put("olcrtc_chain_user", olcrtcChainUser)
+                    put("olcrtc_chain_pass", olcrtcChainPass)
+                    put("log_level", logLevel)
+                    put("auto_detect_interface", autoDetectInterface)
+                    put("routing", codec.encodeToJsonElement(RoutingRules.serializer(), routing))
+                    put("traffic", codec.encodeToJsonElement(TrafficSettings.serializer(), traffic))
+                    wireguardBase?.let { put("wireguard_base", codec.encodeToJsonElement(ProxyProfile.serializer(), it)) }
+                    dnsStrategyOverride?.let { put("dns_strategy_override", it) }
+                    advanced?.let { put("advanced", codec.encodeToJsonElement(AdvancedCoreConfig.serializer(), it)) }
+                    routingProfile?.let { put("routing_profile", codec.encodeToJsonElement(RoutingProfile.serializer(), it)) }
+                    put("singbox_geosite_base", singboxGeositeBase)
+                    put("singbox_geoip_base", singboxGeoipBase)
+                    put("block_quic", blockQuic)
+                    put("force_family_resolve", forceFamilyResolve)
+                    put("allow_local_resolve", allowLocalResolve)
+                    put("direct_via_base", directViaBase)
+                    put("sniff_override_destination", sniffOverrideDestination)
+                    secondProfile?.let { put("second_profile", codec.encodeToJsonElement(ProxyProfile.serializer(), it)) }
+                    warpRelay?.let { wr ->
+                        putJsonObject("warp_relay") {
+                            put("listen_port", wr.listenPort)
+                            put("target_host", wr.targetHost)
+                            put("target_port", wr.targetPort)
+                        }
+                    }
+                    fakeDnsSpec?.let { put("fake_dns_spec", codec.encodeToJsonElement(FakeDnsSpec.serializer(), it)) }
+                    put("tun_mode", tunMode)
+                    put("split_tunnel_mode", splitTunnelMode)
+                    putJsonArray("split_tunnel_processes") { splitTunnelProcesses.forEach { add(it) } }
+                    putJsonArray("tun_exclude_addresses") { tunExcludeAddresses.forEach { add(it) } }
+                    put("hijack_dns", hijackDns)
+                    logFilePath?.let { put("log_file_path", it) }
+                    put("remote_dns_over_https", remoteDnsOverHttps)
+                    put("force_fake_dns", forceFakeDns)
+                    put("mixed_inbound", mixedInbound)
+                    put("match_apps_by_process", matchAppsByProcess)
+                    tproxyPort?.let { put("tproxy_port", it) }
+                    put("prefer_tcp_remote_dns", preferTcpRemoteDns)
+                    cacheFilePath?.let { put("cache_file_path", it) }
+                }
+                RustConfigGen.buildSingBoxConfig(profileJson, optionsObj.toString())
+            }.getOrNull()
+            if (rustResult != null) return rustResult
+        }
         // The routing profile may carry its own DNS (e.g. the China preset); see withProfileDns.
         val traffic = traffic.withProfileDns(routingProfile)
         // Effective DNS/resolve strategy (per-tunnel override → global traffic setting). Hoisted so
@@ -1125,6 +1181,18 @@ object SingBoxConfig {
                     }
                 }
 
+                // TUIC v5 — native sing-box outbound over QUIC+TLS.
+                ProxyProfile.TYPE_TUIC -> {
+                    put("uuid", profile.uuid)
+                    if (profile.password.isNotBlank()) put("password", profile.password)
+                    if (profile.tuicCongestionControl.isNotBlank()) {
+                        put("congestion_control", profile.tuicCongestionControl)
+                    }
+                    if (profile.tuicUdpRelayMode.isNotBlank()) {
+                        put("udp_relay_mode", profile.tuicUdpRelayMode)
+                    }
+                }
+
                 // NaïveProxy — native sing-box outbound (with_naive_outbound, cronet-based). TLS is
                 // mandatory and comes from buildTls below; QUIC flag from a naive+quic:// link.
                 ProxyProfile.TYPE_NAIVE -> {
@@ -1138,14 +1206,14 @@ object SingBoxConfig {
             // naive carry their own protocol: TLS yes (mandatory), but no v2ray transport layer.
             if (profile.type != ProxyProfile.TYPE_SHADOWSOCKS) {
                 buildTls(profile)?.let { put("tls", it) }
-                if (profile.type != ProxyProfile.TYPE_HYSTERIA2 && profile.type != ProxyProfile.TYPE_NAIVE) {
+                if (profile.type != ProxyProfile.TYPE_HYSTERIA2 && profile.type != ProxyProfile.TYPE_TUIC && profile.type != ProxyProfile.TYPE_NAIVE) {
                     buildTransport(profile)?.let { put("transport", it) }
                 }
             }
 
             if (detourTag != null) put("detour", detourTag)
-            // hysteria2/naive have no plain TCP leg and no smux support: skip tcp_fast_open + multiplex.
-            if (profile.type != ProxyProfile.TYPE_HYSTERIA2 && profile.type != ProxyProfile.TYPE_NAIVE) {
+            // hysteria2/tuic/naive have no plain TCP leg and no smux support: skip tcp_fast_open + multiplex.
+            if (profile.type != ProxyProfile.TYPE_HYSTERIA2 && profile.type != ProxyProfile.TYPE_TUIC && profile.type != ProxyProfile.TYPE_NAIVE) {
                 if (tfo) put("tcp_fast_open", true)
                 buildMultiplex(traffic, advanced)?.let { put("multiplex", it) }
             }

@@ -20,6 +20,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.data.model.FakeDnsSpec
 import org.olcbox.app.data.model.ProxyProfile
 import org.olcbox.app.data.model.TrafficSettings
+import org.olcbox.app.vpn.RustConfigGen
 import org.olcbox.app.vpn.warp.WarpRelay
 
 /**
@@ -310,6 +311,46 @@ object XrayConfig {
         // then aborts mid-handshake → "connection reset" for EVERY transport. null = leave Xray's default.
         handshakeTimeoutSec: Int? = null,
     ): String {
+        // Fast path via Rust yptun-core/yptun-ffi. Skip when Kotlin-only blockClientQuic is active.
+        if (!blockClientQuic) {
+            val rustResult = runCatching {
+                val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+                val profileJson = codec.encodeToString(ProxyProfile.serializer(), profile)
+                val optionsObj = buildJsonObject {
+                    put("listen_port", listenPort)
+                    put("listen_host", listenHost)
+                    put("socks_username", socksUsername)
+                    put("socks_password", socksPassword)
+                    olcrtcChainPort?.let { put("olcrtc_chain_port", it) }
+                    put("olcrtc_chain_user", olcrtcChainUser)
+                    put("olcrtc_chain_pass", olcrtcChainPass)
+                    put("log_level", logLevel)
+                    put("traffic", codec.encodeToJsonElement(TrafficSettings.serializer(), traffic))
+                    wireguardBase?.let { put("wireguard_base", codec.encodeToJsonElement(ProxyProfile.serializer(), it)) }
+                    routingProfile?.let {
+                        put("routing_profile", codec.encodeToJsonElement(org.olcbox.app.data.model.RoutingProfile.serializer(), it))
+                    }
+                    put("block_quic", blockQuic)
+                    put("force_family_resolve", forceFamilyResolve)
+                    put("chain_via_dialer_proxy", chainViaDialerProxy)
+                    put("direct_via_base", directViaBase)
+                    put("bypass_lan", bypassLan)
+                    secondProfile?.let { put("second_profile", codec.encodeToJsonElement(ProxyProfile.serializer(), it)) }
+                    warpRelay?.let { wr ->
+                        putJsonObject("warp_relay") {
+                            put("listen_port", wr.listenPort)
+                            put("target_host", wr.targetHost)
+                            put("target_port", wr.targetPort)
+                        }
+                    }
+                    put("keep_flow_on_chain", keepFlowOnChain)
+                    fakeDnsSpec?.let { put("fake_dns_spec", codec.encodeToJsonElement(FakeDnsSpec.serializer(), it)) }
+                    handshakeTimeoutSec?.let { put("handshake_timeout_sec", it) }
+                }
+                RustConfigGen.buildXrayConfig(profileJson, optionsObj.toString())
+            }.getOrNull()
+            if (rustResult != null) return rustResult
+        }
         // The routing profile may carry its own DNS (e.g. the China preset); see withProfileDns.
         val traffic = traffic.withProfileDns(routingProfile)
         // Cascade over an xhttp/splithttp MAIN: Xray's splithttp transport can be NEITHER a

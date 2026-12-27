@@ -12,7 +12,7 @@ export GOPROXY=off
 cd /mnt/d/yptun/cores
 
 TAGS="with_gvisor,with_dhcp,with_wireguard,with_utls,with_clash_api,with_quic,with_naive_outbound,with_openvpn"
-VERSION="1.14.9"
+VERSION="1.14.10"
 LDFLAGS="-X github.com/sagernet/sing-box/constant.Version=${VERSION} -s -w -checklinkname=0"
 OUTPUT="/mnt/d/yptun/YPtun/sharedUI/build/generated/cores/cores.aar"
 

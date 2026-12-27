@@ -24,7 +24,7 @@
   <div class="field"><label for="n_dev">Лимит устройств</label><input id="n_dev" name="device_limit" type="number" min="0" value="3"><small class="hint">0 — без лимита</small></div></div>
  <button>{{ icon('plus', 16) }}Создать</button></form></details>
 <form method="post" action="/admin/users/bulk" class="card fade" id="bulk"><input type="hidden" name="back" value="{{ request.url.path }}?{{ request.url.query }}">
-<div class="tablewrap"><table><thead><tr><th style="width:36px"><input type="checkbox" aria-label="Выбрать всех" onclick="var s=this.checked;document.querySelectorAll('#bulk [name=id]').forEach(function(c){c.checked=s})"></th><th>Пользователь</th><th>Группа</th><th>Статус</th><th>Срок</th><th>Трафик</th><th>Активность</th></tr></thead>
+<div class="tablewrap"><table><thead><tr><th style="width:36px"><input type="checkbox" aria-label="Выбрать всех" onclick="var s=this.checked;document.querySelectorAll('#bulk [name=id]').forEach(function(c){c.checked=s})"></th><th>Пользователь</th><th>Группа</th><th>Статус</th><th>Срок</th><th>Трафик</th><th>Активность</th><th></th></tr></thead>
 {% for u in users %}{% set pct = (u.traffic_used_bytes / u.traffic_limit_bytes * 100) if u.traffic_limit_bytes else 0 %}
 <tr><td><input type="checkbox" name="id" value="{{ u.id }}" aria-label="Выбрать"></td>
 <td><a href="/admin/users/{{ u.id }}"><b>{{ u.label or 'Без имени' }}</b></a><br><small class="dim"><span class="mono">{{ u.id[:8] }}</span>{{ ' · TG ' ~ u.telegram_id if u.telegram_id }}{{ ' · ' ~ u.email if u.email }}</small></td>
@@ -33,8 +33,9 @@
 <td class="mono">{{ u.expires_at|d }}</td>
 <td style="min-width:150px">{% if u.traffic_limit_bytes %}<div class="bar {{ 'full' if pct>=100 else 'mid' if pct>=80 }}"><i style="width:{{ [pct,100]|min }}%"></i></div><small class="dim mono">{{ gib(u.traffic_used_bytes) }} / {{ gib(u.traffic_limit_bytes) }} ГиБ</small>
 {% else %}<small class="dim mono">{{ gib(u.traffic_used_bytes) }} ГиБ · без лимита</small>{% endif %}</td>
-<td>{% if u.online %}<span class="badge ok">в сети</span>{% else %}<small class="dim">{{ ago(u.online_at) }}</small>{% endif %}{% if u.last_node_id and u.last_node_id in node_names %}<br><small class="dim">{{ node_names[u.last_node_id] }}</small>{% endif %}</td></tr>
-{% else %}<tr><td colspan="7"><div class="empty">{{ icon('users', 28) }}<div>Пользователей не найдено</div></div></td></tr>{% endfor %}</table></div>
+<td>{% if u.online %}<span class="badge ok">в сети</span>{% else %}<small class="dim">{{ ago(u.online_at) }}</small>{% endif %}{% if u.last_node_id and u.last_node_id in node_names %}<br><small class="dim">{{ node_names[u.last_node_id] }}</small>{% endif %}</td>
+<td style="text-align:right;white-space:nowrap"><a class="btn ghost sm" href="/admin/users/{{ u.id }}?edit=1">{{ icon('sliders', 14) }}Изменить</a></td></tr>
+{% else %}<tr><td colspan="8"><div class="empty">{{ icon('users', 28) }}<div>Пользователей не найдено</div></div></td></tr>{% endfor %}</table></div>
 {% if users %}<div class="bulk"><span class="dim">С отмеченными:</span>
 <select name="action" aria-label="Действие" required><option value="">действие…</option><option value="extend">продлить на дни</option><option value="group">назначить группу</option><option value="block">заблокировать</option><option value="unblock">разблокировать</option><option value="reset-traffic">сбросить трафик</option><option value="revoke">отозвать подписку</option>{% if role=='admin' %}<option value="delete">удалить</option>{% endif %}</select>
 <input name="days" type="number" value="30" style="width:80px" aria-label="Дней (для продления)"><select name="group" aria-label="Группа">{% for g in groups %}<option value="{{ g.code }}">{{ g.code }}</option>{% endfor %}</select>

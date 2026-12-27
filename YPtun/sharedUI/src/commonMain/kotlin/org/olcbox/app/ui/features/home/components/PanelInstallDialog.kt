@@ -53,6 +53,7 @@ internal fun PanelInstallDialog(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
+    val s = org.olcbox.app.ui.i18n.LocalStrings.current
 
     var ip by remember { mutableStateOf("") }
     var sshPort by remember { mutableStateOf("22") }
@@ -73,7 +74,7 @@ internal fun PanelInstallDialog(
 
     AlertDialog(
         onDismissRequest = { if (!running) onDismiss() },
-        title = { Text("Панель YPtun (v${GeneratedAppInfo.VERSION})") },
+        title = { Text(s.pnTitleFmt.replace("%s", GeneratedAppInfo.VERSION)) },
         text = {
             Column(
                 modifier = Modifier
@@ -82,8 +83,7 @@ internal fun PanelInstallDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Разворачивает Docker-контейнер Панели YPtun на Debian/Ubuntu VPS. " +
-                        "В самой панели в разделе «Серверные части» можно в 1 клик загрузить ядра с GitHub под версию клиента ${GeneratedAppInfo.VERSION}.",
+                    s.pnDescFmt.replace("%s", GeneratedAppInfo.VERSION),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -91,27 +91,27 @@ internal fun PanelInstallDialog(
                 val done = result
                 if (done != null) {
                     Text(
-                        "Панель установлена (ветка/тег: ${done.installedRef}).",
+                        s.pnInstalledFmt.replace("%s", done.installedRef),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        "Админка: ${done.adminUrl}",
+                        s.pnAdminUrlFmt.replace("%s", done.adminUrl),
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                     )
                     Text(
-                        "SSH-туннель (если без домена):\n${done.sshTunnelCmd}",
+                        s.pnSshTunnelFmt.replace("%s", done.sshTunnelCmd),
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { clipboard.setText(AnnotatedString(done.sshTunnelCmd)) }) {
-                            Text("Копировать SSH")
+                            Text(s.pnCopySsh)
                         }
                         TextButton(onClick = { runCatching { uriHandler.openUri(done.adminUrl) } }) {
-                            Text("Открыть панель")
+                            Text(s.pnOpenPanel)
                         }
                     }
                 } else {
@@ -122,7 +122,7 @@ internal fun PanelInstallDialog(
                         OutlinedTextField(
                             value = ip,
                             onValueChange = { ip = it },
-                            label = { Text("IP или домен VPS") },
+                            label = { Text(s.pnVpsHostLabel) },
                             placeholder = { Text("203.0.113.7") },
                             singleLine = true,
                             enabled = !running,
@@ -141,7 +141,7 @@ internal fun PanelInstallDialog(
                     OutlinedTextField(
                         value = login,
                         onValueChange = { login = it.trim() },
-                        label = { Text("Логин SSH") },
+                        label = { Text(s.ofSshLoginLabel) },
                         singleLine = true,
                         enabled = !running,
                         modifier = Modifier.fillMaxWidth(),
@@ -164,7 +164,7 @@ internal fun PanelInstallDialog(
                         OutlinedTextField(
                             value = panelPort,
                             onValueChange = { v -> panelPort = v.filter(Char::isDigit) },
-                            label = { Text("Порт панели") },
+                            label = { Text(s.pnPanelPort) },
                             singleLine = true,
                             enabled = !running,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -173,7 +173,7 @@ internal fun PanelInstallDialog(
                         OutlinedTextField(
                             value = panelUrl,
                             onValueChange = { panelUrl = it },
-                            label = { Text("Домен / URL (опц.)") },
+                            label = { Text(s.pnPanelDomainOpt) },
                             placeholder = { Text("https://panel.example.org") },
                             singleLine = true,
                             enabled = !running,
@@ -181,14 +181,14 @@ internal fun PanelInstallDialog(
                         )
                     }
                     Text(
-                        "Доступ к панели:",
+                        s.pnAccessTitle,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     SettingsChoiceChips(
                         options = listOf(
                             false to "Localhost (SSH / Proxy)",
-                            true to "По IP / домену (0.0.0.0)",
+                            true to s.pnAccessPublic,
                         ),
                         selected = exposePublicly,
                     ) { if (!running) exposePublicly = it }
@@ -199,7 +199,7 @@ internal fun PanelInstallDialog(
                         OutlinedTextField(
                             value = adminUser,
                             onValueChange = { adminUser = it },
-                            label = { Text("Логин админа") },
+                            label = { Text(s.pnAdminUser) },
                             singleLine = true,
                             enabled = !running,
                             modifier = Modifier.weight(1f),
@@ -207,7 +207,7 @@ internal fun PanelInstallDialog(
                         OutlinedTextField(
                             value = adminPassword,
                             onValueChange = { adminPassword = it },
-                            label = { Text("Пароль админа") },
+                            label = { Text(s.pnAdminPass) },
                             singleLine = true,
                             enabled = !running,
                             visualTransformation = PasswordVisualTransformation(),
@@ -238,7 +238,7 @@ internal fun PanelInstallDialog(
         },
         confirmButton = {
             if (result != null) {
-                TextButton(onClick = onDismiss) { Text("Готово") }
+                TextButton(onClick = onDismiss) { Text(s.ofDone) }
             } else {
                 TextButton(
                     enabled = !running,
@@ -266,23 +266,23 @@ internal fun PanelInstallDialog(
                             )
                             running = false
                             res.onSuccess { result = it }
-                                .onFailure { error = it.message ?: "Ошибка установки панели" }
+                                .onFailure { error = it.message ?: s.pnInstallError }
                         }
                     },
                 ) {
                     if (running) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text("Установка…")
+                        Text(s.pnInstallingBtn)
                     } else {
-                        Text("Установить панель")
+                        Text(s.pnInstallBtn)
                     }
                 }
             }
         },
         dismissButton = {
             if (result == null) {
-                TextButton(enabled = !running, onClick = onDismiss) { Text("Отмена") }
+                TextButton(enabled = !running, onClick = onDismiss) { Text(s.serverCancel) }
             }
         },
     )

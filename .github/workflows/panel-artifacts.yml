@@ -48,12 +48,19 @@ jobs:
             arch="${pair%%:*}"
             goarch="${pair##*:}"
 
+            # Prebuilt server cores stored in androidApp assets (wdtt/ is library-only, so wdtt-server must come from assets).
+            for prebuilt in \
+              "YPtun/androidApp/src/main/assets/wdtt/wdtt-server-linux-$arch.gz" \
+              "YPtun/androidApp/src/main/assets/csqtt/csqtt-server-linux-$arch.gz" \
+              "YPtun/androidApp/src/main/assets/freeturn/amneziawg-go-linux-$arch.gz" \
+              "YPtun/androidApp/src/main/assets/snolc/snolc-server-linux-$arch.gz"; do
+              if [ -f "$prebuilt" ]; then
+                cp "$prebuilt" "$OUT/"
+              fi
+            done
+
             (cd free-turn-proxy && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/freeturn-server" ./cmd/server)
             pack_gz "$OUT/freeturn-server" "freeturn-server-linux-$arch.gz"
-
-            (cd wdtt && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/wdtt-server" ./server) || \
-              (cd wdtt && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/wdtt-server" .)
-            pack_gz "$OUT/wdtt-server" "wdtt-server-linux-$arch.gz"
 
             (cd turnable && CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$OUT/turnable-server" ./cmd)
             pack_gz "$OUT/turnable-server" "turnable-server-linux-$arch.gz"
@@ -76,10 +83,9 @@ jobs:
             pack_gz "$OUT/mieru" "mieru-linux-$arch.gz"
           done
 
-          # Rust server cores (snolc-server)
-          (cd snolc && cargo build --release --target x86_64-unknown-linux-musl)
-          pack_gz "snolc/target/x86_64-unknown-linux-musl/release/snolc-server" "snolc-server-linux-amd64.gz" || true
-          if [ -f snolc/target/x86_64-unknown-linux-musl/release/snolc ]; then
+          # Rust server core (snolc-server): build from source only if not copied from assets above.
+          if [ ! -f "$OUT/snolc-server-linux-amd64.gz" ]; then
+            (cd snolc && cargo build --release -p snolc-cli --target x86_64-unknown-linux-musl)
             pack_gz "snolc/target/x86_64-unknown-linux-musl/release/snolc" "snolc-server-linux-amd64.gz"
           fi
 

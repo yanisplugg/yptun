@@ -30,29 +30,68 @@ pub fn to_links(body: &str) -> Vec<String> {
     raw.into_iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
 }
 
+fn unwrap_json_fence(body: &str) -> &str {
+    let trimmed = body.trim();
+    if let Some(rest) = trimmed.strip_prefix("```") {
+        let after_lang = rest
+            .split_once('\n')
+            .map(|(_, body)| body)
+            .unwrap_or(rest);
+        return after_lang.trim().strip_suffix("```").unwrap_or(after_lang).trim();
+    }
+    trimmed
+}
+
 fn extract_json_links(body: &str) -> Option<Vec<String>> {
-    if !body.starts_with('{') {
+    let clean = unwrap_json_fence(body);
+    if !clean.starts_with('{') && !clean.starts_with('[') {
         return None;
     }
-    let root: serde_json::Value = serde_json::from_str(body).ok()?;
-    let obj = root.as_object()?;
+    let root: serde_json::Value = serde_json::from_str(clean).ok()?;
     let mut out = Vec::new();
-    for key in ["links", "ssConfLinks"] {
-        if let Some(arr) = obj.get(key).and_then(|v| v.as_array()) {
+    match &root {
+        serde_json::Value::Array(arr) => {
             for el in arr {
-                match el {
-                    serde_json::Value::String(s) => out.push(s.clone()),
-                    serde_json::Value::Number(n) => out.push(n.to_string()),
-                    serde_json::Value::Bool(b) => out.push(b.to_string()),
-                    _ => {}
+                if let Some(s) = el.as_str() {
+                    if s.contains("://") {
+                        out.push(s.to_owned());
+                    }
                 }
             }
         }
+        serde_json::Value::Object(obj) => {
+            for key in ["links", "ssConfLinks"] {
+                if let Some(arr) = obj.get(key).and_then(|v| v.as_array()) {
+                    for el in arr {
+                        match el {
+                            serde_json::Value::String(s) => out.push(s.clone()),
+                            serde_json::Value::Number(n) => out.push(n.to_string()),
+                            serde_json::Value::Bool(b) => out.push(b.to_string()),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            if out.is_empty() {
+                for key in ["urls", "items", "nodes", "configs", "servers", "qwdtt"] {
+                    if let Some(arr) = obj.get(key).and_then(|v| v.as_array()) {
+                        for el in arr {
+                            if let Some(s) = el.as_str() {
+                                if s.contains("://") {
+                                    out.push(s.to_owned());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
     }
     (!out.is_empty()).then_some(out)
 }
 
-/// Decodes a base64 subscription blob, only when the result contains links (`://`).
+/// Decodes a base64 subscription blob when the result contains links (`://`) or valid JSON.
 pub fn maybe_base64_decode(value: &str) -> Option<String> {
     if value.contains("://") {
         return None;
@@ -64,7 +103,15 @@ pub fn maybe_base64_decode(value: &str) -> Option<String> {
     [Codec::Standard, Codec::UrlSafe, Codec::Mime]
         .into_iter()
         .filter_map(|c| c.decode(&compact))
-        .find(|t| t.contains("://"))
+        .find(|t| {
+            if t.contains("://") {
+                return true;
+            }
+            let trimmed = t.trim();
+            ((trimmed.starts_with('{') && trimmed.ends_with('}'))
+                || (trimmed.starts_with('[') && trimmed.ends_with(']')))
+                && serde_json::from_str::<serde_json::Value>(trimmed).is_ok()
+        })
 }
 
 /// Decodes a (possibly unpadded, possibly url-safe) base64 chunk, or None.
@@ -151,5 +198,26 @@ mod tests {
     fn unpadded_url_safe_chunk() {
         let enc = URL_SAFE.encode("aes-128-gcm:pw?>").trim_end_matches('=').to_string();
         assert_eq!(decode_base64_chunk(&enc).as_deref(), Some("aes-128-gcm:pw?>"));
+    }
+}
+
+#[cfg(test)]
+mod parity_tests {
+    use super::*;
+
+    #[test]
+    fn extracts_json_array_and_fallback_keys_and_fenced() {
+        let arr = r#"["vless://a@1.1.1.1:443#A", "not-a-link", "trojan://b@2.2.2.2:443#B"]"#;
+        assert_eq!(to_links(arr), vec!["vless://a@1.1.1.1:443#A", "trojan://b@2.2.2.2:443#B"]);
+
+        let fenced = "```json\n{\"nodes\":[\"hysteria2://pw@3.3.3.3:443#H\"]}\n```";
+        assert_eq!(to_links(fenced), vec!["hysteria2://pw@3.3.3.3:443#H"]);
+    }
+
+    #[test]
+    fn maybe_base64_decodes_json_object() {
+        let json = r#"{"outbounds":[{"type":"vless"}]}"#;
+        let b64 = STANDARD.encode(json.as_bytes());
+        assert_eq!(maybe_base64_decode(&b64).as_deref(), Some(json));
     }
 }

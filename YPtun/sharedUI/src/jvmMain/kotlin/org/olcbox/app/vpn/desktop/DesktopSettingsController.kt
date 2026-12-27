@@ -42,6 +42,7 @@ data class DesktopUiSettings(
     val backgroundArgb: Int? = null,
     val coloredPingByLatency: Boolean = false,
     val animatedConnectGlow: Boolean = false,
+    val newYearTheme: Boolean? = null,
 )
 
 /**
@@ -121,6 +122,7 @@ class DesktopSettingsController {
         ThemeState.background = ui.backgroundArgb?.let { Color(it) }
         ThemeState.coloredPingByLatency = ui.coloredPingByLatency
         ThemeState.animatedConnectGlow = ui.animatedConnectGlow
+        ThemeState.newYearTheme = ui.newYearTheme ?: org.olcbox.app.ui.theme.NewYearTheme.shouldAutoEnable()
     }
 
     // --- per-process split tunneling (desktop analog of Android's per-app VPN) --------------
@@ -217,6 +219,11 @@ class DesktopSettingsController {
     fun setAnimatedConnectGlow(enabled: Boolean) {
         ThemeState.animatedConnectGlow = enabled
         saveUi { it.copy(animatedConnectGlow = enabled) }
+    }
+
+    fun setNewYearTheme(enabled: Boolean) {
+        ThemeState.newYearTheme = enabled
+        saveUi { it.copy(newYearTheme = enabled) }
     }
 
     private fun loadUi(): DesktopUiSettings {

@@ -2158,6 +2158,7 @@ class OlcboxVpnService : VpnService() {
             }
             val isAwg = profile.type == ProxyProfile.TYPE_AMNEZIAWG
             val isHy2 = profile.type == ProxyProfile.TYPE_HYSTERIA2
+            val isTuic = profile.type == ProxyProfile.TYPE_TUIC
             // Naive (NaïveProxy) is a native sing-box outbound (cronet) — xray has no equivalent.
             val isNaive = profile.type == ProxyProfile.TYPE_NAIVE
             // Trust Tunnel (AdGuard) — like AmneziaWG, raises a local SOCKS5 (its own native client in
@@ -2198,8 +2199,29 @@ class OlcboxVpnService : VpnService() {
             // and the transport doesn't force a core — a per-location choice still wins (see resolvedCore).
             val isTproxy = connectionMode == AndroidConnectionMode.Tproxy
             val globalCore = loadAppBehavior().globalProxyCore
+            val trafficForPlan = loadTrafficSettings()
+            val rustCoreChoice = if (!isTproxy && !isClientWarp && !hasOpenVpn) {
+                val geoAvailable = if (routingProfile?.needsGeoFiles() == true &&
+                    effectiveProfile.rawXrayConfig.isNullOrBlank() &&
+                    !effectiveProfile.requiresXray() &&
+                    effectiveProfile.rawOutbound.isNullOrBlank()
+                ) ensureGeoAssetPath(routingProfile).isNotEmpty() else true
+                org.olcbox.app.vpn.RustPlan.chooseCore(
+                    location = config,
+                    profile = effectiveProfile,
+                    secondProfile = secondProfile,
+                    routingProfile = routingProfile,
+                    traffic = trafficForPlan,
+                    globalCore = globalCore,
+                    geoAvailable = geoAvailable,
+                )
+            } else null
+            if (rustCoreChoice != null) {
+                activeProxyCore = rustCoreChoice.first
+                rustCoreChoice.second?.let { addLog(it) }
+            } else {
             activeProxyCore = when {
-                isTproxy || isAwg || isTrustTunnel || isSstp || isHy2 || isNaive || hasOpenVpn -> ProxyCore.SingBox
+                isTproxy || isAwg || isTrustTunnel || isSstp || isHy2 || isTuic || isNaive || hasOpenVpn -> ProxyCore.SingBox
                 isClientWarp && profile.requiresXray() -> ProxyCore.Xray
                 isClientWarp -> config.copy(proxy = profile, proxy2 = null).resolvedCore(globalCore)
                 else -> config.resolvedCore(globalCore)
@@ -2226,7 +2248,7 @@ class OlcboxVpnService : VpnService() {
                 activeProxyCore = ProxyCore.Xray
             }
             if (!isTproxy && activeProxyCore == ProxyCore.SingBox &&
-                (loadTrafficSettings().blockRuDomains || profileWantsXray) &&
+                (trafficForPlan.blockRuDomains || profileWantsXray) &&
                 effectiveProfile.rawOutbound.isNullOrBlank() &&
                 effectiveProfile.type in XRAY_SUPPORTED_TYPES
             ) {
@@ -2257,6 +2279,7 @@ class OlcboxVpnService : VpnService() {
             if (!isTproxy && secondProfile?.requiresXray() == true && activeProxyCore != ProxyCore.Xray) {
                 activeProxyCore = ProxyCore.Xray
                 addLog("Second (cascade) proxy uses xhttp → forcing Xray core")
+            }
             }
             // Cascade diagnostics — make the "second proxy is ignored / exits via the 1st" symptom
             // visible instead of silent: say whether the cascade is active, dropped as incomplete, or
@@ -2382,6 +2405,7 @@ class OlcboxVpnService : VpnService() {
                 // IPv6 leak) AND Chrome's IPv6 attempts aren't rejected/flooded.
                 if (isAwg) addLog("AmneziaWG outbound: QUIC allowed + sniff-override→IPv4 (no IPv6 leak)")
                 if (isHy2) addLog("Hysteria2 outbound: native sing-box (QUIC allowed)")
+                if (isTuic) addLog("TUIC outbound: native sing-box (QUIC allowed)")
                 if (isNaive) addLog("Naive outbound: native sing-box (cronet${if (effectiveProfile.naiveQuic) ", QUIC" else ""})")
                 if (hasOpenVpn) addLog("OpenVPN endpoint: native sing-box 1.14 (TCP/UDP allowed)")
                 val json = SingBoxConfig.build(
@@ -2406,7 +2430,7 @@ class OlcboxVpnService : VpnService() {
                     singboxGeositeBase = profilesState.singboxGeositeBase,
                     singboxGeoipBase = profilesState.singboxGeoipBase,
                     // A naive+quic server needs its own QUIC uplink unblocked too.
-                    blockQuic = blockCellularWarpQuic || !(isLocalUdpTunnel || isHy2 || hasOpenVpn || (isNaive && effectiveProfile.naiveQuic)),
+                    blockQuic = blockCellularWarpQuic || !(isLocalUdpTunnel || isHy2 || isTuic || hasOpenVpn || (isNaive && effectiveProfile.naiveQuic)),
                     sniffOverrideDestination = isLocalUdpTunnel,
                     // STRICT "IPv4 only": forceFamilyResolve (default true) keeps the `::/0 reject` so a real
                     // IPv6 destination never leaves. This stays on EVEN with fakeip — but fakeip now also

@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS servers(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT 
 DEFAULTS = {"brand": "YPtun Panel", "sub_title": "YPtun", "sub_interval": "6", "sub_public_url": "",
             "sub_support_url": "", "sub_announce": "", "sub_web_url": "", "sub_logo_url": "", "hwid_enabled": "1", "sub_encrypt": "0",
             "sub_merge_remnawave": "0", "sub_remnawave_hosts": "",
+            "sub_routing_mode": "off", "sub_routing_name": "Россия напрямую",
+            "sub_routing_direct_sites": "", "sub_routing_direct_ip": "",
+            "sub_routing_block_sites": "", "sub_routing_block_ip": "",
+            "sub_routing_raw": "",
             "remark_expired": "срок подписки истёк", "remark_limited": "исчерпан лимит трафика",
             "remark_disabled": "доступ заблокирован", "remark_devices": "достигнут лимит устройств", "tz": "Europe/Moscow",
             "tg_token": "", "tg_chat": "", "expiry_warn_days": "3", "usage_keep_days": "400"}
@@ -870,11 +874,87 @@ def sub_headers(db, u: dict, headers: dict) -> dict:
         h["profile-web-page-url"] = web
     if logo:
         h["profile-icon"] = logo
+    rlink = routing_link(db)
+    if rlink:
+        h["routing"] = rlink
     h.update({str(k): str(v) for k, v in extra.items()})
     # заголовки HTTP только латиницей: непечатное в названии кодируем так же, как announce
     if not h["profile-title"].isascii():
         h["profile-title"] = "base64:" + base64.b64encode(h["profile-title"].encode()).decode()
     return h
+
+
+def _split_rules(text: str) -> list[str]:
+    return [x.strip() for x in re.split(r"[\r\n,;]+", str(text or "")) if x.strip()]
+
+
+def routing_profile(db) -> dict | None:
+    """Профиль маршрутизации провайдера в формате Happ/YPtun (RoutingProfile)."""
+    st = get_settings(db)
+    mode = str(st.get("sub_routing_mode") or "off").strip().lower()
+    if mode in ("", "off", "none", "0"):
+        return None
+    raw = str(st.get("sub_routing_raw") or "").strip()
+    if mode == "custom" and raw:
+        if raw.lower().startswith(("happ://routing/add/", "routing://routing/add/", "routing://add/", "routing://")):
+            payload = raw.split("://", 1)[1]
+            for pref in ("routing/add/", "add/"):
+                if payload.lower().startswith(pref):
+                    payload = payload[len(pref):]
+                    break
+            payload = payload.split("#", 1)[0].split("?", 1)[0].strip()
+            try:
+                decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)).decode("utf-8")
+                obj = json.loads(decoded)
+                if isinstance(obj, dict):
+                    return obj
+            except (ValueError, UnicodeDecodeError):
+                return None
+        try:
+            obj = json.loads(raw)
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            return None
+    if mode == "ru_direct":
+        direct_sites = [
+            "geosite:ru", "domain:ru", "domain:рф", "domain:su",
+            "domain:vk.com", "domain:vk.ru", "domain:userapi.com",
+            "domain:yandex.ru", "domain:ya.ru", "domain:mail.ru",
+            "domain:gosuslugi.ru", "domain:sberbank.ru", "domain:tbank.ru",
+            "domain:ozon.ru", "domain:wildberries.ru", "domain:avito.ru",
+        ]
+        direct_ip = ["geoip:private", "geoip:ru"]
+        block_sites = _split_rules(st.get("sub_routing_block_sites", ""))
+        block_ip = _split_rules(st.get("sub_routing_block_ip", ""))
+    else:
+        direct_sites = _split_rules(st.get("sub_routing_direct_sites", ""))
+        direct_ip = _split_rules(st.get("sub_routing_direct_ip", ""))
+        block_sites = _split_rules(st.get("sub_routing_block_sites", ""))
+        block_ip = _split_rules(st.get("sub_routing_block_ip", ""))
+        if not (direct_sites or direct_ip or block_sites or block_ip):
+            return None
+    return {
+        "name": str(st.get("sub_routing_name") or "Россия напрямую").strip() or "Россия напрямую",
+        "directsites": direct_sites,
+        "directip": direct_ip,
+        "blocksites": block_sites,
+        "blockip": block_ip,
+        "proxysites": [],
+        "proxyip": [],
+        "domainstrategy": "IPIfNonMatch",
+        "routeorder": "block-direct-proxy",
+        "globalproxy": True,
+    }
+
+
+def routing_link(db) -> str:
+    """Ссылка happ://routing/add/<base64url-json> для заголовка ответа подписки."""
+    prof = routing_profile(db)
+    if not prof:
+        return ""
+    blob = json.dumps(prof, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return "happ://routing/add/" + base64.urlsafe_b64encode(blob).decode("ascii").rstrip("=")
 
 
 def public_base(db, panel_url: str) -> str:

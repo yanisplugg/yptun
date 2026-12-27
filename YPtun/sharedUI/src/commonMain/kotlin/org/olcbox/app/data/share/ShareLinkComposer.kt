@@ -2,9 +2,11 @@ package org.olcbox.app.data.share
 
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.olcbox.app.data.importer.RustShareLink
 import org.olcbox.app.data.model.ProxyProfile
 
 /**
@@ -14,9 +16,18 @@ import org.olcbox.app.data.model.ProxyProfile
  */
 object ShareLinkComposer {
 
+    private val rustJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
     /** Returns a share string for [profile], or null when it cannot be represented as a link. */
     @OptIn(ExperimentalEncodingApi::class)
     fun compose(profile: ProxyProfile): String? {
+        // Mieru is handled only in Kotlin.
+        if (profile.type != ProxyProfile.TYPE_MIERU) {
+            runCatching { rustJson.encodeToString(ProxyProfile.serializer(), profile) }
+                .getOrNull()
+                ?.let { RustShareLink.composeJson(it) }
+                ?.let { return it }
+        }
         // AmneziaWG: encode the wg-quick INI as a compact amneziawg://<base64url> link (round-trips
         // via ShareLinkParser), instead of dumping the raw multi-line config text.
         if (profile.type == ProxyProfile.TYPE_AMNEZIAWG) {
@@ -40,6 +51,7 @@ object ShareLinkComposer {
             ProxyProfile.TYPE_SHADOWSOCKS -> composeShadowsocks(profile)
             ProxyProfile.TYPE_VMESS -> composeVmess(profile)
             ProxyProfile.TYPE_HYSTERIA2 -> composeHysteria2(profile)
+            ProxyProfile.TYPE_TUIC -> composeTuic(profile)
             ProxyProfile.TYPE_NAIVE -> composeNaive(profile)
             ProxyProfile.TYPE_SSTP -> composeSstp(profile)
             else -> profile.rawOutbound?.takeIf { it.isNotBlank() }
@@ -98,6 +110,24 @@ object ShareLinkComposer {
         }
         if (params.isNotEmpty()) {
             append("/?").append(params.joinToString("&") { (k, v) -> "$k=${percentEncode(v)}" })
+        }
+        appendRemark(p.tag)
+    }
+
+    private fun composeTuic(p: ProxyProfile): String = buildString {
+        append("tuic://")
+        append(percentEncode(p.uuid))
+        if (p.password.isNotEmpty()) append(':').append(percentEncode(p.password))
+        append('@').append(p.server).append(':').append(p.serverPort)
+        val params = buildList {
+            if (p.tuicCongestionControl.isNotBlank()) add("congestion_control" to p.tuicCongestionControl)
+            if (p.alpn.isNotEmpty()) add("alpn" to p.alpn.joinToString(","))
+            if (p.sni.isNotBlank()) add("sni" to p.sni)
+            if (p.tuicUdpRelayMode.isNotBlank()) add("udp_relay_mode" to p.tuicUdpRelayMode)
+            if (p.allowInsecure) add("allow_insecure" to "1")
+        }
+        if (params.isNotEmpty()) {
+            append('?').append(params.joinToString("&") { (k, v) -> "$k=${percentEncode(v)}" })
         }
         appendRemark(p.tag)
     }

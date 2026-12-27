@@ -108,6 +108,139 @@ interface Strings {
     val simpleModeRuNoAds: String
     val simpleModeRuWithAds: String
     val simpleModeServersTitle: String
+    val freeServersAvailableFmt: String
+    val reorderDone: String
+    val reorderButton: String
+    val zapretTitle: String
+    val zapretSubtitleExists: String
+    val zapretSubtitleFree: String
+    val zapretSubtitleFreeShort: String
+    val zapretCreatedSnackbar: String
+    val ownVlessDesc: String
+    val ownHysteria2Desc: String
+    val ownSstpDesc: String
+    val ownNaiveDesc: String
+    val panelSectionTitle: String
+    val panelInstallTitle: String
+    val panelInstallSubtitle: String
+    val lockedVkAutoCallHint: String
+    val lockedVkTeamsOptionalHint: String
+    val lockedVkAutoCreateLabel: String
+    val lockedVkAuthModeTitle: String
+    val lockedAuthAuto: String
+    val lockedAuthAccount: String
+    val lockedAuthAnonymous: String
+    val lockedRawModeLabel: String
+    val lockedVideoObfsLabel: String
+    val lockedTurnTcpLabel: String
+    val lockedAutoCaptchaLabel: String
+    val lockedTurnStreamsLabel: String
+    val serverRestart: String
+    val serverUninstallVps: String
+    val serverClose: String
+    val serverCancel: String
+    val newYearThemeTitle: String
+    val newYearThemeOn: String
+    val newYearThemeOff: String
+    val ofInstallTitle: String
+    val ofInstallDescFmt: String
+    val ofVpsHostLabel: String
+    val ofSshLoginLabel: String
+    val ofSshPortLabel: String
+    val ofDirectPortSuffix: String
+    val ofCupsRoomsSuffix: String
+    val ofLinksSuffix: String
+    val ofSecretAutoHint: String
+    val ofMaxTokenLabel: String
+    val ofMaxTokenHint: String
+    val ofMailruLinksLabel: String
+    val ofCupsRoomsLabel: String
+    val ofTelemostLinksLabel: String
+    val ofYandexDocLinksLabel: String
+    val ofCupsPlaceholder: String
+    val ofCupsSupportHint: String
+    val ofMultiLinksSupportHint: String
+    val ofCupsCountTitle: String
+    val ofCupsCustomCountFmt: String
+    val ofNodeModeTitle: String
+    val ofNodeModeL3: String
+    val ofNodeModeL4: String
+    val ofNodeModeL3Hint: String
+    val ofNodeModeL4Hint: String
+    val ofInstallError: String
+    val ofDone: String
+    val ofRunning: String
+    val ofInstallOrUpdate: String
+    val edManualSetupFmt: String
+    val edServerAddress: String
+    val edPort: String
+    val edUsername: String
+    val edPassword: String
+    val edPasswordAuth: String
+    val edSniDefaultHost: String
+    val edAlpnComma: String
+    val edPortHopping: String
+    val edPortHoppingPlaceholder: String
+    val edObfsType: String
+    val edObfsPlaceholder: String
+    val edObfsPassword: String
+    val edMinPacketSize: String
+    val edMaxPacketSize: String
+    val edUpMbps: String
+    val edDownMbps: String
+    val edAutoZero: String
+    val edAllowInsecureTitle: String
+    val edAllowInsecureSubtitle: String
+    val edTransport: String
+    val edSecurity: String
+    val edNaiveQuicSubtitle: String
+    val olcInstallTitle: String
+    val olcInstallDescFmt: String
+    val olcServiceLabel: String
+    val olcTransportLabel: String
+    val olcJitsiInstance: String
+    val olcRoomsLabelFmt: String
+    val olcServerDns: String
+    val olcAppliedNote: String
+    val pnTitleFmt: String
+    val pnDescFmt: String
+    val pnInstalledFmt: String
+    val pnAdminUrlFmt: String
+    val pnSshTunnelFmt: String
+    val pnCopySsh: String
+    val pnOpenPanel: String
+    val pnVpsHostLabel: String
+    val pnPanelPort: String
+    val pnPanelDomainOpt: String
+    val pnAccessTitle: String
+    val pnAccessPublic: String
+    val pnAdminUser: String
+    val pnAdminPass: String
+    val pnInstallBtn: String
+    val pnInstallingBtn: String
+    val pnInstallError: String
+    val mdnsLbAuto: String
+    val mdnsLbLowestLatency: String
+    val mdnsLbRoundRobin: String
+    val mdnsLbWeighted: String
+    val mdnsResolversTitle: String
+    val mdnsModeAuto: String
+    val mdnsModeCustom: String
+    val mdnsResolversFieldLabel: String
+    val mdnsResolversFieldHint: String
+    val mdnsSmartPoolTitle: String
+    val mdnsSmartPoolReqHint: String
+    val mdnsSmartPoolOptHint: String
+    val mdnsAutoActiveTitle: String
+    val mdnsAutoActiveDescFmt: String
+    val mdnsAutoActiveNote: String
+    val mdnsLbTitle: String
+    val mdnsPoolSizeTitle: String
+    val mdnsCountryLabel: String
+    val mdnsCountryPlaceholder: String
+    val vkAccountTitle: String
+    val vkAccountSubtitle: String
+    val addPasteSubtitle: String
     val visitSubscriptionPage: String
     // VPS installer SSH auth (password vs key).
     val sshAuthUseKey: String
@@ -1056,6 +1189,139 @@ object RuStrings : Strings {
     override val simpleModeRuNoAds = "РФ без рекламы"
     override val simpleModeRuWithAds = "РФ с рекламой"
     override val simpleModeServersTitle = "Серверы"
+    override val freeServersAvailableFmt = "Доступно рабочих серверов: %d"
+    override val reorderDone = "Готово"
+    override val reorderButton = "Порядок"
+    override val zapretTitle = "Zapret (обход DPI)"
+    override val zapretSubtitleExists = "Локация уже создана (доступна только 1 локация)"
+    override val zapretSubtitleFree = "Бесплатный локальный обход DPI без сервера (1 локация)"
+    override val zapretSubtitleFreeShort = "Бесплатный локальный обход DPI без сервера"
+    override val zapretCreatedSnackbar = "Создана локация Zapret (DPI)"
+    override val ownVlessDesc = "Свой VLESS-сервер: вставьте ссылку или заполните поля вручную"
+    override val ownHysteria2Desc = "Свой Hysteria 2 сервер (QUIC): вставьте ссылку или заполните поля вручную"
+    override val ownSstpDesc = "Свой SSTP-сервер: вставьте ссылку или заполните поля вручную"
+    override val ownNaiveDesc = "Свой Naïve-сервер (HTTPS/QUIC): вставьте ссылку или заполните поля вручную"
+    override val panelSectionTitle = "Панель YPtun"
+    override val panelInstallTitle = "Установить панель YPtun"
+    override val panelInstallSubtitle = "Развернуть веб-панель управления серверами и нодами на своём VPS"
+    override val lockedVkAutoCallHint = "Если выполнен вход в VK, звонок создастся автоматически (поле можно оставить пустым)."
+    override val lockedVkTeamsOptionalHint = "Необязательно для VK Teams (оставьте пустым или укажите ссылку для резервного режима)."
+    override val lockedVkAutoCreateLabel = "Автосоздание звонка VK (при авторизации)"
+    override val lockedVkAuthModeTitle = "Режим авторизации VK (qWDTT)"
+    override val lockedAuthAuto = "Авто"
+    override val lockedAuthAccount = "Аккаунт VK"
+    override val lockedAuthAnonymous = "Анонимно"
+    override val lockedRawModeLabel = "Raw-режим (SOCKS5 без WireGuard)"
+    override val lockedVideoObfsLabel = "Видео-обфускация (по умолчанию аудио)"
+    override val lockedTurnTcpLabel = "TURN через TCP (вместо UDP)"
+    override val lockedAutoCaptchaLabel = "Авто-решение капчи VK"
+    override val lockedTurnStreamsLabel = "Потоки TURN (0 = авто)"
+    override val serverRestart = "Перезагрузить"
+    override val serverUninstallVps = "Удалить с VPS"
+    override val serverClose = "Закрыть"
+    override val serverCancel = "Отмена"
+    override val newYearThemeTitle = "Новогодняя тема"
+    override val newYearThemeOn = "Включена (26 дек — 14 янв)"
+    override val newYearThemeOff = "Выключена"
+    override val ofInstallTitle = "Автоустановка выходной ноды OpenFlux"
+    override val ofInstallDescFmt = "Подключусь к VPS по SSH, загружу OpenFlux и запущу выходную ноду службой systemd (%s)."
+    override val ofVpsHostLabel = "IP/хост VPS"
+    override val ofSshLoginLabel = "Логин SSH"
+    override val ofSshPortLabel = "Порт"
+    override val ofDirectPortSuffix = "порт VPS"
+    override val ofCupsRoomsSuffix = "комнаты (пусто = создать)"
+    override val ofLinksSuffix = "ссылки (по одной в строке)"
+    override val ofSecretAutoHint = "Ключ шифрования (AES-256-GCM) сгенерируется автоматически и подставится в локацию."
+    override val ofMaxTokenLabel = "Токен MAX выходной ноды"
+    override val ofMaxTokenHint = "Отдельный аккаунт, которому звонит клиент. Хранится только на VPS."
+    override val ofMailruLinksLabel = "Ссылки Mail.ru (одна или несколько)"
+    override val ofCupsRoomsLabel = "Комнаты cups.online (пусто = создать на VPS)"
+    override val ofTelemostLinksLabel = "Ссылки Телемоста (одна или несколько)"
+    override val ofYandexDocLinksLabel = "Ссылки на Яндекс Документ (одна или несколько)"
+    override val ofCupsPlaceholder = "Оставьте пустым для автосоздания\nили вставьте готовый список / ссылки"
+    override val ofCupsSupportHint = "Оставьте поле пустым — нода сама создаст выбранное число комнат на interview.cups.online и подставит их в локацию."
+    override val ofMultiLinksSupportHint = "Можно указать несколько ссылок по одной в строке — нода и клиент объединят их в мультикомнаты для скорости."
+    override val ofCupsCountTitle = "Количество комнат cups.online (мультикомнаты)"
+    override val ofCupsCustomCountFmt = "Своё число комнат (%s)"
+    override val ofNodeModeTitle = "Режим работы ноды"
+    override val ofNodeModeL3 = "L3 (быстрый, x3 скорость)"
+    override val ofNodeModeL4 = "L4 (совместимый)"
+    override val ofNodeModeL3Hint = "Пакетный режим L3 (CAP_NET_RAW + правило RST только для IP ноды) значительно быстрее L4 — рекомендуется для мультитранспорта."
+    override val ofNodeModeL4Hint = "Потоковый режим L4 (gVisor) работает без iptables/raw-сокетов, но ограничивает пропускную способность."
+    override val ofInstallError = "Ошибка установки"
+    override val ofDone = "Готово"
+    override val ofRunning = "Выполняется…"
+    override val ofInstallOrUpdate = "Установить / Обновить"
+    override val edManualSetupFmt = "%s — ручная настройка"
+    override val edServerAddress = "Адрес сервера"
+    override val edPort = "Порт"
+    override val edUsername = "Имя пользователя (логин)"
+    override val edPassword = "Пароль"
+    override val edPasswordAuth = "Пароль (auth)"
+    override val edSniDefaultHost = "По умолчанию совпадает с адресом"
+    override val edAlpnComma = "ALPN (через запятую)"
+    override val edPortHopping = "Порт-хоппинг (mport / ports)"
+    override val edPortHoppingPlaceholder = "например: 443,5000-6000"
+    override val edObfsType = "Тип обфускации (obfs)"
+    override val edObfsPlaceholder = "salamander, gecko или оставьте пустым"
+    override val edObfsPassword = "Пароль обфускации"
+    override val edMinPacketSize = "Мин. размер пакета (minPacketSize)"
+    override val edMaxPacketSize = "Макс. размер пакета (maxPacketSize)"
+    override val edUpMbps = "Скорость отдачи (Upload, Mbps)"
+    override val edDownMbps = "Скорость загрузки (Download, Mbps)"
+    override val edAutoZero = "0 = авто"
+    override val edAllowInsecureTitle = "Разрешить небезопасный TLS"
+    override val edAllowInsecureSubtitle = "allowInsecure — не проверять сертификат сервера"
+    override val edTransport = "Транспорт"
+    override val edSecurity = "Безопасность"
+    override val edNaiveQuicSubtitle = "naive+quic:// вместо naive+https://"
+    override val olcInstallTitle = "Установка olcRTC на VPS"
+    override val olcInstallDescFmt = "Подключусь к VPS по SSH и подниму по процессу olcRTC на каждую комнату (%s). Ключ шифрования сгенерируется на сервере и подставится в локацию вместе с комнатами."
+    override val olcServiceLabel = "Сервис"
+    override val olcTransportLabel = "Транспорт"
+    override val olcJitsiInstance = "Инстанс jitsi"
+    override val olcRoomsLabelFmt = "Комнаты (по одной в строке, до %s)"
+    override val olcServerDns = "DNS сервера"
+    override val olcAppliedNote = "\nКомнаты и ключ подставлены в локацию."
+    override val pnTitleFmt = "Панель YPtun (v%s)"
+    override val pnDescFmt = "Разворачивает Docker-контейнер Панели YPtun на Debian/Ubuntu VPS. В самой панели в разделе «Серверные части» можно в 1 клик загрузить ядра с GitHub под версию клиента %s."
+    override val pnInstalledFmt = "Панель установлена (ветка/тег: %s)."
+    override val pnAdminUrlFmt = "Админка: %s"
+    override val pnSshTunnelFmt = "SSH-туннель (если без домена):\n%s"
+    override val pnCopySsh = "Копировать SSH"
+    override val pnOpenPanel = "Открыть панель"
+    override val pnVpsHostLabel = "IP или домен VPS"
+    override val pnPanelPort = "Порт панели"
+    override val pnPanelDomainOpt = "Домен / URL (опц.)"
+    override val pnAccessTitle = "Доступ к панели:"
+    override val pnAccessPublic = "По IP / домену (0.0.0.0)"
+    override val pnAdminUser = "Логин админа"
+    override val pnAdminPass = "Пароль админа"
+    override val pnInstallBtn = "Установить панель"
+    override val pnInstallingBtn = "Установка…"
+    override val pnInstallError = "Ошибка установки панели"
+    override val mdnsLbAuto = "Адаптивная"
+    override val mdnsLbLowestLatency = "Мин. задержка"
+    override val mdnsLbRoundRobin = "По кругу"
+    override val mdnsLbWeighted = "По весу"
+    override val mdnsResolversTitle = "DNS-резолверы"
+    override val mdnsModeAuto = "Авто (Smart Pool)"
+    override val mdnsModeCustom = "Свои / DoT / DoH"
+    override val mdnsResolversFieldLabel = "DNS-резолверы (UDP / TCP / DoT / DoH)"
+    override val mdnsResolversFieldHint = "Через запятую или с новой строки. Поддерживаются IP, CIDR (192.168.1.0/30), tcp://, dot://, https:// и auto."
+    override val mdnsSmartPoolTitle = "Smart Pool поверх списка"
+    override val mdnsSmartPoolReqHint = "Включён автоматически: нужен для DoT / DoH / TCP и «auto»."
+    override val mdnsSmartPoolOptHint = "Проверяет прохождение туннеля и защищает от rate-limit (выключите для прямого IP вашего VPS)."
+    override val mdnsAutoActiveTitle = "Автоподбор резолверов активен (auto)"
+    override val mdnsAutoActiveDescFmt = "Smart Pool подбирает до %s рабочих DNS из встроенного каталога (~5000+ серверов), проверяет каждый реальным запросом к туннелю и запоминает самые быстрые."
+    override val mdnsAutoActiveNote = "Важно: для «auto» у домена туннеля в DNS должна быть NS-запись на ваш VPS. Если сервер работает в прямом режиме по IP без NS-делегирования, переключитесь на «Свои / DoT / DoH» и выключите Smart Pool."
+    override val mdnsLbTitle = "Балансировка Smart Pool"
+    override val mdnsPoolSizeTitle = "Максимум активных резолверов в пуле"
+    override val mdnsCountryLabel = "Приоритетная страна (ISO, необязательно)"
+    override val mdnsCountryPlaceholder = "RU, DE, NL — или пусто для всех"
+    override val vkAccountTitle = "Аккаунт VK"
+    override val vkAccountSubtitle = "Авторизация VK для freeturn, qWDTT и Turnable"
+    override val addPasteSubtitle = "Ссылки, Xray/sing-box JSON, AmneziaWG и OpenVPN .ovpn"
     override val visitSubscriptionPage = "Посетить страницу подписки"
     override val sshAuthUseKey = "Вход по SSH-ключу"
     override val sshPasswordLabel = "Пароль SSH"
@@ -1961,6 +2227,139 @@ object EnStrings : Strings {
     override val simpleModeRuNoAds = "RU no ads"
     override val simpleModeRuWithAds = "RU with ads"
     override val simpleModeServersTitle = "Servers"
+    override val freeServersAvailableFmt = "Working servers available: %d"
+    override val reorderDone = "Done"
+    override val reorderButton = "Order"
+    override val zapretTitle = "Zapret (DPI bypass)"
+    override val zapretSubtitleExists = "Location already created (only 1 allowed)"
+    override val zapretSubtitleFree = "Free local DPI bypass without a server (1 location)"
+    override val zapretSubtitleFreeShort = "Free local DPI bypass without a server"
+    override val zapretCreatedSnackbar = "Zapret (DPI) location created"
+    override val ownVlessDesc = "Your own VLESS server: paste a link or fill in the fields manually"
+    override val ownHysteria2Desc = "Your own Hysteria 2 server (QUIC): paste a link or fill in the fields manually"
+    override val ownSstpDesc = "Your own SSTP server: paste a link or fill in the fields manually"
+    override val ownNaiveDesc = "Your own Naïve server (HTTPS/QUIC): paste a link or fill in the fields manually"
+    override val panelSectionTitle = "YPtun Panel"
+    override val panelInstallTitle = "Install YPtun Panel"
+    override val panelInstallSubtitle = "Deploy the web panel for managing servers and nodes on your own VPS"
+    override val lockedVkAutoCallHint = "If you are signed in to VK, a call is created automatically (you can leave this empty)."
+    override val lockedVkTeamsOptionalHint = "Optional for VK Teams (leave empty or provide a fallback link)."
+    override val lockedVkAutoCreateLabel = "Auto-create VK call (when signed in)"
+    override val lockedVkAuthModeTitle = "VK auth mode (qWDTT)"
+    override val lockedAuthAuto = "Auto"
+    override val lockedAuthAccount = "VK Account"
+    override val lockedAuthAnonymous = "Anonymous"
+    override val lockedRawModeLabel = "Raw mode (SOCKS5 without WireGuard)"
+    override val lockedVideoObfsLabel = "Video obfuscation (audio by default)"
+    override val lockedTurnTcpLabel = "TURN over TCP (instead of UDP)"
+    override val lockedAutoCaptchaLabel = "Auto-solve VK captcha"
+    override val lockedTurnStreamsLabel = "TURN streams (0 = auto)"
+    override val serverRestart = "Restart"
+    override val serverUninstallVps = "Remove from VPS"
+    override val serverClose = "Close"
+    override val serverCancel = "Cancel"
+    override val newYearThemeTitle = "New Year theme"
+    override val newYearThemeOn = "On (Dec 26 – Jan 14)"
+    override val newYearThemeOff = "Off"
+    override val ofInstallTitle = "OpenFlux exit node auto-install"
+    override val ofInstallDescFmt = "Connects to your VPS via SSH, downloads OpenFlux, and starts the exit node as a systemd service (%s)."
+    override val ofVpsHostLabel = "VPS IP/host"
+    override val ofSshLoginLabel = "SSH login"
+    override val ofSshPortLabel = "Port"
+    override val ofDirectPortSuffix = "VPS port"
+    override val ofCupsRoomsSuffix = "rooms (empty = create)"
+    override val ofLinksSuffix = "links (one per line)"
+    override val ofSecretAutoHint = "An encryption key (AES-256-GCM) will be generated automatically and saved to the location."
+    override val ofMaxTokenLabel = "Exit node MAX token"
+    override val ofMaxTokenHint = "A separate account that the client calls. Stored only on the VPS."
+    override val ofMailruLinksLabel = "Mail.ru links (one or more)"
+    override val ofCupsRoomsLabel = "cups.online rooms (empty = create on VPS)"
+    override val ofTelemostLinksLabel = "Telemost links (one or more)"
+    override val ofYandexDocLinksLabel = "Yandex Doc links (one or more)"
+    override val ofCupsPlaceholder = "Leave empty to auto-create\nor paste an existing list / links"
+    override val ofCupsSupportHint = "Leave empty and the node will automatically create the selected number of rooms on interview.cups.online and save them to the location."
+    override val ofMultiLinksSupportHint = "You can enter multiple links, one per line — the node and client combine them into multi-rooms for speed."
+    override val ofCupsCountTitle = "cups.online room count (multi-rooms)"
+    override val ofCupsCustomCountFmt = "Custom room count (%s)"
+    override val ofNodeModeTitle = "Node mode"
+    override val ofNodeModeL3 = "L3 (fast, 3x speed)"
+    override val ofNodeModeL4 = "L4 (compatible)"
+    override val ofNodeModeL3Hint = "Packet mode L3 (CAP_NET_RAW + RST rule only for the node IP) is much faster than L4 — recommended for multi-transport."
+    override val ofNodeModeL4Hint = "Stream mode L4 (gVisor) works without iptables/raw sockets, but limits throughput."
+    override val ofInstallError = "Installation error"
+    override val ofDone = "Done"
+    override val ofRunning = "Installing…"
+    override val ofInstallOrUpdate = "Install / Update"
+    override val edManualSetupFmt = "%s — manual setup"
+    override val edServerAddress = "Server address"
+    override val edPort = "Port"
+    override val edUsername = "Username (login)"
+    override val edPassword = "Password"
+    override val edPasswordAuth = "Password (auth)"
+    override val edSniDefaultHost = "Defaults to server address"
+    override val edAlpnComma = "ALPN (comma-separated)"
+    override val edPortHopping = "Port hopping (mport / ports)"
+    override val edPortHoppingPlaceholder = "e.g. 443,5000-6000"
+    override val edObfsType = "Obfuscation type (obfs)"
+    override val edObfsPlaceholder = "salamander, gecko, or leave empty"
+    override val edObfsPassword = "Obfuscation password"
+    override val edMinPacketSize = "Min packet size (minPacketSize)"
+    override val edMaxPacketSize = "Max packet size (maxPacketSize)"
+    override val edUpMbps = "Upload speed (Mbps)"
+    override val edDownMbps = "Download speed (Mbps)"
+    override val edAutoZero = "0 = auto"
+    override val edAllowInsecureTitle = "Allow insecure TLS"
+    override val edAllowInsecureSubtitle = "allowInsecure — skip server certificate verification"
+    override val edTransport = "Transport"
+    override val edSecurity = "Security"
+    override val edNaiveQuicSubtitle = "naive+quic:// instead of naive+https://"
+    override val olcInstallTitle = "Install olcRTC on VPS"
+    override val olcInstallDescFmt = "Connects to your VPS via SSH and starts one olcRTC process per room (%s). The encryption key is generated on the server and saved to the location with the rooms."
+    override val olcServiceLabel = "Service"
+    override val olcTransportLabel = "Transport"
+    override val olcJitsiInstance = "Jitsi instance"
+    override val olcRoomsLabelFmt = "Rooms (one per line, up to %s)"
+    override val olcServerDns = "Server DNS"
+    override val olcAppliedNote = "\nRooms and key saved to the location."
+    override val pnTitleFmt = "YPtun Panel (v%s)"
+    override val pnDescFmt = "Deploys the YPtun Panel Docker container on a Debian/Ubuntu VPS. Inside the panel under Server Artifacts, you can download cores from GitHub for client version %s in 1 click."
+    override val pnInstalledFmt = "Panel installed (ref: %s)."
+    override val pnAdminUrlFmt = "Admin URL: %s"
+    override val pnSshTunnelFmt = "SSH tunnel (if no domain):\n%s"
+    override val pnCopySsh = "Copy SSH"
+    override val pnOpenPanel = "Open panel"
+    override val pnVpsHostLabel = "VPS IP or domain"
+    override val pnPanelPort = "Panel port"
+    override val pnPanelDomainOpt = "Domain / URL (opt.)"
+    override val pnAccessTitle = "Panel access:"
+    override val pnAccessPublic = "By IP / domain (0.0.0.0)"
+    override val pnAdminUser = "Admin login"
+    override val pnAdminPass = "Admin password"
+    override val pnInstallBtn = "Install panel"
+    override val pnInstallingBtn = "Installing…"
+    override val pnInstallError = "Panel installation error"
+    override val mdnsLbAuto = "Adaptive"
+    override val mdnsLbLowestLatency = "Lowest latency"
+    override val mdnsLbRoundRobin = "Round-robin"
+    override val mdnsLbWeighted = "Weighted"
+    override val mdnsResolversTitle = "DNS resolvers"
+    override val mdnsModeAuto = "Auto (Smart Pool)"
+    override val mdnsModeCustom = "Custom / DoT / DoH"
+    override val mdnsResolversFieldLabel = "DNS resolvers (UDP / TCP / DoT / DoH)"
+    override val mdnsResolversFieldHint = "Comma- or newline-separated. Supports IP, CIDR (192.168.1.0/30), tcp://, dot://, https://, and auto."
+    override val mdnsSmartPoolTitle = "Smart Pool over list"
+    override val mdnsSmartPoolReqHint = "Enabled automatically: required for DoT / DoH / TCP and \"auto\"."
+    override val mdnsSmartPoolOptHint = "Verifies tunnel reachability and prevents rate-limiting (turn off for your VPS's direct IP)."
+    override val mdnsAutoActiveTitle = "Auto resolver discovery active (auto)"
+    override val mdnsAutoActiveDescFmt = "Smart Pool selects up to %s working DNS servers from the built-in catalog (~5000+ servers), tests each with a real tunnel request, and remembers the fastest."
+    override val mdnsAutoActiveNote = "Important: \"auto\" requires an NS record pointing your tunnel domain to your VPS. If your server runs in direct IP mode without NS delegation, switch to \"Custom / DoT / DoH\" and disable Smart Pool."
+    override val mdnsLbTitle = "Smart Pool balancing"
+    override val mdnsPoolSizeTitle = "Max active resolvers in pool"
+    override val mdnsCountryLabel = "Preferred country (ISO, optional)"
+    override val mdnsCountryPlaceholder = "RU, DE, NL — or empty for all"
+    override val vkAccountTitle = "VK account"
+    override val vkAccountSubtitle = "VK authorization for freeturn, qWDTT, and Turnable"
+    override val addPasteSubtitle = "Links, Xray/sing-box JSON, AmneziaWG, and OpenVPN .ovpn"
     override val visitSubscriptionPage = "Visit subscription page"
     override val sshAuthUseKey = "Sign in with SSH key"
     override val sshPasswordLabel = "SSH password"
@@ -2860,6 +3259,139 @@ object FaStrings : Strings {
     override val simpleModeRuNoAds = "روسیه بدون تبلیغ"
     override val simpleModeRuWithAds = "روسیه با تبلیغ"
     override val simpleModeServersTitle = "سرورها"
+    override val freeServersAvailableFmt = "سرورهای فعال موجود: %d"
+    override val reorderDone = "انجام شد"
+    override val reorderButton = "ترتیب"
+    override val zapretTitle = "Zapret (دور زدن DPI)"
+    override val zapretSubtitleExists = "مکان قبلاً ساخته شده است (فقط ۱ مکان مجاز است)"
+    override val zapretSubtitleFree = "دور زدن محلی رایگان DPI بدون سرور (۱ مکان)"
+    override val zapretSubtitleFreeShort = "دور زدن محلی رایگان DPI بدون سرور"
+    override val zapretCreatedSnackbar = "مکان Zapret (DPI) ساخته شد"
+    override val ownVlessDesc = "سرور VLESS شخصی: لینک را بچسبانید یا فیلدها را دستی پر کنید"
+    override val ownHysteria2Desc = "سرور Hysteria 2 شخصی (QUIC): لینک را بچسبانید یا فیلدها را دستی پر کنید"
+    override val ownSstpDesc = "سرور SSTP شخصی: لینک را بچسبانید یا فیلدها را دستی پر کنید"
+    override val ownNaiveDesc = "سرور Naïve شخصی (HTTPS/QUIC): لینک را بچسبانید یا فیلدها را دستی پر کنید"
+    override val panelSectionTitle = "پنل YPtun"
+    override val panelInstallTitle = "نصب پنل YPtun"
+    override val panelInstallSubtitle = "راه‌اندازی پنل وب مدیریت سرورها و نودها روی VPS شخصی"
+    override val lockedVkAutoCallHint = "در صورت ورود به VK، تماس به‌صورت خودکار ایجاد می‌شود (می‌توانید خالی بگذارید)."
+    override val lockedVkTeamsOptionalHint = "برای VK Teams اختیاری است (خالی بگذارید یا لینک پشتیبان وارد کنید)."
+    override val lockedVkAutoCreateLabel = "ایجاد خودکار تماس VK (هنگام ورود)"
+    override val lockedVkAuthModeTitle = "حالت احراز هویت VK (qWDTT)"
+    override val lockedAuthAuto = "خودکار"
+    override val lockedAuthAccount = "حساب VK"
+    override val lockedAuthAnonymous = "ناشناس"
+    override val lockedRawModeLabel = "حالت Raw (SOCKS5 بدون WireGuard)"
+    override val lockedVideoObfsLabel = "مبهم‌سازی ویدیو (پیش‌فرض صدا)"
+    override val lockedTurnTcpLabel = "TURN روی TCP (به‌جای UDP)"
+    override val lockedAutoCaptchaLabel = "حل خودکار کپچای VK"
+    override val lockedTurnStreamsLabel = "جریان‌های TURN (۰ = خودکار)"
+    override val serverRestart = "راه‌اندازی مجدد"
+    override val serverUninstallVps = "حذف از VPS"
+    override val serverClose = "بستن"
+    override val serverCancel = "لغو"
+    override val newYearThemeTitle = "تم سال نو"
+    override val newYearThemeOn = "روشن (۲۶ دسامبر تا ۱۴ ژانویه)"
+    override val newYearThemeOff = "خاموش"
+    override val ofInstallTitle = "نصب خودکار نود خروجی OpenFlux"
+    override val ofInstallDescFmt = "از طریق SSH به VPS متصل می‌شود، OpenFlux را دانلود می‌کند و نود خروجی را به‌عنوان سرویس systemd اجرا می‌کند (%s)."
+    override val ofVpsHostLabel = "IP یا هاست VPS"
+    override val ofSshLoginLabel = "نام کاربری SSH"
+    override val ofSshPortLabel = "پورت"
+    override val ofDirectPortSuffix = "پورت VPS"
+    override val ofCupsRoomsSuffix = "اتاق‌ها (خالی = ایجاد خودکار)"
+    override val ofLinksSuffix = "لینک‌ها (هر خط یک لینک)"
+    override val ofSecretAutoHint = "کلید رمزنگاری (AES-256-GCM) به‌صورت خودکار ساخته و در مکان ذخیره می‌شود."
+    override val ofMaxTokenLabel = "توکن MAX نود خروجی"
+    override val ofMaxTokenHint = "حساب جداگانه‌ای که کلاینت با آن تماس می‌گیرد. فقط روی VPS ذخیره می‌شود."
+    override val ofMailruLinksLabel = "لینک‌های Mail.ru (یک یا چند)"
+    override val ofCupsRoomsLabel = "اتاق‌های cups.online (خالی = ایجاد روی VPS)"
+    override val ofTelemostLinksLabel = "لینک‌های Telemost (یک یا چند)"
+    override val ofYandexDocLinksLabel = "لینک‌های Yandex Doc (یک یا چند)"
+    override val ofCupsPlaceholder = "برای ایجاد خودکار خالی بگذارید\nیا لیست / لینک‌ها را بچسبانید"
+    override val ofCupsSupportHint = "اگر خالی بگذارید، نود به‌صورت خودکار تعداد اتاق انتخاب‌شده را در interview.cups.online ایجاد کرده و در مکان قرار می‌دهد."
+    override val ofMultiLinksSupportHint = "می‌توانید چند لینک را هر کدام در یک خط وارد کنید تا برای سرعت بیشتر ترکیب شوند."
+    override val ofCupsCountTitle = "تعداد اتاق‌های cups.online (چنداتاقه)"
+    override val ofCupsCustomCountFmt = "تعداد دلخواه اتاق (%s)"
+    override val ofNodeModeTitle = "حالت کاری نود"
+    override val ofNodeModeL3 = "L3 (سریع، ۳ برابر سرعت)"
+    override val ofNodeModeL4 = "L4 (سازگار)"
+    override val ofNodeModeL3Hint = "حالت بسته‌ای L3 بسیار سریع‌تر از L4 است و برای چندترانسپورت پیشنهاد می‌شود."
+    override val ofNodeModeL4Hint = "حالت جریانی L4 (gVisor) بدون iptables کار می‌کند اما سرعت را محدود می‌کند."
+    override val ofInstallError = "خطای نصب"
+    override val ofDone = "انجام شد"
+    override val ofRunning = "در حال اجرا…"
+    override val ofInstallOrUpdate = "نصب / به‌روزرسانی"
+    override val edManualSetupFmt = "%s — تنظیم دستی"
+    override val edServerAddress = "آدرس سرور"
+    override val edPort = "پورت"
+    override val edUsername = "نام کاربری"
+    override val edPassword = "رمز عبور"
+    override val edPasswordAuth = "رمز عبور (auth)"
+    override val edSniDefaultHost = "پیش‌فرض همان آدرس سرور"
+    override val edAlpnComma = "ALPN (با کاما جدا شود)"
+    override val edPortHopping = "پرش پورت (mport / ports)"
+    override val edPortHoppingPlaceholder = "مثال: 443,5000-6000"
+    override val edObfsType = "نوع مبهم‌سازی (obfs)"
+    override val edObfsPlaceholder = "salamander، gecko یا خالی بگذارید"
+    override val edObfsPassword = "رمز مبهم‌سازی"
+    override val edMinPacketSize = "حداقل اندازه بسته (minPacketSize)"
+    override val edMaxPacketSize = "حداکثر اندازه بسته (maxPacketSize)"
+    override val edUpMbps = "سرعت آپلود (Mbps)"
+    override val edDownMbps = "سرعت دانلود (Mbps)"
+    override val edAutoZero = "0 = خودکار"
+    override val edAllowInsecureTitle = "اجازه TLS ناامن"
+    override val edAllowInsecureSubtitle = "allowInsecure — عدم بررسی گواهی سرور"
+    override val edTransport = "ترانسپورت"
+    override val edSecurity = "امنیت"
+    override val edNaiveQuicSubtitle = "naive+quic:// به‌جای naive+https://"
+    override val olcInstallTitle = "نصب olcRTC روی VPS"
+    override val olcInstallDescFmt = "از طریق SSH به VPS متصل می‌شود و برای هر اتاق یک پردازش olcRTC اجرا می‌کند (%s). کلید رمزنگاری روی سرور ساخته و ذخیره می‌شود."
+    override val olcServiceLabel = "سرویس"
+    override val olcTransportLabel = "ترانسپورت"
+    override val olcJitsiInstance = "سرور Jitsi"
+    override val olcRoomsLabelFmt = "اتاق‌ها (هر خط یک اتاق، تا %s)"
+    override val olcServerDns = "DNS سرور"
+    override val olcAppliedNote = "\nاتاق‌ها و کلید در مکان ذخیره شدند."
+    override val pnTitleFmt = "پنل YPtun (v%s)"
+    override val pnDescFmt = "کانتینر Docker پنل YPtun را روی VPS دبیان/اوبونتو راه‌اندازی می‌کند. دانلود هسته‌ها برای نسخه %s با ۱ کلیک در دسترس است."
+    override val pnInstalledFmt = "پنل نصب شد (نسخه: %s)."
+    override val pnAdminUrlFmt = "آدرس پنل: %s"
+    override val pnSshTunnelFmt = "تونل SSH (بدون دامنه):\n%s"
+    override val pnCopySsh = "کپی SSH"
+    override val pnOpenPanel = "باز کردن پنل"
+    override val pnVpsHostLabel = "IP یا دامنه VPS"
+    override val pnPanelPort = "پورت پنل"
+    override val pnPanelDomainOpt = "دامنه / URL (اختیاری)"
+    override val pnAccessTitle = "دسترسی به پنل:"
+    override val pnAccessPublic = "با IP / دامنه (0.0.0.0)"
+    override val pnAdminUser = "نام کاربری مدیر"
+    override val pnAdminPass = "رمز عبور مدیر"
+    override val pnInstallBtn = "نصب پنل"
+    override val pnInstallingBtn = "در حال نصب…"
+    override val pnInstallError = "خطای نصب پنل"
+    override val mdnsLbAuto = "تطبیقی"
+    override val mdnsLbLowestLatency = "کمترین تأخیر"
+    override val mdnsLbRoundRobin = "چرخشی"
+    override val mdnsLbWeighted = "وزن‌دار"
+    override val mdnsResolversTitle = "DNS-resolverها"
+    override val mdnsModeAuto = "خودکار (Smart Pool)"
+    override val mdnsModeCustom = "سفارشی / DoT / DoH"
+    override val mdnsResolversFieldLabel = "DNS-resolverها (UDP / TCP / DoT / DoH)"
+    override val mdnsResolversFieldHint = "با کاما یا خط جدید جدا کنید. از IP، CIDR، tcp://، dot://، https:// و auto پشتیبانی می‌شود."
+    override val mdnsSmartPoolTitle = "Smart Pool روی لیست"
+    override val mdnsSmartPoolReqHint = "به‌صورت خودکار فعال است: برای DoT / DoH / TCP و «auto» لازم است."
+    override val mdnsSmartPoolOptHint = "مسیر تونل را بررسی و از rate-limit جلوگیری می‌کند (برای IP مستقیم VPS خاموش کنید)."
+    override val mdnsAutoActiveTitle = "انتخاب خودکار resolverها فعال است (auto)"
+    override val mdnsAutoActiveDescFmt = "Smart Pool تا %s سرور DNS فعال را از کاتالوگ داخلی (~5000+ سرور) انتخاب و آزمایش می‌کند."
+    override val mdnsAutoActiveNote = "مهم: برای «auto» دامنه تونل باید رکورد NS به VPS شما داشته باشد."
+    override val mdnsLbTitle = "توازن بار Smart Pool"
+    override val mdnsPoolSizeTitle = "حداکثر resolverهای فعال در استخر"
+    override val mdnsCountryLabel = "کشور ترجیحی (ISO، اختیاری)"
+    override val mdnsCountryPlaceholder = "RU, DE, NL — یا خالی برای همه"
+    override val vkAccountTitle = "حساب VK"
+    override val vkAccountSubtitle = "ورود VK برای freeturn، qWDTT و Turnable"
+    override val addPasteSubtitle = "لینک‌ها، JSONهای Xray/sing-box، AmneziaWG و OpenVPN .ovpn"
     override val visitSubscriptionPage = "مشاهده صفحه اشتراک"
     override val sshAuthUseKey = "ورود با کلید SSH"
     override val sshPasswordLabel = "رمز SSH"
@@ -3765,6 +4297,139 @@ object ZhStrings : Strings {
     override val simpleModeRuNoAds = "俄罗斯无广告"
     override val simpleModeRuWithAds = "俄罗斯有广告"
     override val simpleModeServersTitle = "服务器"
+    override val freeServersAvailableFmt = "可用服务器数量：%d"
+    override val reorderDone = "完成"
+    override val reorderButton = "排序"
+    override val zapretTitle = "Zapret（DPI 绕过）"
+    override val zapretSubtitleExists = "位置已创建（最多允许 1 个）"
+    override val zapretSubtitleFree = "无需服务器的免费本地 DPI 绕过（1 个位置）"
+    override val zapretSubtitleFreeShort = "无需服务器的免费本地 DPI 绕过"
+    override val zapretCreatedSnackbar = "已创建 Zapret (DPI) 位置"
+    override val ownVlessDesc = "自建 VLESS 服务器：粘贴链接或手动填写"
+    override val ownHysteria2Desc = "自建 Hysteria 2 服务器 (QUIC)：粘贴链接或手动填写"
+    override val ownSstpDesc = "自建 SSTP 服务器：粘贴链接或手动填写"
+    override val ownNaiveDesc = "自建 Naïve 服务器 (HTTPS/QUIC)：粘贴链接或手动填写"
+    override val panelSectionTitle = "YPtun 面板"
+    override val panelInstallTitle = "安装 YPtun 面板"
+    override val panelInstallSubtitle = "在自己的 VPS 上部署用于管理服务器和节点的 Web 面板"
+    override val lockedVkAutoCallHint = "登录 VK 后将自动创建通话（此栏可留空）。"
+    override val lockedVkTeamsOptionalHint = "VK Teams 可选（留空或填写备用链接）。"
+    override val lockedVkAutoCreateLabel = "自动创建 VK 通话（已登录时）"
+    override val lockedVkAuthModeTitle = "VK 认证模式 (qWDTT)"
+    override val lockedAuthAuto = "自动"
+    override val lockedAuthAccount = "VK 账号"
+    override val lockedAuthAnonymous = "匿名"
+    override val lockedRawModeLabel = "Raw 模式（无 WireGuard 的 SOCKS5）"
+    override val lockedVideoObfsLabel = "视频混淆（默认音频）"
+    override val lockedTurnTcpLabel = "通过 TCP 使用 TURN（而非 UDP）"
+    override val lockedAutoCaptchaLabel = "自动识别 VK 验证码"
+    override val lockedTurnStreamsLabel = "TURN 流数（0 = 自动）"
+    override val serverRestart = "重启"
+    override val serverUninstallVps = "从 VPS 卸载"
+    override val serverClose = "关闭"
+    override val serverCancel = "取消"
+    override val newYearThemeTitle = "新年主题"
+    override val newYearThemeOn = "已开启（12月26日–1月14日）"
+    override val newYearThemeOff = "已关闭"
+    override val ofInstallTitle = "自动安装 OpenFlux 出口节点"
+    override val ofInstallDescFmt = "通过 SSH 连接 VPS，下载 OpenFlux 并作为 systemd 服务启动出口节点（%s）。"
+    override val ofVpsHostLabel = "VPS IP/主机"
+    override val ofSshLoginLabel = "SSH 用户名"
+    override val ofSshPortLabel = "端口"
+    override val ofDirectPortSuffix = "VPS 端口"
+    override val ofCupsRoomsSuffix = "房间（留空 = 自动创建）"
+    override val ofLinksSuffix = "链接（每行一个）"
+    override val ofSecretAutoHint = "加密密钥 (AES-256-GCM) 将自动生成并填入该位置。"
+    override val ofMaxTokenLabel = "出口节点 MAX 令牌"
+    override val ofMaxTokenHint = "供客户端呼叫的独立账号，仅保存在 VPS 上。"
+    override val ofMailruLinksLabel = "Mail.ru 链接（一个或多个）"
+    override val ofCupsRoomsLabel = "cups.online 房间（留空 = 在 VPS 创建）"
+    override val ofTelemostLinksLabel = "Telemost 链接（一个或多个）"
+    override val ofYandexDocLinksLabel = "Yandex 文档链接（一个或多个）"
+    override val ofCupsPlaceholder = "留空以自动创建\n或粘贴已有列表 / 链接"
+    override val ofCupsSupportHint = "留空时节点会在 interview.cups.online 自动创建所选数量的房间并写入该位置。"
+    override val ofMultiLinksSupportHint = "可每行填写多个链接，节点与客户端会自动合并为多房间以提升速度。"
+    override val ofCupsCountTitle = "cups.online 房间数量（多房间）"
+    override val ofCupsCustomCountFmt = "自定义房间数（%s）"
+    override val ofNodeModeTitle = "节点工作模式"
+    override val ofNodeModeL3 = "L3（高速，3 倍速度）"
+    override val ofNodeModeL4 = "L4（兼容）"
+    override val ofNodeModeL3Hint = "L3 包模式（CAP_NET_RAW + 仅针对节点 IP 的 RST 规则）远快于 L4，推荐用于多传输。"
+    override val ofNodeModeL4Hint = "L4 流模式（gVisor）无需 iptables/原始套接字，但吞吐量较低。"
+    override val ofInstallError = "安装失败"
+    override val ofDone = "完成"
+    override val ofRunning = "正在安装…"
+    override val ofInstallOrUpdate = "安装 / 更新"
+    override val edManualSetupFmt = "%s — 手动配置"
+    override val edServerAddress = "服务器地址"
+    override val edPort = "端口"
+    override val edUsername = "用户名"
+    override val edPassword = "密码"
+    override val edPasswordAuth = "密码 (auth)"
+    override val edSniDefaultHost = "默认与服务器地址相同"
+    override val edAlpnComma = "ALPN（逗号分隔）"
+    override val edPortHopping = "端口跳跃 (mport / ports)"
+    override val edPortHoppingPlaceholder = "例如：443,5000-6000"
+    override val edObfsType = "混淆类型 (obfs)"
+    override val edObfsPlaceholder = "salamander、gecko 或留空"
+    override val edObfsPassword = "混淆密码"
+    override val edMinPacketSize = "最小包大小 (minPacketSize)"
+    override val edMaxPacketSize = "最大包大小 (maxPacketSize)"
+    override val edUpMbps = "上传速率 (Mbps)"
+    override val edDownMbps = "下载速率 (Mbps)"
+    override val edAutoZero = "0 = 自动"
+    override val edAllowInsecureTitle = "允许不安全 TLS"
+    override val edAllowInsecureSubtitle = "allowInsecure — 跳过服务器证书验证"
+    override val edTransport = "传输协议"
+    override val edSecurity = "安全"
+    override val edNaiveQuicSubtitle = "使用 naive+quic:// 代替 naive+https://"
+    override val olcInstallTitle = "在 VPS 上安装 olcRTC"
+    override val olcInstallDescFmt = "通过 SSH 连接 VPS，为每个房间启动一个 olcRTC 进程（%s）。加密密钥将在服务器上生成并写入位置。"
+    override val olcServiceLabel = "服务"
+    override val olcTransportLabel = "传输"
+    override val olcJitsiInstance = "Jitsi 实例"
+    override val olcRoomsLabelFmt = "房间（每行一个，最多 %s 个）"
+    override val olcServerDns = "服务器 DNS"
+    override val olcAppliedNote = "\n房间和密钥已写入位置。"
+    override val pnTitleFmt = "YPtun 面板 (v%s)"
+    override val pnDescFmt = "在 Debian/Ubuntu VPS 上部署 YPtun 面板 Docker 容器，可在面板中一键下载对应客户端版本 %s 的核心。"
+    override val pnInstalledFmt = "面板已安装（分支/标签：%s）。"
+    override val pnAdminUrlFmt = "管理地址：%s"
+    override val pnSshTunnelFmt = "SSH 隧道（无域名时）：\n%s"
+    override val pnCopySsh = "复制 SSH"
+    override val pnOpenPanel = "打开面板"
+    override val pnVpsHostLabel = "VPS IP 或域名"
+    override val pnPanelPort = "面板端口"
+    override val pnPanelDomainOpt = "域名 / URL（可选）"
+    override val pnAccessTitle = "面板访问方式："
+    override val pnAccessPublic = "通过 IP / 域名 (0.0.0.0)"
+    override val pnAdminUser = "管理员账号"
+    override val pnAdminPass = "管理员密码"
+    override val pnInstallBtn = "安装面板"
+    override val pnInstallingBtn = "正在安装…"
+    override val pnInstallError = "面板安装失败"
+    override val mdnsLbAuto = "自适应"
+    override val mdnsLbLowestLatency = "最低延迟"
+    override val mdnsLbRoundRobin = "轮询"
+    override val mdnsLbWeighted = "加权"
+    override val mdnsResolversTitle = "DNS 解析器"
+    override val mdnsModeAuto = "自动 (Smart Pool)"
+    override val mdnsModeCustom = "自定义 / DoT / DoH"
+    override val mdnsResolversFieldLabel = "DNS 解析器 (UDP / TCP / DoT / DoH)"
+    override val mdnsResolversFieldHint = "用逗号或换行分隔，支持 IP、CIDR (192.168.1.0/30)、tcp://、dot://、https:// 和 auto。"
+    override val mdnsSmartPoolTitle = "在列表上启用 Smart Pool"
+    override val mdnsSmartPoolReqHint = "已自动开启：DoT / DoH / TCP 及 \"auto\" 模式需要此项。"
+    override val mdnsSmartPoolOptHint = "检测隧道连通性并防止限速（使用 VPS 直连 IP 时请关闭）。"
+    override val mdnsAutoActiveTitle = "自动解析器发现已启用 (auto)"
+    override val mdnsAutoActiveDescFmt = "Smart Pool 从内置目录（~5000+ 服务器）中最多挑选 %s 个可用 DNS，逐一验证隧道连通性并记住最快的服务器。"
+    override val mdnsAutoActiveNote = "注意：\"auto\" 模式需要隧道域名配置指向你 VPS 的 NS 记录。若为直连 IP 模式，请切换至“自定义 / DoT / DoH”并关闭 Smart Pool。"
+    override val mdnsLbTitle = "Smart Pool 负载均衡"
+    override val mdnsPoolSizeTitle = "池中最大活跃解析器数"
+    override val mdnsCountryLabel = "优先国家/地区（ISO，可选）"
+    override val mdnsCountryPlaceholder = "RU, DE, NL — 留空表示不限"
+    override val vkAccountTitle = "VK 账号"
+    override val vkAccountSubtitle = "用于 freeturn、qWDTT 和 Turnable 的 VK 登录"
+    override val addPasteSubtitle = "链接、Xray/sing-box JSON、AmneziaWG 和 OpenVPN .ovpn"
     override val visitSubscriptionPage = "打开订阅页面"
     override val sshAuthUseKey = "使用 SSH 密钥登录"
     override val sshPasswordLabel = "SSH 密码"

@@ -111,10 +111,8 @@ fun LockedLocationNotice(
                         supportingText = {
                             Text(
                                 when {
-                                    canAutoCall && autoCreateCall ->
-                                        "Если выполнен вход в VK, звонок создастся автоматически (поле можно оставить пустым)."
-                                    usesWdtt && authMode == "teams" ->
-                                        "Необязательно для VK Teams (оставьте пустым или укажите ссылку для резервного режима)."
+                                    canAutoCall && autoCreateCall -> s.lockedVkAutoCallHint
+                                    usesWdtt && authMode == "teams" -> s.lockedVkTeamsOptionalHint
                                     else -> s.vkCallLinksSubtitle
                                 }
                             )
@@ -125,7 +123,7 @@ fun LockedLocationNotice(
                 if (canAutoCall) {
                     Spacer(Modifier.height(12.dp))
                     LockedSwitchRow(
-                        label = "Автосоздание звонка VK (при авторизации)",
+                        label = s.lockedVkAutoCreateLabel,
                         checked = autoCreateCall,
                         onCheckedChange = { autoCreateCall = it },
                     )
@@ -133,13 +131,13 @@ fun LockedLocationNotice(
 
                 if (usesWdtt) {
                     Spacer(Modifier.height(16.dp))
-                    Text("Режим авторизации VK (qWDTT)", style = MaterialTheme.typography.titleSmall)
+                    Text(s.lockedVkAuthModeTitle, style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(8.dp))
                     val authModes = listOf(
-                        "" to "Авто",
+                        "" to s.lockedAuthAuto,
                         "teams" to "VK Teams",
-                        "account" to "Аккаунт VK",
-                        "anonymous" to "Анонимно",
+                        "account" to s.lockedAuthAccount,
+                        "anonymous" to s.lockedAuthAnonymous,
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -155,24 +153,24 @@ fun LockedLocationNotice(
                     }
                     Spacer(Modifier.height(8.dp))
                     LockedSwitchRow(
-                        label = "Raw-режим (SOCKS5 без WireGuard)",
+                        label = s.lockedRawModeLabel,
                         checked = rawMode,
                         onCheckedChange = { rawMode = it },
                     )
                     LockedSwitchRow(
-                        label = "Видео-обфускация (по умолчанию аудио)",
+                        label = s.lockedVideoObfsLabel,
                         checked = obfsVideo,
                         onCheckedChange = { obfsVideo = it },
                     )
                     LockedSwitchRow(
-                        label = "TURN через TCP (вместо UDP)",
+                        label = s.lockedTurnTcpLabel,
                         checked = turnTcp,
                         onCheckedChange = { turnTcp = it },
                     )
                 } else if (vkturn != null && !usesTurnable && !usesCsqtt) {
                     Spacer(Modifier.height(12.dp))
                     LockedSwitchRow(
-                        label = "Авто-решение капчи VK",
+                        label = s.lockedAutoCaptchaLabel,
                         checked = autoCaptcha,
                         onCheckedChange = { autoCaptcha = it },
                     )
@@ -182,7 +180,7 @@ fun LockedLocationNotice(
                         onValueChange = { v -> streamsText = v.filter { it.isDigit() }.take(3) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("Потоки TURN (0 = авто)") },
+                        label = { Text(s.lockedTurnStreamsLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                 }

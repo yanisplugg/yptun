@@ -344,7 +344,7 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
         }
     }
 }
-// Initial value and increment amount for handles.
+// Initial value and increment amount for handles. 
 // These ensure that Kotlin-generated handles always have the lowest bit set
 private const val UNIFFI_HANDLEMAP_INITIAL = 1.toLong()
 private const val UNIFFI_HANDLEMAP_DELTA = 2.toLong()
@@ -354,7 +354,7 @@ private const val UNIFFI_HANDLEMAP_DELTA = 2.toLong()
 // This is used pass an opaque 64-bit handle representing a foreign object to the Rust code.
 internal class UniffiHandleMap<T: Any> {
     private val map = ConcurrentHashMap<Long, T>()
-    // Start
+    // Start 
     private val counter = java.util.concurrent.atomic.AtomicLong(UNIFFI_HANDLEMAP_INITIAL)
 
     val size: Int
@@ -697,6 +697,20 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_yptun_ffi_checksum_func_adblock_cosmetic_style_tag(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_adblock_inject_cosmetic_html(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_adblock_is_blocked_host(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_adblock_is_exempt_host(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_adblock_is_ip_literal(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_adblock_parse_tls_sni(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_adblock_should_block_url(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_func_android_can_reconnect_in_place(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_android_olcrtc_dns(
@@ -724,6 +738,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_yptun_ffi_checksum_func_android_tunnel_plan(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_android_vkturn_streams(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_compose_share_link(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_delta_parse_manifest(
     ): Int
@@ -787,9 +803,51 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_warp_plain_wireguard(
     ): Int
+    external fun uniffi_yptun_ffi_checksum_func_build_singbox_config_json(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_build_xray_config_json(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_prepare_raw_xray_json(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_bypass(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_enable_http_edits(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_looks_like_ours(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_registry_key(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_restore_edits(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_http_proxy_port_for(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_ping_is_ip_literal(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_ping_tcp(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_ping_tcp_batch(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_func_plan_check_supported(
     ): Int
+    external fun uniffi_yptun_ffi_checksum_func_plan_choose_core_json(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_plan_forces_singbox(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_plan_singbox_blocks_quic(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_func_plan_topology(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_decode_base64_chunk(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_decrypt_line(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_decrypt_lines(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_maybe_base64_decode(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_to_link_text(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_sub_to_links(
     ): Int
     external fun uniffi_yptun_ffi_checksum_method_androidvpnruntime_next_retry_delay_ms(
     ): Int
@@ -808,6 +866,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_yptun_ffi_checksum_method_androidvpnruntime_reset_tun_health(
     ): Int
     external fun uniffi_yptun_ffi_checksum_method_androidvpnruntime_speed_tick(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_method_rusthttpproxybridge_local_port(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_method_rusthttpproxybridge_start(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_method_rusthttpproxybridge_stop(
     ): Int
     external fun uniffi_yptun_ffi_checksum_method_logbuffer_drain(
     ): Int
@@ -847,6 +911,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_yptun_ffi_checksum_constructor_androidvpnruntime_new(
     ): Int
+    external fun uniffi_yptun_ffi_checksum_constructor_rusthttpproxybridge_new(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_constructor_logbuffer_new(
     ): Int
     external fun uniffi_yptun_ffi_checksum_constructor_coresession_new(
@@ -854,203 +920,273 @@ internal object IntegrityCheckingUniffiLib {
     external fun ffi_yptun_ffi_uniffi_contract_version(
     ): Int
 
-
+        
 }
 
 internal object UniffiLib {
-
+    
     // The Cleaner for the whole library
     internal val CLEANER: UniffiCleaner by lazy {
         UniffiCleaner.create()
     }
-
+    
 
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "yptun_ffi"))
         uniffiCallbackInterfaceLogSink.register(this)
-
+        
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_yptun_ffi_fn_clone_androidvpnruntime(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_clone_androidvpnruntime(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_yptun_ffi_fn_free_androidvpnruntime(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_free_androidvpnruntime(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_constructor_androidvpnruntime_new(`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_constructor_androidvpnruntime_new(`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_next_retry_delay_ms(`ptr`: Long,`baseDelayMs`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_next_retry_delay_ms(`ptr`: Long,`baseDelayMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_observe_rtc_line(`ptr`: Long,`line`: RustBuffer.ByValue,`nowMs`: Long,`statusConnected`: Byte,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_observe_rtc_line(`ptr`: Long,`line`: RustBuffer.ByValue,`nowMs`: Long,`statusConnected`: Byte,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_observe_tun_stats(`ptr`: Long,`stats`: RustBuffer.ByValue,`coreRunning`: Byte,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_observe_tun_stats(`ptr`: Long,`stats`: RustBuffer.ByValue,`coreRunning`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_recovery(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_recovery(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_retry(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_retry(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_rtc(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_rtc(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_speed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_speed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_tun_health(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_tun_health(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_speed_tick(`ptr`: Long,`stats`: RustBuffer.ByValue,`intervalMs`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_androidvpnruntime_speed_tick(`ptr`: Long,`stats`: RustBuffer.ByValue,`intervalMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_clone_logbuffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_clone_rusthttpproxybridge(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_yptun_ffi_fn_free_logbuffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_free_rusthttpproxybridge(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_constructor_logbuffer_new(`capacity`: Int,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_constructor_rusthttpproxybridge_new(`listenHost`: RustBuffer.ByValue,`listenPort`: Short,`socksHost`: RustBuffer.ByValue,`socksPort`: Short,`socksUsername`: RustBuffer.ByValue,`socksPassword`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_yptun_ffi_fn_method_logbuffer_drain(`ptr`: Long,`max`: Int,uniffi_out_err: UniffiRustCallStatus,
-    ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_method_logbuffer_flush_to(`ptr`: Long,`sink`: Long,`max`: Int,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_rusthttpproxybridge_local_port(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_yptun_ffi_fn_method_logbuffer_is_empty(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_rusthttpproxybridge_start(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_method_logbuffer_len(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
-    ): Int
-    external fun uniffi_yptun_ffi_fn_method_logbuffer_push(`ptr`: Long,`line`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_rusthttpproxybridge_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_logbuffer_push_all(`ptr`: Long,`lines`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
-    ): Unit
-    external fun uniffi_yptun_ffi_fn_clone_logsink(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_clone_logbuffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_yptun_ffi_fn_free_logsink(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_free_logbuffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_yptun_ffi_fn_constructor_logbuffer_new(`capacity`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_yptun_ffi_fn_method_logbuffer_drain(`ptr`: Long,`max`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_method_logbuffer_flush_to(`ptr`: Long,`sink`: Long,`max`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_yptun_ffi_fn_method_logbuffer_is_empty(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_method_logbuffer_len(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_yptun_ffi_fn_method_logbuffer_push(`ptr`: Long,`line`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_yptun_ffi_fn_method_logbuffer_push_all(`ptr`: Long,`lines`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_yptun_ffi_fn_clone_logsink(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_yptun_ffi_fn_free_logsink(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_yptun_ffi_fn_init_callback_vtable_logsink(`vtable`: UniffiVTableCallbackInterfaceLogSink,
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_logsink_on_logs(`ptr`: Long,`lines`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_logsink_on_logs(`ptr`: Long,`lines`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_clone_coresession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_clone_coresession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_yptun_ffi_fn_free_coresession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_free_coresession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_constructor_coresession_new(uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_constructor_coresession_new(uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_yptun_ffi_fn_method_coresession_any_needs_geo_files(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_any_needs_geo_files(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_method_coresession_build_singbox_config(`ptr`: Long,`profileJson`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_build_singbox_config(`ptr`: Long,`profileJson`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_method_coresession_build_xray_config(`ptr`: Long,`profileJson`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_build_xray_config(`ptr`: Long,`profileJson`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_method_coresession_global_core(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_global_core(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_method_coresession_prepare_raw_xray(`ptr`: Long,`rawConfigJson`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_prepare_raw_xray(`ptr`: Long,`rawConfigJson`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_method_coresession_resolve_routing_profile(`ptr`: Long,`locationProfileId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_resolve_routing_profile(`ptr`: Long,`locationProfileId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_method_coresession_resolved_core(`ptr`: Long,`locationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_resolved_core(`ptr`: Long,`locationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_method_coresession_set_global_core(`ptr`: Long,`core`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_set_global_core(`ptr`: Long,`core`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_coresession_set_routing(`ptr`: Long,`routingJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_set_routing(`ptr`: Long,`routingJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_coresession_set_routing_profiles(`ptr`: Long,`profilesJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_set_routing_profiles(`ptr`: Long,`profilesJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_method_coresession_set_traffic(`ptr`: Long,`trafficJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_method_coresession_set_traffic(`ptr`: Long,`trafficJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_func_android_can_reconnect_in_place(`mode`: RustBuffer.ByValue,`runtime`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_adblock_cosmetic_style_tag(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_adblock_inject_cosmetic_html(`body`: RustBuffer.ByValue,`contentEncoding`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_adblock_is_blocked_host(`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_func_android_olcrtc_dns(`upstreamAddress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
-    ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_partition_vk_links(`vkLinks`: RustBuffer.ByValue,`servers`: Int,uniffi_out_err: UniffiRustCallStatus,
-    ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_port_plan(`socksPort`: Int,uniffi_out_err: UniffiRustCallStatus,
-    ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_prepare_start(`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
-    ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_should_restart(`status`: RustBuffer.ByValue,`runtime`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_adblock_is_exempt_host(`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_func_android_split_tunnel_plan(`mode`: RustBuffer.ByValue,`ownPackage`: RustBuffer.ByValue,`proxyPackages`: RustBuffer.ByValue,`bypassPackages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_adblock_is_ip_literal(`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_adblock_parse_tls_sni(`record`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_status_effects(`status`: RustBuffer.ByValue,`connectedSinceMs`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_adblock_should_block_url(`host`: RustBuffer.ByValue,`pathAndQuery`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_android_can_reconnect_in_place(`mode`: RustBuffer.ByValue,`runtime`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_android_olcrtc_dns(`upstreamAddress`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_tproxy_apply_script(`uid`: Int,`tproxyPort`: Int,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_android_partition_vk_links(`vkLinks`: RustBuffer.ByValue,`servers`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_tproxy_failure(`executionError`: RustBuffer.ByValue,`output`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_android_port_plan(`socksPort`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_tproxy_teardown_script(uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_android_prepare_start(`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_tun2socks_yaml(`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_android_should_restart(`status`: RustBuffer.ByValue,`runtime`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_android_split_tunnel_plan(`mode`: RustBuffer.ByValue,`ownPackage`: RustBuffer.ByValue,`proxyPackages`: RustBuffer.ByValue,`bypassPackages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_tunnel_plan(`mtu`: Int,`bypassLan`: Byte,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_android_status_effects(`status`: RustBuffer.ByValue,`connectedSinceMs`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_android_vkturn_streams(`vkLinks`: RustBuffer.ByValue,`requestedStreams`: Int,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_android_tproxy_apply_script(`uid`: Int,`tproxyPort`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_android_tproxy_failure(`executionError`: RustBuffer.ByValue,`output`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_android_tproxy_teardown_script(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_android_tun2socks_yaml(`options`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_android_tunnel_plan(`mtu`: Int,`bypassLan`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_android_vkturn_streams(`vkLinks`: RustBuffer.ByValue,`requestedStreams`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_yptun_ffi_fn_func_delta_parse_manifest(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_compose_share_link(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_i18n_catalog(`languageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_delta_parse_manifest(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_i18n_effective_language(`languageId`: RustBuffer.ByValue,`systemLanguageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_i18n_catalog(`languageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_i18n_format(`languageId`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_i18n_effective_language(`languageId`: RustBuffer.ByValue,`systemLanguageId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_i18n_language_ids(uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_i18n_format(`languageId`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_i18n_text(`languageId`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_i18n_language_ids(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_is_official_signing_sha256(`sha256`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_i18n_text(`languageId`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_is_official_signing_sha256(`sha256`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_func_is_routing_link(`link`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_is_routing_link(`link`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_func_location_info(`locationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_location_info(`locationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_location_normalized(`locationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_location_normalized(`locationJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_location_resolved_core(`locationJson`: RustBuffer.ByValue,`global`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_location_resolved_core(`locationJson`: RustBuffer.ByValue,`global`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_looks_like_amneziawg(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_looks_like_amneziawg(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_func_looks_like_routing_profile(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_looks_like_routing_profile(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_func_looks_like_trust_tunnel(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_looks_like_trust_tunnel(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    external fun uniffi_yptun_ffi_fn_func_normalize_provider(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_normalize_provider(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_parse_amneziawg(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_parse_amneziawg(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_parse_routing_profile(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_parse_routing_profile(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_parse_share_link(`uri`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_parse_share_link(`uri`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_parse_subscription(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_parse_subscription(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_parse_trust_tunnel(`uri`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_parse_trust_tunnel(`uri`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_profile_info(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_profile_info(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_provider_display_name(`provider`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_provider_display_name(`provider`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_routing_profile_asns(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_routing_profile_asns(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_routing_profile_happ_link(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_routing_profile_happ_link(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_sha256_hex(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_sha256_hex(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_supported_transports_for_provider(`provider`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_supported_transports_for_provider(`provider`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_transport_display_name(`transport`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_transport_display_name(`transport`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_warp_endpoint(`ini`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_warp_endpoint(`ini`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_warp_engine_ini(`ini`: RustBuffer.ByValue,`awg`: Byte,`initPackets`: Byte,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_warp_engine_ini(`ini`: RustBuffer.ByValue,`awg`: Byte,`initPackets`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_warp_parse_ini(`ini`: RustBuffer.ByValue,`tag`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_warp_parse_ini(`ini`: RustBuffer.ByValue,`tag`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_warp_plain_wireguard(`ini`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_warp_plain_wireguard(`ini`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_yptun_ffi_fn_func_plan_check_supported(`locationJson`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_build_singbox_config_json(`profileJson`: RustBuffer.ByValue,`optionsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_build_xray_config_json(`profileJson`: RustBuffer.ByValue,`optionsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_prepare_raw_xray_json(`rawConfigJson`: RustBuffer.ByValue,`optionsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_bypass(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_enable_http_edits(`hostPort`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_looks_like_ours(`state`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_registry_key(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_restore_edits(`state`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_http_proxy_port_for(`socksPort`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_yptun_ffi_fn_func_ping_is_ip_literal(`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_ping_tcp(`host`: RustBuffer.ByValue,`port`: Short,`timeoutMs`: Int,`attempts`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_ping_tcp_batch(`targets`: RustBuffer.ByValue,`timeoutMs`: Int,`attempts`: Int,`maxParallelism`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_plan_check_supported(`locationJson`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_yptun_ffi_fn_func_plan_topology(`locationJson`: RustBuffer.ByValue,`socksPort`: Int,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_plan_choose_core_json(`locationJson`: RustBuffer.ByValue,`profileJson`: RustBuffer.ByValue,`secondProfileJson`: RustBuffer.ByValue,`routingProfileJson`: RustBuffer.ByValue,`trafficJson`: RustBuffer.ByValue,`globalCore`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,`geoAvailable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun ffi_yptun_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_plan_forces_singbox(`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_plan_singbox_blocks_quic(`profileJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_plan_topology(`locationJson`: RustBuffer.ByValue,`socksPort`: Int,`platform`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun ffi_yptun_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_sub_decode_base64_chunk(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun ffi_yptun_ffi_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    external fun uniffi_yptun_ffi_fn_func_sub_decrypt_line(`line`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_decrypt_lines(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_maybe_base64_decode(`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_to_link_text(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_sub_to_links(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun ffi_yptun_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun ffi_yptun_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun ffi_yptun_ffi_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun ffi_yptun_ffi_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_yptun_ffi_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1058,7 +1194,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_u8(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun ffi_yptun_ffi_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1066,7 +1202,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_i8(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun ffi_yptun_ffi_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1074,7 +1210,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_u16(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun ffi_yptun_ffi_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1082,7 +1218,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_i16(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Short
     external fun ffi_yptun_ffi_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1090,7 +1226,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_u32(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun ffi_yptun_ffi_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1098,7 +1234,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_i32(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun ffi_yptun_ffi_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1106,7 +1242,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_u64(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun ffi_yptun_ffi_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1114,7 +1250,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_i64(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun ffi_yptun_ffi_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1122,7 +1258,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_f32(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Float
     external fun ffi_yptun_ffi_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1130,7 +1266,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_f64(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Double
     external fun ffi_yptun_ffi_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1138,7 +1274,7 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_rust_buffer(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_yptun_ffi_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
     ): Unit
@@ -1146,10 +1282,10 @@ internal object UniffiLib {
     ): Unit
     external fun ffi_yptun_ffi_rust_future_free_void(`handle`: Long,
     ): Unit
-    external fun ffi_yptun_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+    external fun ffi_yptun_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
 
-
+        
 }
 
 private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
@@ -1163,6 +1299,27 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_yptun_ffi_checksum_func_adblock_cosmetic_style_tag() and 0xFFFF) != 4203) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_adblock_inject_cosmetic_html() and 0xFFFF) != 46477) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_adblock_is_blocked_host() and 0xFFFF) != 15468) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_adblock_is_exempt_host() and 0xFFFF) != 25857) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_adblock_is_ip_literal() and 0xFFFF) != 56170) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_adblock_parse_tls_sni() and 0xFFFF) != 13680) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_adblock_should_block_url() and 0xFFFF) != 52630) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_yptun_ffi_checksum_func_android_can_reconnect_in_place() and 0xFFFF) != 43168) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1203,6 +1360,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_android_vkturn_streams() and 0xFFFF) != 33978) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_compose_share_link() and 0xFFFF) != 57200) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_delta_parse_manifest() and 0xFFFF) != 2045) {
@@ -1298,10 +1458,73 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_yptun_ffi_checksum_func_warp_plain_wireguard() and 0xFFFF) != 40393) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_yptun_ffi_checksum_func_build_singbox_config_json() and 0xFFFF) != 39699) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_build_xray_config_json() and 0xFFFF) != 34417) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_prepare_raw_xray_json() and 0xFFFF) != 10892) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_bypass() and 0xFFFF) != 53157) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_enable_http_edits() and 0xFFFF) != 57459) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_looks_like_ours() and 0xFFFF) != 42137) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_registry_key() and 0xFFFF) != 56235) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_restore_edits() and 0xFFFF) != 61052) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_http_proxy_port_for() and 0xFFFF) != 55661) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_ping_is_ip_literal() and 0xFFFF) != 40469) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_ping_tcp() and 0xFFFF) != 13964) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_ping_tcp_batch() and 0xFFFF) != 13800) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_yptun_ffi_checksum_func_plan_check_supported() and 0xFFFF) != 20973) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_yptun_ffi_checksum_func_plan_choose_core_json() and 0xFFFF) != 21232) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_plan_forces_singbox() and 0xFFFF) != 12092) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_plan_singbox_blocks_quic() and 0xFFFF) != 3580) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_yptun_ffi_checksum_func_plan_topology() and 0xFFFF) != 56488) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_decode_base64_chunk() and 0xFFFF) != 63018) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_decrypt_line() and 0xFFFF) != 28740) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_decrypt_lines() and 0xFFFF) != 59385) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_maybe_base64_decode() and 0xFFFF) != 5283) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_to_link_text() and 0xFFFF) != 26282) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_sub_to_links() and 0xFFFF) != 26902) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_method_androidvpnruntime_next_retry_delay_ms() and 0xFFFF) != 64234) {
@@ -1329,6 +1552,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_method_androidvpnruntime_speed_tick() and 0xFFFF) != 50142) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_method_rusthttpproxybridge_local_port() and 0xFFFF) != 13020) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_method_rusthttpproxybridge_start() and 0xFFFF) != 18343) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_method_rusthttpproxybridge_stop() and 0xFFFF) != 63132) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_method_logbuffer_drain() and 0xFFFF) != 19431) {
@@ -1386,6 +1618,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_constructor_androidvpnruntime_new() and 0xFFFF) != 50594) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_constructor_rusthttpproxybridge_new() and 0xFFFF) != 33680) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_constructor_logbuffer_new() and 0xFFFF) != 42960) {
@@ -1469,7 +1704,7 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
         }
     }
 
-/**
+/** 
  * Placeholder object used to signal that we're constructing an interface with a FFI handle.
  *
  * This is the first argument for interface constructors that input a raw handle. It exists is that
@@ -1480,7 +1715,7 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
  * */
 object UniffiWithHandle
 
-/**
+/** 
  * Used to instantiate an interface without an actual pointer, for fakes in tests, mostly.
  *
  * @suppress
@@ -1580,6 +1815,33 @@ private class JavaLangRefCleanable(
     val cleanable: java.lang.ref.Cleaner.Cleanable
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
+    }
 }
 
 /**
@@ -1873,25 +2135,25 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
  * Small, stateful part of the service. Kotlin owns scheduling and feeds log/stat samples here.
  */
 public interface AndroidVpnRuntimeInterface {
-
+    
     fun `nextRetryDelayMs`(`baseDelayMs`: kotlin.ULong): kotlin.ULong
-
+    
     fun `observeRtcLine`(`line`: kotlin.String, `nowMs`: kotlin.ULong, `statusConnected`: kotlin.Boolean, `mode`: AndroidMode): AndroidRecovery?
-
+    
     fun `observeTunStats`(`stats`: AndroidTunStats?, `coreRunning`: kotlin.Boolean): kotlin.Boolean
-
+    
     fun `resetRecovery`(`nowMs`: kotlin.ULong)
-
+    
     fun `resetRetry`()
-
+    
     fun `resetRtc`(`nowMs`: kotlin.ULong)
-
+    
     fun `resetSpeed`()
-
+    
     fun `resetTunHealth`()
-
+    
     fun `speedTick`(`stats`: AndroidTunStats?, `intervalMs`: kotlin.ULong): AndroidSpeed?
-
+    
     companion object
 }
 
@@ -1923,11 +2185,11 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
         this.cleanable = null
     }
     constructor(`nowMs`: kotlin.ULong) :
-        this(UniffiWithHandle,
+        this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_constructor_androidvpnruntime_new(
-
-
+    
+        
         FfiConverterULong.lower(`nowMs`),_status)
 }
     )
@@ -2014,13 +2276,13 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_next_retry_delay_ms(
         it,
-
+        
         FfiConverterULong.lower(`baseDelayMs`),_status)
 }
     }
     )
     }
-
+    
 
     override fun `observeRtcLine`(`line`: kotlin.String, `nowMs`: kotlin.ULong, `statusConnected`: kotlin.Boolean, `mode`: AndroidMode): AndroidRecovery? {
             return FfiConverterOptionalTypeAndroidRecovery.lift(
@@ -2028,7 +2290,7 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_observe_rtc_line(
         it,
-
+        
         FfiConverterString.lower(`line`),
         FfiConverterULong.lower(`nowMs`),
         FfiConverterBoolean.lower(`statusConnected`),
@@ -2037,7 +2299,7 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
     }
     )
     }
-
+    
 
     override fun `observeTunStats`(`stats`: AndroidTunStats?, `coreRunning`: kotlin.Boolean): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -2045,30 +2307,30 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_observe_tun_stats(
         it,
-
+        
         FfiConverterOptionalTypeAndroidTunStats.lower(`stats`),
         FfiConverterBoolean.lower(`coreRunning`),_status)
 }
     }
     )
     }
-
+    
 
     override fun `resetRecovery`(`nowMs`: kotlin.ULong)
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_recovery(
         it,
-
+        
         FfiConverterULong.lower(`nowMs`),_status)
 }
     }
-
-
+    
+    
 
     override fun `resetRetry`()
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_retry(
@@ -2076,24 +2338,24 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
         _status)
 }
     }
-
-
+    
+    
 
     override fun `resetRtc`(`nowMs`: kotlin.ULong)
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_rtc(
         it,
-
+        
         FfiConverterULong.lower(`nowMs`),_status)
 }
     }
-
-
+    
+    
 
     override fun `resetSpeed`()
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_speed(
@@ -2101,11 +2363,11 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
         _status)
 }
     }
-
-
+    
+    
 
     override fun `resetTunHealth`()
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_reset_tun_health(
@@ -2113,8 +2375,8 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
         _status)
 }
     }
-
-
+    
+    
 
     override fun `speedTick`(`stats`: AndroidTunStats?, `intervalMs`: kotlin.ULong): AndroidSpeed? {
             return FfiConverterOptionalTypeAndroidSpeed.lift(
@@ -2122,27 +2384,27 @@ open class AndroidVpnRuntime: Disposable, AutoCloseable, AndroidVpnRuntimeInterf
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_androidvpnruntime_speed_tick(
         it,
-
+        
         FfiConverterOptionalTypeAndroidTunStats.lower(`stats`),
         FfiConverterULong.lower(`intervalMs`),_status)
 }
     }
     )
     }
+    
+
+    
+
+    
 
 
-
-
-
-
-
-
-
+    
+    
     /**
      * @suppress
      */
     companion object
-
+    
 }
 
 
@@ -2266,35 +2528,35 @@ public object FfiConverterTypeAndroidVpnRuntime: FfiConverter<AndroidVpnRuntime,
 
 
 public interface CoreSessionInterface {
-
+    
     fun `anyNeedsGeoFiles`(): kotlin.Boolean
-
+    
     fun `buildSingboxConfig`(`profileJson`: kotlin.String, `options`: InboundOptions): kotlin.String
-
+    
     fun `buildXrayConfig`(`profileJson`: kotlin.String, `options`: InboundOptions): kotlin.String
-
+    
     fun `globalCore`(): CoreKind
-
+    
     /**
      * A user's own Xray JSON made runnable (only the SOCKS inbound is rewritten).
      */
     fun `prepareRawXray`(`rawConfigJson`: kotlin.String, `options`: InboundOptions): kotlin.String
-
+    
     /**
      * RoutingProfile JSON in effect for a location (None = no profile).
      */
     fun `resolveRoutingProfile`(`locationProfileId`: kotlin.String?): kotlin.String?
-
+    
     fun `resolvedCore`(`locationJson`: kotlin.String): CoreKind
-
+    
     fun `setGlobalCore`(`core`: CoreKind)
-
+    
     fun `setRouting`(`routingJson`: kotlin.String)
-
+    
     fun `setRoutingProfiles`(`profilesJson`: kotlin.String)
-
+    
     fun `setTraffic`(`trafficJson`: kotlin.String)
-
+    
     companion object
 }
 
@@ -2323,10 +2585,10 @@ open class CoreSession: Disposable, AutoCloseable, CoreSessionInterface
         this.cleanable = null
     }
     constructor() :
-        this(UniffiWithHandle,
+        this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_constructor_coresession_new(
-
+    
         _status)
 }
     )
@@ -2418,39 +2680,39 @@ open class CoreSession: Disposable, AutoCloseable, CoreSessionInterface
     }
     )
     }
+    
 
-
-
+    
     @Throws(FfiException::class)override fun `buildSingboxConfig`(`profileJson`: kotlin.String, `options`: InboundOptions): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_build_singbox_config(
         it,
-
+        
         FfiConverterString.lower(`profileJson`),
         FfiConverterTypeInboundOptions.lower(`options`),_status)
 }
     }
     )
     }
+    
 
-
-
+    
     @Throws(FfiException::class)override fun `buildXrayConfig`(`profileJson`: kotlin.String, `options`: InboundOptions): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_build_xray_config(
         it,
-
+        
         FfiConverterString.lower(`profileJson`),
         FfiConverterTypeInboundOptions.lower(`options`),_status)
 }
     }
     )
     }
-
+    
 
     override fun `globalCore`(): CoreKind {
             return FfiConverterTypeCoreKind.lift(
@@ -2463,9 +2725,9 @@ open class CoreSession: Disposable, AutoCloseable, CoreSessionInterface
     }
     )
     }
+    
 
-
-
+    
     /**
      * A user's own Xray JSON made runnable (only the SOCKS inbound is rewritten).
      */override fun `prepareRawXray`(`rawConfigJson`: kotlin.String, `options`: InboundOptions): kotlin.String {
@@ -2474,16 +2736,16 @@ open class CoreSession: Disposable, AutoCloseable, CoreSessionInterface
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_prepare_raw_xray(
         it,
-
+        
         FfiConverterString.lower(`rawConfigJson`),
         FfiConverterTypeInboundOptions.lower(`options`),_status)
 }
     }
     )
     }
+    
 
-
-
+    
     /**
      * RoutingProfile JSON in effect for a location (None = no profile).
      */
@@ -2493,96 +2755,96 @@ open class CoreSession: Disposable, AutoCloseable, CoreSessionInterface
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_resolve_routing_profile(
         it,
-
+        
         FfiConverterOptionalString.lower(`locationProfileId`),_status)
 }
     }
     )
     }
+    
 
-
-
+    
     @Throws(FfiException::class)override fun `resolvedCore`(`locationJson`: kotlin.String): CoreKind {
             return FfiConverterTypeCoreKind.lift(
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_resolved_core(
         it,
-
+        
         FfiConverterString.lower(`locationJson`),_status)
 }
     }
     )
     }
-
+    
 
     override fun `setGlobalCore`(`core`: CoreKind)
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_set_global_core(
         it,
-
+        
         FfiConverterTypeCoreKind.lower(`core`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     @Throws(FfiException::class)override fun `setRouting`(`routingJson`: kotlin.String)
-        =
+        = 
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_set_routing(
         it,
-
+        
         FfiConverterString.lower(`routingJson`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     @Throws(FfiException::class)override fun `setRoutingProfiles`(`profilesJson`: kotlin.String)
-        =
+        = 
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_set_routing_profiles(
         it,
-
+        
         FfiConverterString.lower(`profilesJson`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     @Throws(FfiException::class)override fun `setTraffic`(`trafficJson`: kotlin.String)
-        =
+        = 
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_coresession_set_traffic(
         it,
-
+        
         FfiConverterString.lower(`trafficJson`),_status)
 }
     }
+    
+    
+
+    
+
+    
 
 
-
-
-
-
-
-
-
-
+    
+    
     /**
      * @suppress
      */
     companion object
-
+    
 }
 
 
@@ -2709,26 +2971,26 @@ public object FfiConverterTypeCoreSession: FfiConverter<CoreSession, Long> {
  * Bounded ring of log lines (oldest dropped first).
  */
 public interface LogBufferInterface {
-
+    
     /**
      * Takes up to max oldest lines (0 = all).
      */
     fun `drain`(`max`: kotlin.UInt): LogBatch
-
+    
     /**
      * Drains up to max lines (0 = all) into the sink in one call; returns how many were sent.
      * The lock is released before the sink runs.
      */
     fun `flushTo`(`sink`: LogSink, `max`: kotlin.UInt): kotlin.UInt
-
+    
     fun `isEmpty`(): kotlin.Boolean
-
+    
     fun `len`(): kotlin.UInt
-
+    
     fun `push`(`line`: kotlin.String)
-
+    
     fun `pushAll`(`lines`: List<kotlin.String>)
-
+    
     companion object
 }
 
@@ -2760,11 +3022,11 @@ open class LogBuffer: Disposable, AutoCloseable, LogBufferInterface
         this.cleanable = null
     }
     constructor(`capacity`: kotlin.UInt) :
-        this(UniffiWithHandle,
+        this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_constructor_logbuffer_new(
-
-
+    
+        
         FfiConverterUInt.lower(`capacity`),_status)
 }
     )
@@ -2845,7 +3107,7 @@ open class LogBuffer: Disposable, AutoCloseable, LogBufferInterface
         }
     }
 
-
+    
     /**
      * Takes up to max oldest lines (0 = all).
      */override fun `drain`(`max`: kotlin.UInt): LogBatch {
@@ -2854,15 +3116,15 @@ open class LogBuffer: Disposable, AutoCloseable, LogBufferInterface
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_logbuffer_drain(
         it,
-
+        
         FfiConverterUInt.lower(`max`),_status)
 }
     }
     )
     }
+    
 
-
-
+    
     /**
      * Drains up to max lines (0 = all) into the sink in one call; returns how many were sent.
      * The lock is released before the sink runs.
@@ -2872,14 +3134,14 @@ open class LogBuffer: Disposable, AutoCloseable, LogBufferInterface
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_logbuffer_flush_to(
         it,
-
+        
         FfiConverterTypeLogSink.lower(`sink`),
         FfiConverterUInt.lower(`max`),_status)
 }
     }
     )
     }
-
+    
 
     override fun `isEmpty`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -2892,7 +3154,7 @@ open class LogBuffer: Disposable, AutoCloseable, LogBufferInterface
     }
     )
     }
-
+    
 
     override fun `len`(): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -2905,46 +3167,46 @@ open class LogBuffer: Disposable, AutoCloseable, LogBufferInterface
     }
     )
     }
-
+    
 
     override fun `push`(`line`: kotlin.String)
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_logbuffer_push(
         it,
-
+        
         FfiConverterString.lower(`line`),_status)
 }
     }
-
-
+    
+    
 
     override fun `pushAll`(`lines`: List<kotlin.String>)
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_logbuffer_push_all(
         it,
-
+        
         FfiConverterSequenceString.lower(`lines`),_status)
 }
     }
+    
+    
+
+    
+
+    
 
 
-
-
-
-
-
-
-
-
+    
+    
     /**
      * @suppress
      */
     companion object
-
+    
 }
 
 
@@ -3071,9 +3333,9 @@ public object FfiConverterTypeLogBuffer: FfiConverter<LogBuffer, Long> {
  * Implemented by the app (Kotlin/Swift) to receive log batches.
  */
 public interface LogSink {
-
+    
     fun `onLogs`(`lines`: List<kotlin.String>)
-
+    
     companion object
 }
 
@@ -3182,30 +3444,30 @@ open class LogSinkImpl: Disposable, AutoCloseable, LogSink
     }
 
     override fun `onLogs`(`lines`: List<kotlin.String>)
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_method_logsink_on_logs(
         it,
-
+        
         FfiConverterSequenceString.lower(`lines`),_status)
 }
     }
+    
+    
+
+    
+
+    
 
 
-
-
-
-
-
-
-
-
+    
+    
     /**
      * @suppress
      */
     companion object
-
+    
 }
 
 
@@ -3289,18 +3551,369 @@ public object FfiConverterTypeLogSink: FfiConverter<LogSink, Long> {
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Local HTTP/HTTPS proxy forwarding to an upstream SOCKS5 listener (e.g. sing-box / xray).
+ */
+public interface RustHttpProxyBridgeInterface {
+    
+    /**
+     * The bound TCP port while running (0 when stopped).
+     */
+    fun `localPort`(): kotlin.UShort
+    
+    fun `start`(): kotlin.Boolean
+    
+    fun `stop`()
+    
+    companion object
+}
+
+/**
+ * Local HTTP/HTTPS proxy forwarding to an upstream SOCKS5 listener (e.g. sing-box / xray).
+ */
+open class RustHttpProxyBridge: Disposable, AutoCloseable, RustHttpProxyBridgeInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`listenHost`: kotlin.String, `listenPort`: kotlin.UShort, `socksHost`: kotlin.String, `socksPort`: kotlin.UShort, `socksUsername`: kotlin.String, `socksPassword`: kotlin.String) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_constructor_rusthttpproxybridge_new(
+    
+        
+        FfiConverterString.lower(`listenHost`),
+        FfiConverterUShort.lower(`listenPort`),
+        FfiConverterString.lower(`socksHost`),
+        FfiConverterUShort.lower(`socksPort`),
+        FfiConverterString.lower(`socksUsername`),
+        FfiConverterString.lower(`socksPassword`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_yptun_ffi_fn_free_rusthttpproxybridge(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_yptun_ffi_fn_clone_rusthttpproxybridge(handle, status)
+        }
+    }
+
+    
+    /**
+     * The bound TCP port while running (0 when stopped).
+     */override fun `localPort`(): kotlin.UShort {
+            return FfiConverterUShort.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_method_rusthttpproxybridge_local_port(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `start`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_method_rusthttpproxybridge_start(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `stop`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_method_rusthttpproxybridge_stop(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRustHttpProxyBridge: FfiConverter<RustHttpProxyBridge, Long> {
+    override fun lower(value: RustHttpProxyBridge): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): RustHttpProxyBridge {
+        return RustHttpProxyBridge(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): RustHttpProxyBridge {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: RustHttpProxyBridge) = 8UL
+
+    override fun write(value: RustHttpProxyBridge, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+
+/**
+ * Result of injecting cosmetic CSS into an HTML response body.
+ */
+data class AdblockInjectedHtml (
+    var `body`: kotlin.ByteArray
+    , 
+    var `decompressed`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAdblockInjectedHtml: FfiConverterRustBuffer<AdblockInjectedHtml> {
+    override fun read(buf: ByteBuffer): AdblockInjectedHtml {
+        return AdblockInjectedHtml(
+            FfiConverterByteArray.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AdblockInjectedHtml) = (
+            FfiConverterByteArray.allocationSize(value.`body`) +
+            FfiConverterBoolean.allocationSize(value.`decompressed`)
+    )
+
+    override fun write(value: AdblockInjectedHtml, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`body`, buf)
+            FfiConverterBoolean.write(value.`decompressed`, buf)
+    }
+}
+
+
 
 data class AndroidIpPrefix (
     var `address`: kotlin.String
-    ,
+    , 
     var `prefix`: kotlin.Int
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3330,27 +3943,27 @@ public object FfiConverterTypeAndroidIpPrefix: FfiConverterRustBuffer<AndroidIpP
 
 data class AndroidPortConfig (
     var `socks`: kotlin.Int
-    ,
+    , 
     var `chainOlcrtc`: kotlin.Int
-    ,
+    , 
     var `amneziawg`: kotlin.Int
-    ,
+    , 
     var `warpRelay`: kotlin.Int
-    ,
+    , 
     var `tproxy`: kotlin.Int
-    ,
+    , 
     var `httpProxy`: kotlin.Int
-    ,
+    , 
     var `trustTunnel`: kotlin.Int
-    ,
+    , 
     var `singBoxFront`: kotlin.Int
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3398,15 +4011,15 @@ public object FfiConverterTypeAndroidPortConfig: FfiConverterRustBuffer<AndroidP
 
 data class AndroidRecovery (
     var `reason`: kotlin.String
-    ,
+    , 
     var `fullRestart`: kotlin.Boolean
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3436,25 +4049,25 @@ public object FfiConverterTypeAndroidRecovery: FfiConverterRustBuffer<AndroidRec
 
 data class AndroidRuntimeSnapshot (
     var `vpnInterface`: kotlin.Boolean
-    ,
+    , 
     var `tun2socksThread`: kotlin.Boolean
-    ,
+    , 
     var `tun2socksAlive`: kotlin.Boolean
-    ,
+    , 
     var `socksProxy`: kotlin.Boolean
-    ,
+    , 
     var `coreRunning`: kotlin.Boolean
-    ,
+    , 
     var `startupJobActive`: kotlin.Boolean
-    ,
+    , 
     var `cleanupJobActive`: kotlin.Boolean
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3499,15 +4112,15 @@ public object FfiConverterTypeAndroidRuntimeSnapshot: FfiConverterRustBuffer<And
 
 data class AndroidSpeed (
     var `downBytesPerSec`: kotlin.Long
-    ,
+    , 
     var `upBytesPerSec`: kotlin.Long
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3537,17 +4150,17 @@ public object FfiConverterTypeAndroidSpeed: FfiConverterRustBuffer<AndroidSpeed>
 
 data class AndroidSplitPlan (
     var `allowedPackages`: List<kotlin.String>
-    ,
+    , 
     var `disallowedPackages`: List<kotlin.String>
-    ,
+    , 
     var `requireOneAllowed`: kotlin.Boolean
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3580,27 +4193,27 @@ public object FfiConverterTypeAndroidSplitPlan: FfiConverterRustBuffer<AndroidSp
 
 data class AndroidStartConfig (
     var `connectionMode`: AndroidMode
-    ,
+    , 
     var `socksListenHost`: kotlin.String
-    ,
+    , 
     var `socksListenPort`: kotlin.Int
-    ,
+    , 
     var `socksUsername`: kotlin.String
-    ,
+    , 
     var `socksPassword`: kotlin.String
-    ,
+    , 
     var `splitTunnelMode`: AndroidSplitMode
-    ,
+    , 
     var `splitTunnelProxyApps`: List<kotlin.String>
-    ,
+    , 
     var `splitTunnelBypassApps`: List<kotlin.String>
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3648,17 +4261,17 @@ public object FfiConverterTypeAndroidStartConfig: FfiConverterRustBuffer<Android
 
 data class AndroidStatusEffect (
     var `connected`: kotlin.Boolean
-    ,
+    , 
     var `connectedSinceMs`: kotlin.ULong
-    ,
+    , 
     var `resetSpeed`: kotlin.Boolean
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3691,25 +4304,25 @@ public object FfiConverterTypeAndroidStatusEffect: FfiConverterRustBuffer<Androi
 
 data class AndroidTun2SocksConfig (
     var `mtu`: kotlin.Int
-    ,
+    , 
     var `dropIpv6`: kotlin.Boolean
-    ,
+    , 
     var `socksListenHost`: kotlin.String
-    ,
+    , 
     var `socksListenPort`: kotlin.Int
-    ,
+    , 
     var `socksUsername`: kotlin.String
-    ,
+    , 
     var `socksPassword`: kotlin.String
-    ,
+    , 
     var `engine`: AndroidBridgeEngine
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3754,19 +4367,19 @@ public object FfiConverterTypeAndroidTun2SocksConfig: FfiConverterRustBuffer<And
 
 data class AndroidTunStats (
     var `txPackets`: kotlin.Long
-    ,
+    , 
     var `txBytes`: kotlin.Long
-    ,
+    , 
     var `rxPackets`: kotlin.Long
-    ,
+    , 
     var `rxBytes`: kotlin.Long
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3802,23 +4415,23 @@ public object FfiConverterTypeAndroidTunStats: FfiConverterRustBuffer<AndroidTun
 
 data class AndroidTunnelConfig (
     var `sessionName`: kotlin.String
-    ,
+    , 
     var `blocking`: kotlin.Boolean
-    ,
+    , 
     var `mtu`: kotlin.Int
-    ,
+    , 
     var `addresses`: List<AndroidIpPrefix>
-    ,
+    , 
     var `dnsServers`: List<kotlin.String>
-    ,
+    , 
     var `routes`: List<AndroidIpPrefix>
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3858,46 +4471,84 @@ public object FfiConverterTypeAndroidTunnelConfig: FfiConverterRustBuffer<Androi
 
 
 
+data class CoreChoiceResult (
+    var `core`: CoreKind
+    , 
+    var `logLine`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCoreChoiceResult: FfiConverterRustBuffer<CoreChoiceResult> {
+    override fun read(buf: ByteBuffer): CoreChoiceResult {
+        return CoreChoiceResult(
+            FfiConverterTypeCoreKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CoreChoiceResult) = (
+            FfiConverterTypeCoreKind.allocationSize(value.`core`) +
+            FfiConverterOptionalString.allocationSize(value.`logLine`)
+    )
+
+    override fun write(value: CoreChoiceResult, buf: ByteBuffer) {
+            FfiConverterTypeCoreKind.write(value.`core`, buf)
+            FfiConverterOptionalString.write(value.`logLine`, buf)
+    }
+}
+
+
+
 /**
  * Per-start inbound/runtime options. Everything else comes from the session settings;
  * fields not listed keep the core defaults.
  */
 data class InboundOptions (
     var `listenHost`: kotlin.String
-    ,
+    , 
     var `listenPort`: kotlin.Int
-    ,
+    , 
     var `socksUsername`: kotlin.String
-    ,
+    , 
     var `socksPassword`: kotlin.String
-    ,
+    , 
     var `logLevel`: kotlin.String
-    ,
+    , 
     /**
      * The location's routing profile id (None = the global one).
      */
     var `routingProfileId`: kotlin.String?
-    ,
+    , 
     var `tunMode`: kotlin.Boolean
-    ,
+    , 
     var `hijackDns`: kotlin.Boolean
-    ,
+    , 
     var `autoDetectInterface`: kotlin.Boolean
-    ,
+    , 
     var `mixedInbound`: kotlin.Boolean
-    ,
+    , 
     var `blockQuic`: kotlin.Boolean
-    ,
+    , 
     var `logFilePath`: kotlin.String?
-    ,
+    , 
     var `cacheFilePath`: kotlin.String?
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3960,27 +4611,27 @@ public object FfiConverterTypeInboundOptions: FfiConverterRustBuffer<InboundOpti
 
 data class LocationInfo (
     var `displayName`: kotlin.String
-    ,
+    , 
     var `providerName`: kotlin.String
-    ,
+    , 
     var `transportName`: kotlin.String
-    ,
+    , 
     var `complete`: kotlin.Boolean
-    ,
+    , 
     var `storable`: kotlin.Boolean
-    ,
+    , 
     var `requiresXray`: kotlin.Boolean
-    ,
+    , 
     var `needsVkLink`: kotlin.Boolean
-    ,
+    , 
     var `usesMultiRoom`: kotlin.Boolean
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -4028,18 +4679,18 @@ public object FfiConverterTypeLocationInfo: FfiConverterRustBuffer<LocationInfo>
 
 data class LogBatch (
     var `lines`: List<kotlin.String>
-    ,
+    , 
     /**
      * Oldest lines dropped because the buffer was full, since the previous drain.
      */
     var `dropped`: kotlin.ULong
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -4072,17 +4723,17 @@ public object FfiConverterTypeLogBatch: FfiConverterRustBuffer<LogBatch> {
  */
 data class PlanStep (
     var `kind`: StepKind
-    ,
+    , 
     var `port`: kotlin.Int
-    ,
+    , 
     var `upstreamPort`: kotlin.Int?
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -4115,25 +4766,25 @@ public object FfiConverterTypePlanStep: FfiConverterRustBuffer<PlanStep> {
 
 data class PlanTopology (
     var `socksPort`: kotlin.Int
-    ,
+    , 
     /**
      * Start order.
      */
     var `steps`: List<PlanStep>
-    ,
+    , 
     /**
      * Reverse start order.
      */
     var `stopOrder`: List<PlanStep>
-    ,
+    , 
     var `usesProxyCore`: kotlin.Boolean
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -4169,19 +4820,19 @@ public object FfiConverterTypePlanTopology: FfiConverterRustBuffer<PlanTopology>
 
 data class ProfileInfo (
     var `displayName`: kotlin.String
-    ,
+    , 
     var `displayServer`: kotlin.String
-    ,
+    , 
     var `complete`: kotlin.Boolean
-    ,
+    , 
     var `requiresXray`: kotlin.Boolean
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -4215,17 +4866,99 @@ public object FfiConverterTypeProfileInfo: FfiConverterRustBuffer<ProfileInfo> {
 
 
 
+/**
+ * Decrypted subscription text + whether any `yptun-enc://` line was present.
+ */
+data class SubDecrypted (
+    var `text`: kotlin.String
+    , 
+    var `encrypted`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSubDecrypted: FfiConverterRustBuffer<SubDecrypted> {
+    override fun read(buf: ByteBuffer): SubDecrypted {
+        return SubDecrypted(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SubDecrypted) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterBoolean.allocationSize(value.`encrypted`)
+    )
+
+    override fun write(value: SubDecrypted, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterBoolean.write(value.`encrypted`, buf)
+    }
+}
+
+
+
+/**
+ * One host:port target for [`ping_tcp_batch`].
+ */
+data class TcpPingTarget (
+    var `host`: kotlin.String
+    , 
+    var `port`: kotlin.UShort
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTcpPingTarget: FfiConverterRustBuffer<TcpPingTarget> {
+    override fun read(buf: ByteBuffer): TcpPingTarget {
+        return TcpPingTarget(
+            FfiConverterString.read(buf),
+            FfiConverterUShort.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TcpPingTarget) = (
+            FfiConverterString.allocationSize(value.`host`) +
+            FfiConverterUShort.allocationSize(value.`port`)
+    )
+
+    override fun write(value: TcpPingTarget, buf: ByteBuffer) {
+            FfiConverterString.write(value.`host`, buf)
+            FfiConverterUShort.write(value.`port`, buf)
+    }
+}
+
+
+
 data class WarpEndpoint (
     var `host`: kotlin.String
-    ,
+    , 
     var `port`: kotlin.Int
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -4253,15 +4986,111 @@ public object FfiConverterTypeWarpEndpoint: FfiConverterRustBuffer<WarpEndpoint>
 
 
 
+data class WinProxyState (
+    var `proxyEnable`: kotlin.String?
+    , 
+    var `proxyServer`: kotlin.String?
+    , 
+    var `proxyOverride`: kotlin.String?
+    , 
+    var `autoConfigUrl`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWinProxyState: FfiConverterRustBuffer<WinProxyState> {
+    override fun read(buf: ByteBuffer): WinProxyState {
+        return WinProxyState(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WinProxyState) = (
+            FfiConverterOptionalString.allocationSize(value.`proxyEnable`) +
+            FfiConverterOptionalString.allocationSize(value.`proxyServer`) +
+            FfiConverterOptionalString.allocationSize(value.`proxyOverride`) +
+            FfiConverterOptionalString.allocationSize(value.`autoConfigUrl`)
+    )
+
+    override fun write(value: WinProxyState, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`proxyEnable`, buf)
+            FfiConverterOptionalString.write(value.`proxyServer`, buf)
+            FfiConverterOptionalString.write(value.`proxyOverride`, buf)
+            FfiConverterOptionalString.write(value.`autoConfigUrl`, buf)
+    }
+}
+
+
+
+data class WinRegistryEdit (
+    var `kind`: WinRegistryEditKind
+    , 
+    var `name`: kotlin.String
+    , 
+    var `stringValue`: kotlin.String?
+    , 
+    var `dwordValue`: kotlin.Int?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWinRegistryEdit: FfiConverterRustBuffer<WinRegistryEdit> {
+    override fun read(buf: ByteBuffer): WinRegistryEdit {
+        return WinRegistryEdit(
+            FfiConverterTypeWinRegistryEditKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WinRegistryEdit) = (
+            FfiConverterTypeWinRegistryEditKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`stringValue`) +
+            FfiConverterOptionalInt.allocationSize(value.`dwordValue`)
+    )
+
+    override fun write(value: WinRegistryEdit, buf: ByteBuffer) {
+            FfiConverterTypeWinRegistryEditKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`stringValue`, buf)
+            FfiConverterOptionalInt.write(value.`dwordValue`, buf)
+    }
+}
+
+
+
 
 enum class AndroidBridgeEngine {
-
+    
     STEALTH,
     MASTER_DNS,
     OPEN_FLUX,
     OTHER;
 
-
+    
 
 
     companion object
@@ -4291,12 +5120,12 @@ public object FfiConverterTypeAndroidBridgeEngine: FfiConverterRustBuffer<Androi
 
 
 enum class AndroidMode {
-
+    
     TUN,
     PROXY,
     TPROXY;
 
-
+    
 
 
     companion object
@@ -4326,12 +5155,12 @@ public object FfiConverterTypeAndroidMode: FfiConverterRustBuffer<AndroidMode> {
 
 
 enum class AndroidSplitMode {
-
+    
     ALL_APPS,
     PROXY_SELECTED,
     BYPASS_SELECTED;
 
-
+    
 
 
     companion object
@@ -4361,7 +5190,7 @@ public object FfiConverterTypeAndroidSplitMode: FfiConverterRustBuffer<AndroidSp
 
 
 enum class AndroidStatusKind {
-
+    
     CONNECTED,
     CONNECTING,
     RECONNECTING,
@@ -4369,7 +5198,7 @@ enum class AndroidStatusKind {
     DISCONNECTED,
     ERROR;
 
-
+    
 
 
     companion object
@@ -4402,12 +5231,12 @@ public object FfiConverterTypeAndroidStatusKind: FfiConverterRustBuffer<AndroidS
  */
 
 enum class CoreKind {
-
+    
     AUTO,
     SING_BOX,
     XRAY;
 
-
+    
 
 
     companion object
@@ -4441,22 +5270,22 @@ public object FfiConverterTypeCoreKind: FfiConverterRustBuffer<CoreKind> {
  * Errors returned to the app (Kotlin: FfiException.Json / Invalid / Unsupported).
  */
 sealed class FfiException(message: String): kotlin.Exception(message) {
-
+        
     /**
      * A JSON argument did not match the expected model.
      */
         class Json(message: String) : FfiException(message)
-
+        
     /**
      * The input parsed but the core rejected it.
      */
         class Invalid(message: String) : FfiException(message)
-
+        
     /**
      * The location cannot run on this platform.
      */
         class Unsupported(message: String) : FfiException(message)
-
+        
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<FfiException> {
         override fun lift(error_buf: RustBuffer.ByValue): FfiException = FfiConverterTypeFfiError.lift(error_buf)
@@ -4468,14 +5297,14 @@ sealed class FfiException(message: String): kotlin.Exception(message) {
  */
 public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
     override fun read(buf: ByteBuffer): FfiException {
-
+        
             return when(buf.getInt()) {
             1 -> FfiException.Json(FfiConverterString.read(buf))
             2 -> FfiException.Invalid(FfiConverterString.read(buf))
             3 -> FfiException.Unsupported(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
-
+        
     }
 
     override fun allocationSize(value: FfiException): ULong {
@@ -4505,7 +5334,7 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
 
 
 enum class StepKind {
-
+    
     OLC_RTC,
     AMNEZIA_WG,
     TRUST_TUNNEL,
@@ -4513,9 +5342,10 @@ enum class StepKind {
     MASTER_DNS,
     OPEN_FLUX,
     SNOLC,
+    ZAPRET,
     PROXY_CORE;
 
-
+    
 
 
     companion object
@@ -4545,13 +5375,13 @@ public object FfiConverterTypeStepKind: FfiConverterRustBuffer<StepKind> {
 
 
 enum class TargetPlatform {
-
+    
     ANDROID,
     IOS,
     MAC_OS,
     DESKTOP;
 
-
+    
 
 
     companion object
@@ -4571,6 +5401,41 @@ public object FfiConverterTypeTargetPlatform: FfiConverterRustBuffer<TargetPlatf
     override fun allocationSize(value: TargetPlatform) = 4UL
 
     override fun write(value: TargetPlatform, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class WinRegistryEditKind {
+    
+    SET_STRING,
+    SET_DWORD,
+    DELETE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWinRegistryEditKind: FfiConverterRustBuffer<WinRegistryEditKind> {
+    override fun read(buf: ByteBuffer) = try {
+        WinRegistryEditKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: WinRegistryEditKind) = 4UL
+
+    override fun write(value: WinRegistryEditKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -4615,6 +5480,38 @@ public object FfiConverterOptionalInt: FfiConverterRustBuffer<kotlin.Int?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -4637,6 +5534,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeAdblockInjectedHtml: FfiConverterRustBuffer<AdblockInjectedHtml?> {
+    override fun read(buf: ByteBuffer): AdblockInjectedHtml? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeAdblockInjectedHtml.read(buf)
+    }
+
+    override fun allocationSize(value: AdblockInjectedHtml?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeAdblockInjectedHtml.allocationSize(value)
+        }
+    }
+
+    override fun write(value: AdblockInjectedHtml?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeAdblockInjectedHtml.write(value, buf)
         }
     }
 }
@@ -4827,6 +5756,90 @@ public object FfiConverterSequenceTypePlanStep: FfiConverterRustBuffer<List<Plan
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeTcpPingTarget: FfiConverterRustBuffer<List<TcpPingTarget>> {
+    override fun read(buf: ByteBuffer): List<TcpPingTarget> {
+        val len = buf.getInt()
+        return List<TcpPingTarget>(len) {
+            FfiConverterTypeTcpPingTarget.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TcpPingTarget>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTcpPingTarget.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TcpPingTarget>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTcpPingTarget.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWinRegistryEdit: FfiConverterRustBuffer<List<WinRegistryEdit>> {
+    override fun read(buf: ByteBuffer): List<WinRegistryEdit> {
+        val len = buf.getInt()
+        return List<WinRegistryEdit>(len) {
+            FfiConverterTypeWinRegistryEdit.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WinRegistryEdit>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWinRegistryEdit.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WinRegistryEdit>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWinRegistryEdit.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceOptionalLong: FfiConverterRustBuffer<List<kotlin.Long?>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Long?> {
+        val len = buf.getInt()
+        return List<kotlin.Long?>(len) {
+            FfiConverterOptionalLong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Long?>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterOptionalLong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Long?>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterOptionalLong.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
         val len = buf.getInt()
@@ -4858,29 +5871,107 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             FfiConverterString.write(v, buf)
         }
     }
-} fun `androidCanReconnectInPlace`(`mode`: AndroidMode, `runtime`: AndroidRuntimeSnapshot): kotlin.Boolean {
+} fun `adblockCosmeticStyleTag`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_adblock_cosmetic_style_tag(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `adblockInjectCosmeticHtml`(`body`: kotlin.ByteArray, `contentEncoding`: kotlin.String): AdblockInjectedHtml? {
+            return FfiConverterOptionalTypeAdblockInjectedHtml.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_adblock_inject_cosmetic_html(
+    
+        
+        FfiConverterByteArray.lower(`body`),
+        FfiConverterString.lower(`contentEncoding`),_status)
+}
+    )
+    }
+    
+ fun `adblockIsBlockedHost`(`host`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_adblock_is_blocked_host(
+    
+        
+        FfiConverterString.lower(`host`),_status)
+}
+    )
+    }
+    
+ fun `adblockIsExemptHost`(`host`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_adblock_is_exempt_host(
+    
+        
+        FfiConverterString.lower(`host`),_status)
+}
+    )
+    }
+    
+ fun `adblockIsIpLiteral`(`host`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_adblock_is_ip_literal(
+    
+        
+        FfiConverterString.lower(`host`),_status)
+}
+    )
+    }
+    
+ fun `adblockParseTlsSni`(`record`: kotlin.ByteArray): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_adblock_parse_tls_sni(
+    
+        
+        FfiConverterByteArray.lower(`record`),_status)
+}
+    )
+    }
+    
+ fun `adblockShouldBlockUrl`(`host`: kotlin.String, `pathAndQuery`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_adblock_should_block_url(
+    
+        
+        FfiConverterString.lower(`host`),
+        FfiConverterString.lower(`pathAndQuery`),_status)
+}
+    )
+    }
+    
+ fun `androidCanReconnectInPlace`(`mode`: AndroidMode, `runtime`: AndroidRuntimeSnapshot): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_can_reconnect_in_place(
-
-
+    
+        
         FfiConverterTypeAndroidMode.lower(`mode`),
         FfiConverterTypeAndroidRuntimeSnapshot.lower(`runtime`),_status)
 }
     )
     }
-
+    
  fun `androidOlcrtcDns`(`upstreamAddress`: kotlin.String?): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_olcrtc_dns(
-
-
+    
+        
         FfiConverterOptionalString.lower(`upstreamAddress`),_status)
 }
     )
     }
-
+    
 
         /**
          * One newline-joined link group per freeturn server (nested sequences are avoided in generated APIs).
@@ -4888,56 +5979,56 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterSequenceString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_partition_vk_links(
-
-
+    
+        
         FfiConverterString.lower(`vkLinks`),
         FfiConverterUInt.lower(`servers`),_status)
 }
     )
     }
-
+    
  fun `androidPortPlan`(`socksPort`: kotlin.Int): AndroidPortConfig {
             return FfiConverterTypeAndroidPortConfig.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_port_plan(
-
-
+    
+        
         FfiConverterInt.lower(`socksPort`),_status)
 }
     )
     }
-
+    
 
     @Throws(FfiException::class) fun `androidPrepareStart`(`options`: AndroidStartConfig): AndroidStartConfig {
             return FfiConverterTypeAndroidStartConfig.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_prepare_start(
-
-
+    
+        
         FfiConverterTypeAndroidStartConfig.lower(`options`),_status)
 }
     )
     }
-
+    
  fun `androidShouldRestart`(`status`: AndroidStatusKind, `runtime`: AndroidRuntimeSnapshot): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_should_restart(
-
-
+    
+        
         FfiConverterTypeAndroidStatusKind.lower(`status`),
         FfiConverterTypeAndroidRuntimeSnapshot.lower(`runtime`),_status)
 }
     )
     }
-
+    
 
     @Throws(FfiException::class) fun `androidSplitTunnelPlan`(`mode`: AndroidSplitMode, `ownPackage`: kotlin.String, `proxyPackages`: List<kotlin.String>, `bypassPackages`: List<kotlin.String>): AndroidSplitPlan {
             return FfiConverterTypeAndroidSplitPlan.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_split_tunnel_plan(
-
-
+    
+        
         FfiConverterTypeAndroidSplitMode.lower(`mode`),
         FfiConverterString.lower(`ownPackage`),
         FfiConverterSequenceString.lower(`proxyPackages`),
@@ -4945,89 +6036,104 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
 }
     )
     }
-
+    
  fun `androidStatusEffects`(`status`: AndroidStatusKind, `connectedSinceMs`: kotlin.ULong, `nowMs`: kotlin.ULong): AndroidStatusEffect {
             return FfiConverterTypeAndroidStatusEffect.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_status_effects(
-
-
+    
+        
         FfiConverterTypeAndroidStatusKind.lower(`status`),
         FfiConverterULong.lower(`connectedSinceMs`),
         FfiConverterULong.lower(`nowMs`),_status)
 }
     )
     }
-
+    
  fun `androidTproxyApplyScript`(`uid`: kotlin.UInt, `tproxyPort`: kotlin.Int): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_tproxy_apply_script(
-
-
+    
+        
         FfiConverterUInt.lower(`uid`),
         FfiConverterInt.lower(`tproxyPort`),_status)
 }
     )
     }
-
+    
  fun `androidTproxyFailure`(`executionError`: kotlin.String?, `output`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_tproxy_failure(
-
-
+    
+        
         FfiConverterOptionalString.lower(`executionError`),
         FfiConverterString.lower(`output`),_status)
 }
     )
     }
-
+    
  fun `androidTproxyTeardownScript`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_tproxy_teardown_script(
-
+    
         _status)
 }
     )
     }
-
+    
  fun `androidTun2socksYaml`(`options`: AndroidTun2SocksConfig): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_tun2socks_yaml(
-
-
+    
+        
         FfiConverterTypeAndroidTun2SocksConfig.lower(`options`),_status)
 }
     )
     }
-
+    
  fun `androidTunnelPlan`(`mtu`: kotlin.Int, `bypassLan`: kotlin.Boolean): AndroidTunnelConfig {
             return FfiConverterTypeAndroidTunnelConfig.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_tunnel_plan(
-
-
+    
+        
         FfiConverterInt.lower(`mtu`),
         FfiConverterBoolean.lower(`bypassLan`),_status)
 }
     )
     }
-
+    
  fun `androidVkturnStreams`(`vkLinks`: kotlin.String, `requestedStreams`: kotlin.Int): kotlin.Int {
             return FfiConverterInt.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_android_vkturn_streams(
-
-
+    
+        
         FfiConverterString.lower(`vkLinks`),
         FfiConverterInt.lower(`requestedStreams`),_status)
 }
     )
     }
+    
 
+        /**
+         * ProxyProfile JSON -> share link (None = cannot be represented as a link).
+         */
+    @Throws(FfiException::class) fun `composeShareLink`(`profileJson`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_compose_share_link(
+    
+        
+        FfiConverterString.lower(`profileJson`),_status)
+}
+    )
+    }
+    
 
         /**
          * Delta-update manifest bytes -> Manifest JSON.
@@ -5036,13 +6142,13 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_delta_parse_manifest(
-
-
+    
+        
         FfiConverterByteArray.lower(`bytes`),_status)
 }
     )
     }
-
+    
 
         /**
          * The whole catalog in one call (load once, look up locally).
@@ -5050,13 +6156,13 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterMapStringString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_i18n_catalog(
-
-
+    
+        
         FfiConverterOptionalString.lower(`languageId`),_status)
 }
     )
     }
-
+    
 
         /**
          * System -> the device language; others stay as they are.
@@ -5064,49 +6170,49 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_i18n_effective_language(
-
-
+    
+        
         FfiConverterOptionalString.lower(`languageId`),
         FfiConverterOptionalString.lower(`systemLanguageId`),_status)
 }
     )
     }
-
+    
  fun `i18nFormat`(`languageId`: kotlin.String?, `key`: kotlin.String, `args`: Map<kotlin.String, kotlin.String>): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_i18n_format(
-
-
+    
+        
         FfiConverterOptionalString.lower(`languageId`),
         FfiConverterString.lower(`key`),
         FfiConverterMapStringString.lower(`args`),_status)
 }
     )
     }
-
+    
  fun `i18nLanguageIds`(): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_i18n_language_ids(
-
+    
         _status)
 }
     )
     }
-
+    
  fun `i18nText`(`languageId`: kotlin.String?, `key`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_i18n_text(
-
-
+    
+        
         FfiConverterOptionalString.lower(`languageId`),
         FfiConverterString.lower(`key`),_status)
 }
     )
     }
-
+    
 
         /**
          * True when the signing-certificate SHA-256 is the official key's.
@@ -5114,24 +6220,24 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_is_official_signing_sha256(
-
-
+    
+        
         FfiConverterOptionalString.lower(`sha256`),_status)
 }
     )
     }
-
+    
  fun `isRoutingLink`(`link`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_is_routing_link(
-
-
+    
+        
         FfiConverterString.lower(`link`),_status)
 }
     )
     }
-
+    
 
         /**
          * Everything the UI checks about a location, in one call.
@@ -5140,94 +6246,94 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterTypeLocationInfo.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_location_info(
-
-
+    
+        
         FfiConverterString.lower(`locationJson`),_status)
 }
     )
     }
-
+    
 
     @Throws(FfiException::class) fun `locationNormalized`(`locationJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_location_normalized(
-
-
+    
+        
         FfiConverterString.lower(`locationJson`),_status)
 }
     )
     }
-
+    
 
     @Throws(FfiException::class) fun `locationResolvedCore`(`locationJson`: kotlin.String, `global`: CoreKind): CoreKind {
             return FfiConverterTypeCoreKind.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_location_resolved_core(
-
-
+    
+        
         FfiConverterString.lower(`locationJson`),
         FfiConverterTypeCoreKind.lower(`global`),_status)
 }
     )
     }
-
+    
  fun `looksLikeAmneziawg`(`text`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_looks_like_amneziawg(
-
-
+    
+        
         FfiConverterString.lower(`text`),_status)
 }
     )
     }
-
+    
  fun `looksLikeRoutingProfile`(`text`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_looks_like_routing_profile(
-
-
+    
+        
         FfiConverterString.lower(`text`),_status)
 }
     )
     }
-
+    
  fun `looksLikeTrustTunnel`(`text`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_looks_like_trust_tunnel(
-
-
+    
+        
         FfiConverterString.lower(`text`),_status)
 }
     )
     }
-
+    
  fun `normalizeProvider`(`value`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_normalize_provider(
-
-
+    
+        
         FfiConverterString.lower(`value`),_status)
 }
     )
     }
-
+    
 
     @Throws(FfiException::class) fun `parseAmneziawg`(`text`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_parse_amneziawg(
-
-
+    
+        
         FfiConverterString.lower(`text`),_status)
 }
     )
     }
-
+    
 
         /**
          * Routing link or JSON -> RoutingProfile JSON (None = not a routing profile).
@@ -5236,13 +6342,13 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterOptionalString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_parse_routing_profile(
-
-
+    
+        
         FfiConverterString.lower(`text`),_status)
 }
     )
     }
-
+    
 
         /**
          * Share link -> ProxyProfile JSON (None = not a supported link).
@@ -5251,13 +6357,13 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterOptionalString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_parse_share_link(
-
-
+    
+        
         FfiConverterString.lower(`uri`),_status)
 }
     )
     }
-
+    
 
         /**
          * Subscription body -> JSON array of ProxyProfile.
@@ -5266,25 +6372,25 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_parse_subscription(
-
-
+    
+        
         FfiConverterString.lower(`body`),_status)
 }
     )
     }
-
+    
 
     @Throws(FfiException::class) fun `parseTrustTunnel`(`uri`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_parse_trust_tunnel(
-
-
+    
+        
         FfiConverterString.lower(`uri`),_status)
 }
     )
     }
-
+    
 
         /**
          * Everything the UI shows about a profile, in one call.
@@ -5293,24 +6399,24 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterTypeProfileInfo.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_profile_info(
-
-
+    
+        
         FfiConverterString.lower(`profileJson`),_status)
 }
     )
     }
-
+    
  fun `providerDisplayName`(`provider`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_provider_display_name(
-
-
+    
+        
         FfiConverterString.lower(`provider`),_status)
 }
     )
     }
-
+    
 
         /**
          * ASNs the profile references (to download their CIDRs).
@@ -5319,131 +6425,402 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
             return FfiConverterSequenceString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_routing_profile_asns(
-
-
+    
+        
         FfiConverterString.lower(`profileJson`),_status)
 }
     )
     }
-
+    
 
     @Throws(FfiException::class) fun `routingProfileHappLink`(`profileJson`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_routing_profile_happ_link(
-
-
+    
+        
         FfiConverterString.lower(`profileJson`),_status)
 }
     )
     }
-
+    
  fun `sha256Hex`(`bytes`: kotlin.ByteArray): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_sha256_hex(
-
-
+    
+        
         FfiConverterByteArray.lower(`bytes`),_status)
 }
     )
     }
-
+    
  fun `supportedTransportsForProvider`(`provider`: kotlin.String): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_supported_transports_for_provider(
-
-
+    
+        
         FfiConverterString.lower(`provider`),_status)
 }
     )
     }
-
+    
  fun `transportDisplayName`(`transport`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_transport_display_name(
-
-
+    
+        
         FfiConverterString.lower(`transport`),_status)
 }
     )
     }
-
+    
  fun `warpEndpoint`(`ini`: kotlin.String): WarpEndpoint {
             return FfiConverterTypeWarpEndpoint.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_warp_endpoint(
-
-
+    
+        
         FfiConverterString.lower(`ini`),_status)
 }
     )
     }
-
+    
  fun `warpEngineIni`(`ini`: kotlin.String, `awg`: kotlin.Boolean, `initPackets`: kotlin.Boolean): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_warp_engine_ini(
-
-
+    
+        
         FfiConverterString.lower(`ini`),
         FfiConverterBoolean.lower(`awg`),
         FfiConverterBoolean.lower(`initPackets`),_status)
 }
     )
     }
-
+    
 
     @Throws(FfiException::class) fun `warpParseIni`(`ini`: kotlin.String, `tag`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_warp_parse_ini(
-
-
+    
+        
         FfiConverterString.lower(`ini`),
         FfiConverterString.lower(`tag`),_status)
 }
     )
     }
-
+    
  fun `warpPlainWireguard`(`ini`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_warp_plain_wireguard(
-
-
+    
+        
         FfiConverterString.lower(`ini`),_status)
 }
     )
     }
+    
 
+        /**
+         * Builds a sing-box JSON config from `ProxyProfile` JSON and `SingBoxOptionsDto` JSON.
+         */
+    @Throws(FfiException::class) fun `buildSingboxConfigJson`(`profileJson`: kotlin.String, `optionsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_build_singbox_config_json(
+    
+        
+        FfiConverterString.lower(`profileJson`),
+        FfiConverterString.lower(`optionsJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Builds an Xray-core JSON config from `ProxyProfile` JSON and `XrayOptionsDto` JSON.
+         */
+    @Throws(FfiException::class) fun `buildXrayConfigJson`(`profileJson`: kotlin.String, `optionsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_build_xray_config_json(
+    
+        
+        FfiConverterString.lower(`profileJson`),
+        FfiConverterString.lower(`optionsJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Prepares a verbatim user Xray-core JSON config from `RawXrayOptionsDto` JSON.
+         */
+    @Throws(FfiException::class) fun `prepareRawXrayJson`(`rawConfigJson`: kotlin.String, `optionsJson`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_prepare_raw_xray_json(
+    
+        
+        FfiConverterString.lower(`rawConfigJson`),
+        FfiConverterString.lower(`optionsJson`),_status)
+}
+    )
+    }
+    
+ fun `winProxyBypass`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_bypass(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `winProxyEnableHttpEdits`(`hostPort`: kotlin.String): List<WinRegistryEdit> {
+            return FfiConverterSequenceTypeWinRegistryEdit.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_enable_http_edits(
+    
+        
+        FfiConverterString.lower(`hostPort`),_status)
+}
+    )
+    }
+    
+ fun `winProxyLooksLikeOurs`(`state`: WinProxyState): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_looks_like_ours(
+    
+        
+        FfiConverterTypeWinProxyState.lower(`state`),_status)
+}
+    )
+    }
+    
+ fun `winProxyRegistryKey`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_registry_key(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `winProxyRestoreEdits`(`state`: WinProxyState): List<WinRegistryEdit> {
+            return FfiConverterSequenceTypeWinRegistryEdit.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_restore_edits(
+    
+        
+        FfiConverterTypeWinProxyState.lower(`state`),_status)
+}
+    )
+    }
+    
+ fun `httpProxyPortFor`(`socksPort`: kotlin.Int): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_http_proxy_port_for(
+    
+        
+        FfiConverterInt.lower(`socksPort`),_status)
+}
+    )
+    }
+    
+ fun `pingIsIpLiteral`(`host`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_ping_is_ip_literal(
+    
+        
+        FfiConverterString.lower(`host`),_status)
+}
+    )
+    }
+    
+ fun `pingTcp`(`host`: kotlin.String, `port`: kotlin.UShort, `timeoutMs`: kotlin.UInt, `attempts`: kotlin.UInt): kotlin.Long? {
+            return FfiConverterOptionalLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_ping_tcp(
+    
+        
+        FfiConverterString.lower(`host`),
+        FfiConverterUShort.lower(`port`),
+        FfiConverterUInt.lower(`timeoutMs`),
+        FfiConverterUInt.lower(`attempts`),_status)
+}
+    )
+    }
+    
+ fun `pingTcpBatch`(`targets`: List<TcpPingTarget>, `timeoutMs`: kotlin.UInt, `attempts`: kotlin.UInt, `maxParallelism`: kotlin.UInt): List<kotlin.Long?> {
+            return FfiConverterSequenceOptionalLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_ping_tcp_batch(
+    
+        
+        FfiConverterSequenceTypeTcpPingTarget.lower(`targets`),
+        FfiConverterUInt.lower(`timeoutMs`),
+        FfiConverterUInt.lower(`attempts`),
+        FfiConverterUInt.lower(`maxParallelism`),_status)
+}
+    )
+    }
+    
 
         /**
          * Ok when the location can run on the platform; Unsupported(message) otherwise.
          */
     @Throws(FfiException::class) fun `planCheckSupported`(`locationJson`: kotlin.String, `platform`: TargetPlatform)
-        =
+        = 
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_plan_check_supported(
-
-
+    
+        
         FfiConverterString.lower(`locationJson`),
         FfiConverterTypeTargetPlatform.lower(`platform`),_status)
 }
+    
+    
 
+        /**
+         * Runs `engine::plan::choose_core` for Android/Desktop controllers.
+         */
+    @Throws(FfiException::class) fun `planChooseCoreJson`(`locationJson`: kotlin.String, `profileJson`: kotlin.String, `secondProfileJson`: kotlin.String?, `routingProfileJson`: kotlin.String?, `trafficJson`: kotlin.String, `globalCore`: CoreKind, `platform`: TargetPlatform, `geoAvailable`: kotlin.Boolean): CoreChoiceResult {
+            return FfiConverterTypeCoreChoiceResult.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_plan_choose_core_json(
+    
+        
+        FfiConverterString.lower(`locationJson`),
+        FfiConverterString.lower(`profileJson`),
+        FfiConverterOptionalString.lower(`secondProfileJson`),
+        FfiConverterOptionalString.lower(`routingProfileJson`),
+        FfiConverterString.lower(`trafficJson`),
+        FfiConverterTypeCoreKind.lower(`globalCore`),
+        FfiConverterTypeTargetPlatform.lower(`platform`),
+        FfiConverterBoolean.lower(`geoAvailable`),_status)
+}
+    )
+    }
+    
 
+        /**
+         * True when the protocol kind always requires sing-box.
+         */ fun `planForcesSingbox`(`kind`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_plan_forces_singbox(
+    
+        
+        FfiConverterString.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * True when sing-box must block QUIC for this profile (false for UDP/QUIC-native protocols).
+         */
+    @Throws(FfiException::class) fun `planSingboxBlocksQuic`(`profileJson`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_plan_singbox_blocks_quic(
+    
+        
+        FfiConverterString.lower(`profileJson`),_status)
+}
+    )
+    }
+    
 
     @Throws(FfiException::class) fun `planTopology`(`locationJson`: kotlin.String, `socksPort`: kotlin.Int, `platform`: TargetPlatform): PlanTopology {
             return FfiConverterTypePlanTopology.lift(
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_yptun_ffi_fn_func_plan_topology(
-
-
+    
+        
         FfiConverterString.lower(`locationJson`),
         FfiConverterInt.lower(`socksPort`),
         FfiConverterTypeTargetPlatform.lower(`platform`),_status)
 }
     )
     }
+    
+ fun `subDecodeBase64Chunk`(`value`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_decode_base64_chunk(
+    
+        
+        FfiConverterString.lower(`value`),_status)
+}
+    )
+    }
+    
+ fun `subDecryptLine`(`line`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_decrypt_line(
+    
+        
+        FfiConverterString.lower(`line`),_status)
+}
+    )
+    }
+    
+ fun `subDecryptLines`(`text`: kotlin.String): SubDecrypted {
+            return FfiConverterTypeSubDecrypted.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_decrypt_lines(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+ fun `subMaybeBase64Decode`(`value`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_maybe_base64_decode(
+    
+        
+        FfiConverterString.lower(`value`),_status)
+}
+    )
+    }
+    
+ fun `subToLinkText`(`body`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_to_link_text(
+    
+        
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+ fun `subToLinks`(`body`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_sub_to_links(
+    
+        
+        FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
+

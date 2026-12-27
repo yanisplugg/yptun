@@ -220,6 +220,28 @@ fn parses_naive_https_and_quic() {
 }
 
 #[test]
+fn parses_composes_and_builds_tuic() {
+    let uri = "tuic://UUID:PASS%40WORD@example.com:443?congestion_control=bbr&alpn=h3%2Cspdy%2F3.1&sni=example.com&udp_relay_mode=native&allow_insecure=0#TUIC";
+    let p = parse(uri).unwrap();
+    assert_eq!(p.kind, TYPE_TUIC);
+    assert_eq!((p.server.as_str(), p.server_port), ("example.com", 443));
+    assert_eq!((p.uuid.as_str(), p.password.as_str()), ("UUID", "PASS@WORD"));
+    assert_eq!(p.tuic_congestion_control, "bbr");
+    assert_eq!(p.tuic_udp_relay_mode, "native");
+    assert_eq!(p.alpn, vec!["h3", "spdy/3.1"]);
+    assert_eq!(p.sni, "example.com");
+    assert_eq!(p.security, SECURITY_TLS);
+    assert!(!p.allow_insecure);
+    assert_eq!(p.tag, "TUIC");
+    assert!(p.is_complete());
+
+    let composed = yptun_core::share::compose(&p).unwrap();
+    assert_eq!(parse(&composed).unwrap(), p);
+    assert!(yptun_core::engine::plan::forces_singbox(TYPE_TUIC));
+    assert!(!yptun_core::engine::plan::singbox_blocks_quic(&p));
+}
+
+#[test]
 fn parses_amneziawg_ini_and_link() {
     let ini = "[Interface]\nPrivateKey = x\nJc = 4\n# My AWG\n[Peer]\nEndpoint = 203.0.113.7:51820\n";
     let p = parse(ini).unwrap();

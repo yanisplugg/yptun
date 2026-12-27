@@ -23,12 +23,14 @@ internal object SubscriptionDecoder {
      * which is exactly how mixed subscriptions lost half their servers.
      */
     fun toLinkText(body: String): String {
+        RustSubscription.toLinkText(body)?.let { return it }
         val trimmed = body.trim()
         extractJsonLinks(trimmed)?.let { return it.joinToString(separator = "\n") }
         return maybeBase64Decode(trimmed) ?: body
     }
 
     fun toLinks(body: String): List<String> {
+        RustSubscription.toLinks(body)?.let { return it }
         val trimmed = body.trim()
         val raw = extractJsonLinks(trimmed)
             ?: (maybeBase64Decode(trimmed) ?: trimmed).split('\n', '\r')
@@ -70,6 +72,8 @@ internal object SubscriptionDecoder {
 
     @OptIn(ExperimentalEncodingApi::class)
     fun maybeBase64Decode(value: String): String? {
+        val rust = RustSubscription.maybeBase64Decode(value)
+        if (rust.isSuccess) return rust.getOrNull()
         if (value.contains("://")) return null
         val compact = value.filterNot { it == '\n' || it == '\r' || it == ' ' }
         if (compact.length < 8) return null
@@ -89,6 +93,8 @@ internal object SubscriptionDecoder {
     /** Decode a (possibly unpadded, possibly url-safe) base64 chunk to a string, or null. */
     @OptIn(ExperimentalEncodingApi::class)
     fun decodeBase64Chunk(value: String): String? {
+        val rust = RustSubscription.decodeBase64Chunk(value)
+        if (rust.isSuccess) return rust.getOrNull()
         val compact = value.trim().filterNot { it == '\n' || it == '\r' || it == ' ' }
         if (compact.isEmpty()) return null
         for (codec in listOf(Base64.UrlSafe, Base64.Default, Base64.Mime)) {

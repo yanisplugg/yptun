@@ -4,6 +4,7 @@
 //! Several targeted refreshes running together form one pass with one progress.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -615,5 +616,141 @@ impl Inner {
         if let Some(done) = done {
             done(refresh.online.load(Ordering::SeqCst), refresh.total);
         }
+    }
+}
+
+/// One target for [`tcp_ping_batch`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TcpPingTarget {
+    pub host: String,
+    pub port: u16,
+}
+
+/// Resolves `host:port`, ordering IPv4 addresses before IPv6 so dual-stack hosts do not
+/// flap to broken IPv6 and show spurious Offline results.
+pub fn resolve_addresses_prefer_ipv4(host: &str, port: u16) -> Vec<SocketAddr> {
+    let trimmed = host.trim().trim_start_matches('[').trim_end_matches(']');
+    if trimmed.is_empty() || port == 0 {
+        return Vec::new();
+    }
+    let Ok(iter) = (trimmed, port).to_socket_addrs() else {
+        return Vec::new();
+    };
+    let mut v4 = Vec::new();
+    let mut other = Vec::new();
+    for addr in iter {
+        if addr.is_ipv4() {
+            v4.push(addr);
+        } else {
+            other.push(addr);
+        }
+    }
+    v4.extend(other);
+    v4
+}
+
+/// Fast IPv4-prioritized TCP connect latency probe.
+/// Returns the best RTT in milliseconds (clamped to `>= 1`), or `None` if unreachable.
+pub fn tcp_ping(host: &str, port: u16, timeout_ms: u64, attempts: u32) -> Option<i64> {
+    let trimmed = host.trim();
+    if trimmed.is_empty() || port == 0 || attempts == 0 {
+        return None;
+    }
+    let addrs = resolve_addresses_prefer_ipv4(trimmed, port);
+    if addrs.is_empty() {
+        return None;
+    }
+    let timeout = Duration::from_millis(timeout_ms.max(50));
+    let mut best: Option<i64> = None;
+    for _ in 0..attempts {
+        for addr in &addrs {
+            let start = Instant::now();
+            if TcpStream::connect_timeout(addr, timeout).is_ok() {
+                let elapsed = (start.elapsed().as_millis() as i64).max(1);
+                best = Some(match best {
+                    Some(prev) => prev.min(elapsed),
+                    None => elapsed,
+                });
+                break;
+            }
+        }
+    }
+    best
+}
+
+/// Probes many TCP targets concurrently using bounded OS worker threads (zero JVM threads / GC).
+/// Preserves the input ordering in the returned `Vec`.
+pub fn tcp_ping_batch(
+    targets: &[TcpPingTarget],
+    timeout_ms: u64,
+    attempts: u32,
+    max_parallelism: usize,
+) -> Vec<Option<i64>> {
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let workers = max_parallelism.clamp(1, 64).min(targets.len());
+    let next_idx = AtomicUsize::new(0);
+    let results: Vec<Mutex<Option<i64>>> = (0..targets.len()).map(|_| Mutex::new(None)).collect();
+
+    thread::scope(|scope| {
+        for _ in 0..workers {
+            let next_idx = &next_idx;
+            let results = &results;
+            scope.spawn(move || loop {
+                let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                if idx >= targets.len() {
+                    break;
+                }
+                let t = &targets[idx];
+                let rtt = tcp_ping(&t.host, t.port, timeout_ms, attempts);
+                if let Ok(mut slot) = results[idx].lock() {
+                    *slot = rtt;
+                }
+            });
+        }
+    });
+
+    results
+        .into_iter()
+        .map(|slot| slot.into_inner().unwrap_or(None))
+        .collect()
+}
+
+#[cfg(test)]
+mod tcp_probe_tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn tcp_ping_reaches_loopback_listener() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let rtt = tcp_ping("127.0.0.1", port, 2_000, 2);
+        assert!(rtt.is_some());
+        assert!(rtt.unwrap() >= 1);
+    }
+
+    #[test]
+    fn tcp_ping_returns_none_for_invalid_inputs() {
+        assert_eq!(tcp_ping("", 443, 500, 1), None);
+        assert_eq!(tcp_ping("127.0.0.1", 0, 500, 1), None);
+        assert_eq!(tcp_ping("127.0.0.1", 443, 500, 0), None);
+    }
+
+    #[test]
+    fn tcp_ping_batch_preserves_order() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let open_port = listener.local_addr().unwrap().port();
+        let targets = vec![
+            TcpPingTarget { host: "127.0.0.1".into(), port: open_port },
+            TcpPingTarget { host: "".into(), port: 443 },
+            TcpPingTarget { host: "localhost".into(), port: open_port },
+        ];
+        let res = tcp_ping_batch(&targets, 1_500, 1, 3);
+        assert_eq!(res.len(), 3);
+        assert!(res[0].is_some());
+        assert_eq!(res[1], None);
+        assert!(res[2].is_some());
     }
 }
