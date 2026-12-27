@@ -521,17 +521,36 @@ internal class DesktopEngineController(
 
         // WARP over AmneziaWG/WireGuard on the CLIENT side: raise awgproxy first - the main proxy dials through its
         // SOCKS. (On the SERVER side awgproxy starts AFTER the core, whose relay it sends its UDP to.)
+        val resolvedClientWarpExit: ProxyProfile? = if (isClientWarp) {
+            val host = profile.server
+            val looksLikeIp = host.isBlank() || host == "127.0.0.1" || host.contains(':') ||
+                (host.count { it == '.' } == 3 && host.all { it.isDigit() || it == '.' })
+            val ip = if (looksLikeIp) null else runCatching {
+                java.net.InetAddress.getAllByName(host)
+                    .filterIsInstance<java.net.Inet4Address>()
+                    .firstOrNull()?.hostAddress
+            }.getOrNull()
+            if (!ip.isNullOrBlank()) {
+                log("WARP: resolved exit server $host -> $ip (avoids awgproxy DNS lookup on 1.1.1.1)")
+                WarpHelper.exitByIp(profile, ip)
+            } else {
+                profile
+            }
+        } else {
+            null
+        }
         if (warpAwgIni != null && warpRelay == null) {
+            val exitTarget = resolvedClientWarpExit ?: profile
             val ini = if (config.warpProtocol == WarpProtocol.Awg) {
                 suspend fun probe(candidates: List<String>): String? = candidates.firstOrNull { candidate ->
                     val (host, port) = WarpHelper.endpointOf(candidate)
                     val reserved = WarpHelper.isUsableCachedAccount(candidate, requireI1 = false)
                     log("WARP: probing AmneziaWG via $host:$port (Reserved=$reserved)")
-                    val delayMs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        YpTunCore.awgProbe(candidate)
-                    }
-                    log(if (delayMs >= 0) "WARP: tunnel passed traffic (${delayMs} ms)" else "WARP: tunnel probe failed")
-                    delayMs >= 0
+                    startWarpAwg(candidate, listenPort)
+                    val ready = checkWarpSocks(exitTarget, awgLocalPort(listenPort))
+                    log(if (ready) "WARP: tunnel passed traffic to ${exitTarget.server}:${exitTarget.serverPort}" else "WARP: tunnel check failed")
+                    if (!ready) runCatching { YpTunCore.awgStop() }
+                    ready
                 }
                 log("WARP: AmneziaWG core ${YpTunCore.awgVersion()}")
                 if (explicitWarpAwg != null) log("WARP: using selected AmneziaWG location config")
@@ -548,16 +567,21 @@ internal class DesktopEngineController(
                     TelegramProxyStore.saveConfig(fresh)
                     ready
                 }
-            } else warpAwgIni
+            } else {
+                warpAwgIni.also { startWarpAwg(it, listenPort) }
+            }
             // Carve the live WARP/AWG endpoint IP out of the Windows in-core TUN so awgproxy's own
             // WireGuard UDP packets never loop back into the tunnel (deadlock).
             val (warpHost, _) = WarpHelper.endpointOf(ini)
-            extraTunExcludeAddresses += WarpHelper.pinnedHost(warpHost)
-            if (explicitWarpAwg == null) {
-                extraTunExcludeAddresses += "162.159.192.1"
-                extraTunExcludeAddresses += "188.114.99.4"
-            }
-            startWarpAwg(ini, listenPort)
+            val warpExcludes = buildList {
+                add(WarpHelper.pinnedHost(warpHost))
+                if (explicitWarpAwg == null) {
+                    add("162.159.192.1")
+                    add("188.114.99.4")
+                }
+            }.distinct()
+            extraTunExcludeAddresses += warpExcludes
+            log("WARP: excluding ${warpExcludes.joinToString()} from in-core TUN")
         }
 
         if (chained) {
@@ -699,24 +723,7 @@ internal class DesktopEngineController(
             val frontXray = requestedTun
             val xrayPort = if (frontXray) singBoxFrontPort(listenPort) else listenPort
             val xrayHost = if (frontXray) "127.0.0.1" else listenHost
-            val xrayProfile = if (isClientWarp) {
-                val host = profile.server
-                val looksLikeIp = host.isBlank() || host == "127.0.0.1" || host.contains(':') ||
-                    (host.count { it == '.' } == 3 && host.all { it.isDigit() || it == '.' })
-                val ip = if (looksLikeIp) null else runCatching {
-                    java.net.InetAddress.getAllByName(host)
-                        .filterIsInstance<java.net.Inet4Address>()
-                        .firstOrNull()?.hostAddress
-                }.getOrNull()
-                if (!ip.isNullOrBlank()) {
-                    log("WARP: resolved exit server $host -> $ip (avoids awgproxy DNS lookup on 1.1.1.1)")
-                    WarpHelper.exitByIp(profile, ip)
-                } else {
-                    profile
-                }
-            } else {
-                effectiveProfile
-            }
+            val xrayProfile = if (isClientWarp) (resolvedClientWarpExit ?: profile) else effectiveProfile
             val rawXray = xrayProfile.rawXrayConfig
             var assetPath = ""
             val json = if (!rawXray.isNullOrBlank()) {
@@ -811,6 +818,8 @@ internal class DesktopEngineController(
                     traffic = traffic,
                     // xray already blackholes UDP/443 for TCP-only transports; leave the policy there.
                     blockQuic = false,
+                    // Avoid a single plain TCP:53 DNS socket stalling over WARP + xhttp.
+                    remoteDnsOverHttps = isClientWarp,
                 )
             }
         } else {
@@ -889,6 +898,23 @@ internal class DesktopEngineController(
         log("WARP: starting the WireGuard/AmneziaWG engine on 127.0.0.1:${awgLocalPort(socksPort)}")
         prepareAmneziaWgProxy(ProxyProfile(tag = "WARP", type = ProxyProfile.TYPE_AMNEZIAWG, awgConfig = ini), socksPort)
     }
+
+    /** Verifies the running awgproxy SOCKS5 can actually open TCP to the exit server (mirrors Android). */
+    private suspend fun checkWarpSocks(profile: ProxyProfile, socksPort: Int): Boolean =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val target = if (profile.rawXrayConfig.isNullOrBlank() &&
+                profile.server.isNotBlank() && profile.serverPort in 1..65535
+            ) java.net.InetSocketAddress.createUnresolved(profile.server, profile.serverPort)
+            else java.net.InetSocketAddress.createUnresolved("1.1.1.1", 443)
+            val socks = java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", socksPort))
+            try {
+                java.net.Socket(socks).use { it.connect(target, 8_000) }
+                true
+            } catch (e: java.io.IOException) {
+                log("WARP: SOCKS CONNECT to ${target.hostString}:${target.port} failed: ${e.message}")
+                false
+            }
+        }
 
     // ---------------------------------------------------------------------------------------
     // sing-box front for the Xray core (desktop TUN mode)
