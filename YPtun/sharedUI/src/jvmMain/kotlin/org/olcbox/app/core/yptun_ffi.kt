@@ -809,6 +809,16 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_prepare_raw_xray_json(
     ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_bypass(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_enable_http_edits(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_looks_like_ours(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_registry_key(
+    ): Int
+    external fun uniffi_yptun_ffi_checksum_func_win_proxy_restore_edits(
+    ): Int
     external fun uniffi_yptun_ffi_checksum_func_http_proxy_port_for(
     ): Int
     external fun uniffi_yptun_ffi_checksum_func_ping_is_ip_literal(
@@ -1130,6 +1140,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_prepare_raw_xray_json(`rawConfigJson`: RustBuffer.ByValue,`optionsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_bypass(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_enable_http_edits(`hostPort`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_looks_like_ours(`state`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_registry_key(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_yptun_ffi_fn_func_win_proxy_restore_edits(`state`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_yptun_ffi_fn_func_http_proxy_port_for(`socksPort`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun uniffi_yptun_ffi_fn_func_ping_is_ip_literal(`host`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1445,6 +1465,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_prepare_raw_xray_json() and 0xFFFF) != 10892) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_bypass() and 0xFFFF) != 53157) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_enable_http_edits() and 0xFFFF) != 57459) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_looks_like_ours() and 0xFFFF) != 42137) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_registry_key() and 0xFFFF) != 56235) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_yptun_ffi_checksum_func_win_proxy_restore_edits() and 0xFFFF) != 61052) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_yptun_ffi_checksum_func_http_proxy_port_for() and 0xFFFF) != 55661) {
@@ -4951,6 +4986,102 @@ public object FfiConverterTypeWarpEndpoint: FfiConverterRustBuffer<WarpEndpoint>
 
 
 
+data class WinProxyState (
+    var `proxyEnable`: kotlin.String?
+    , 
+    var `proxyServer`: kotlin.String?
+    , 
+    var `proxyOverride`: kotlin.String?
+    , 
+    var `autoConfigUrl`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWinProxyState: FfiConverterRustBuffer<WinProxyState> {
+    override fun read(buf: ByteBuffer): WinProxyState {
+        return WinProxyState(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WinProxyState) = (
+            FfiConverterOptionalString.allocationSize(value.`proxyEnable`) +
+            FfiConverterOptionalString.allocationSize(value.`proxyServer`) +
+            FfiConverterOptionalString.allocationSize(value.`proxyOverride`) +
+            FfiConverterOptionalString.allocationSize(value.`autoConfigUrl`)
+    )
+
+    override fun write(value: WinProxyState, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`proxyEnable`, buf)
+            FfiConverterOptionalString.write(value.`proxyServer`, buf)
+            FfiConverterOptionalString.write(value.`proxyOverride`, buf)
+            FfiConverterOptionalString.write(value.`autoConfigUrl`, buf)
+    }
+}
+
+
+
+data class WinRegistryEdit (
+    var `kind`: WinRegistryEditKind
+    , 
+    var `name`: kotlin.String
+    , 
+    var `stringValue`: kotlin.String?
+    , 
+    var `dwordValue`: kotlin.Int?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWinRegistryEdit: FfiConverterRustBuffer<WinRegistryEdit> {
+    override fun read(buf: ByteBuffer): WinRegistryEdit {
+        return WinRegistryEdit(
+            FfiConverterTypeWinRegistryEditKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WinRegistryEdit) = (
+            FfiConverterTypeWinRegistryEditKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`stringValue`) +
+            FfiConverterOptionalInt.allocationSize(value.`dwordValue`)
+    )
+
+    override fun write(value: WinRegistryEdit, buf: ByteBuffer) {
+            FfiConverterTypeWinRegistryEditKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`stringValue`, buf)
+            FfiConverterOptionalInt.write(value.`dwordValue`, buf)
+    }
+}
+
+
+
 
 enum class AndroidBridgeEngine {
     
@@ -5270,6 +5401,41 @@ public object FfiConverterTypeTargetPlatform: FfiConverterRustBuffer<TargetPlatf
     override fun allocationSize(value: TargetPlatform) = 4UL
 
     override fun write(value: TargetPlatform, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class WinRegistryEditKind {
+    
+    SET_STRING,
+    SET_DWORD,
+    DELETE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWinRegistryEditKind: FfiConverterRustBuffer<WinRegistryEditKind> {
+    override fun read(buf: ByteBuffer) = try {
+        WinRegistryEditKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: WinRegistryEditKind) = 4UL
+
+    override fun write(value: WinRegistryEditKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -5608,6 +5774,34 @@ public object FfiConverterSequenceTypeTcpPingTarget: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeTcpPingTarget.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeWinRegistryEdit: FfiConverterRustBuffer<List<WinRegistryEdit>> {
+    override fun read(buf: ByteBuffer): List<WinRegistryEdit> {
+        val len = buf.getInt()
+        return List<WinRegistryEdit>(len) {
+            FfiConverterTypeWinRegistryEdit.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WinRegistryEdit>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWinRegistryEdit.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WinRegistryEdit>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWinRegistryEdit.write(it, buf)
         }
     }
 }
@@ -6375,6 +6569,59 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         
         FfiConverterString.lower(`rawConfigJson`),
         FfiConverterString.lower(`optionsJson`),_status)
+}
+    )
+    }
+    
+ fun `winProxyBypass`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_bypass(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `winProxyEnableHttpEdits`(`hostPort`: kotlin.String): List<WinRegistryEdit> {
+            return FfiConverterSequenceTypeWinRegistryEdit.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_enable_http_edits(
+    
+        
+        FfiConverterString.lower(`hostPort`),_status)
+}
+    )
+    }
+    
+ fun `winProxyLooksLikeOurs`(`state`: WinProxyState): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_looks_like_ours(
+    
+        
+        FfiConverterTypeWinProxyState.lower(`state`),_status)
+}
+    )
+    }
+    
+ fun `winProxyRegistryKey`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_registry_key(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `winProxyRestoreEdits`(`state`: WinProxyState): List<WinRegistryEdit> {
+            return FfiConverterSequenceTypeWinRegistryEdit.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_yptun_ffi_fn_func_win_proxy_restore_edits(
+    
+        
+        FfiConverterTypeWinProxyState.lower(`state`),_status)
 }
     )
     }

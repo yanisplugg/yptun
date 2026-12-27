@@ -203,6 +203,12 @@ object WarpHelper {
      */
     fun parseWarpIniToProxyProfile(ini: String, tag: String = "WARP"): ProxyProfile? {
         if (ini.isBlank()) return null
+        RustWarp.parseIniJson(ini, tag)?.let { json ->
+            runCatching {
+                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                    .decodeFromString(ProxyProfile.serializer(), json)
+            }.getOrNull()?.let { return it }
+        }
 
         var privateKey: String? = null
         var addresses = mutableListOf<String>()
