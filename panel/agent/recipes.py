@@ -1724,4 +1724,132 @@ class Naive(Base):
             os.unlink(a._l(hook))
 
 
-RECIPES = {r.key: r for r in (Snolc(), MasterDns(), Freeturn(), AmneziaWG(), VkTurn(), QWdtt(), OlcRtc(), OpenFlux(), Mieru(), TrustTunnel(), Turnable(), Naive())}
+def _uuid5(x):
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"yptun:{x}"))
+
+
+class Xray(Base):
+    """VLESS-сервер на Xray-core: TCP/WS/gRPC/HTTPUpgrade/xHTTP + REALITY/TLS/none, клиенты — пользователи панели."""
+
+    key, artifact, net, exe = "vless", "xray-server", "tcp", "xray"
+    wait_after_start = 2
+
+    def _reality(self, a, node, p):
+        path = f"{p.secrets}/reality.json"
+        if a.exists(path):
+            return json.loads(a.read(path))
+        rc, out = a.sh([f"{p.bin}/{self.exe}", "x25519"], check=False)
+        priv = pub = ""
+        for line in out.splitlines():
+            if "PrivateKey" in line:
+                priv = line.split(":", 1)[-1].strip()
+            elif "PublicKey" in line:
+                # Xray 26 prints "Password (PublicKey): <key>" instead of "PublicKey: <key>".
+                pub = line.split(":", 1)[-1].strip()
+        if not priv or not pub:
+            raise ValueError("xray x25519 не выдал ключевую пару")
+        data = {"private": priv, "public": pub, "sid": uuid.uuid4().hex[:16]}
+        a.write(path, json.dumps(data), 0o600)
+        return data
+
+    def facts(self, a, node, p):
+        try:
+            r = json.loads(a.read(f"{p.secrets}/reality.json"))
+            sni = str((node.get("params") or {}).get("sni") or "www.microsoft.com")
+            return {"pbk": r["public"], "sid": r["sid"], "sni": sni}
+        except Exception:
+            return {}
+
+    def config(self, a, node, p, users):
+        par = node["params"]
+        r = self._reality(a, node, p)
+        sid = str(par.get("sid") or r["sid"])
+        sni = str(par.get("sni") or "www.microsoft.com")
+        net = str(par.get("type") or "tcp")
+        sec = str(par.get("security") or "reality")
+        fp = str(par.get("fp") or "chrome")
+        flow = str(par.get("flow") or "")
+        shared_uuid = str(par.get("uuid") or "").strip()
+        if shared_uuid:
+            clients = [{"id": shared_uuid, "email": "shared"}]
+        else:
+            clients = [{"id": _uuid5(u["user_id"]), "email": str(u["user_id"])} for u in users]
+        if not clients:
+            clients = [{"id": _uuid5(0), "email": "disabled"}]
+        if flow:
+            for c in clients:
+                c["flow"] = flow
+        elif sec == "reality" and net == "tcp":
+            for c in clients:
+                c["flow"] = "xtls-rprx-vision"
+        ss = {"network": net, "security": sec, "fingerprint": fp}
+        if sec == "reality":
+            ss["realitySettings"] = {
+                "dest": f"{sni}:443",
+                "serverNames": [sni],
+                "privateKey": r["private"],
+                "shortIds": [sid],
+            }
+        elif sec == "tls":
+            host = par.get("host") or node["host"]
+            le = f"/etc/letsencrypt/live/{host}"
+            if a.sh(["test", "-f", le + "/fullchain.pem"], check=False)[0] == 0:
+                cert, key = le + "/fullchain.pem", le + "/privkey.pem"
+            else:
+                cert, key = f"{p.state}/tls.crt", f"{p.state}/tls.key"
+                if not a.exists(cert):
+                    a.sh(["openssl", "req", "-x509", "-nodes", "-days", "3650", "-newkey", "rsa:2048",
+                          "-keyout", key, "-out", cert, "-subj", f"/CN={host}"], check=True)
+            ss["tlsSettings"] = {"serverName": sni, "certificates": [{"certificatePath": cert, "keyPath": key}]}
+        if net == "ws":
+            ss["wsSettings"] = {"path": str(par.get("path") or "/"), "host": str(par.get("host") or "")}
+        elif net == "httpupgrade":
+            ss["httpupgradeSettings"] = {"path": str(par.get("path") or "/"), "host": str(par.get("host") or "")}
+        elif net == "grpc":
+            ss["grpcSettings"] = {"serviceName": str(par.get("service_name") or "")}
+        elif net in ("xhttp", "splithttp"):
+            ss["xhttpSettings"] = {
+                "path": str(par.get("path") or "/"),
+                "host": str(par.get("host") or ""),
+                "mode": str(par.get("xhttp_mode") or "auto"),
+            }
+        cfg = {
+            "log": {"level": "warning"},
+            "inbounds": [{
+                "port": int(node["port"]),
+                "protocol": "vless",
+                "settings": {"clients": clients, "decryption": "none"},
+                "streamSettings": ss,
+            }],
+            "outbounds": [{"protocol": "freedom", "tag": "direct"}],
+        }
+        path = f"{p.etc}/xray.json"
+        value = json.dumps(cfg, sort_keys=True)
+        if a.exists(path) and a.read(path) == value:
+            return False
+        # Write config to disk first: xray does not read /dev/stdin reliably.
+        a.write(path, value, 0o600)
+        a.sh([f"{p.bin}/{self.exe}", "run", "-test", "-c", path])
+        return True
+
+    def files(self, node, p):
+        return {}
+
+    def exec_start(self, a, node, p):
+        return f"{p.bin}/{self.exe} run -c {p.etc}/xray.json"
+
+    def prepare(self, a, node, p):
+        self.config(a, node, p, [])
+
+    def sync_users(self, a, node, p, allowed, last):
+        if self.config(a, node, p, allowed):
+            user = a.node_user(node)
+            a.sh(["chown", f"{user}:{user}", f"{p.etc}/xray.json"])
+            a.sh(["systemctl", "restart", a.unit_name(node)])
+        return []
+
+    def renewal_hook(self, node):
+        return None
+
+
+RECIPES = {r.key: r for r in (Snolc(), MasterDns(), Freeturn(), AmneziaWG(), VkTurn(), QWdtt(), OlcRtc(), OpenFlux(), Mieru(), TrustTunnel(), Turnable(), Naive(), Xray())}

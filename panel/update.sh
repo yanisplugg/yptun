@@ -34,6 +34,12 @@ resolve_ref() {
       tag=$(curl -fsSL -H "Accept: application/vnd.github+json" -H "User-Agent: YPtun-Panel-Updater" \
         "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null \
         | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)
+      if [[ -z "$tag" ]]; then
+        # Fallback to releases.atom when GitHub API is rate-limited.
+        tag=$(curl -fsSL -H "User-Agent: YPtun-Panel-Updater" \
+          "https://github.com/${repo}/releases.atom" 2>/dev/null \
+          | sed -n 's|.*<id>tag:github\.com,2008:Repository/[0-9]*/\([^<]*\)</id>.*|\1|p' | head -n1 || true)
+      fi
       if [[ -n "$tag" ]]; then
         echo "$tag"
       else

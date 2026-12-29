@@ -54,7 +54,7 @@ class TestProtocolsAll19(unittest.TestCase):
             },
         }
         link = protocols.build(n, _ctx())
-        self.assertTrue(link.startswith("vless://11111111-2222-4333-8444-555555555555@vpn.example.com:443?"), msg=link)
+        self.assertTrue(link.startswith(f"vless://{protocols._vless_uuid(_ctx())}@vpn.example.com:443?"), msg=link)
         q = parse_qs(urlsplit(link).query)
         self.assertEqual(q["type"], ["xhttp"])
         self.assertEqual(q["security"], ["reality"])
@@ -66,6 +66,55 @@ class TestProtocolsAll19(unittest.TestCase):
         self.assertEqual(parsed["params"]["encryption"], "mlkem768x25519plus.native")
         self.assertEqual(parsed["params"]["xhttp_mode"], "packet-up")
         self.assertEqual(parsed["params"]["pbk"], "PUBKEY123")
+
+    def test_vless_defaults_match_xray_recipe(self):
+        n = _node("vless", type="tcp", security="reality", pbk="PBK")
+        link = protocols.build(n, _ctx())
+        q = parse_qs(urlsplit(link).query)
+        self.assertEqual(q["flow"], ["xtls-rprx-vision"])
+        self.assertEqual(q["sni"], ["www.microsoft.com"])
+        self.assertTrue(protocols.is_deployed("vless", n["params"]))
+
+    def test_xray_recipe_reality_parser_and_config(self):
+        from agent import recipes
+
+        class FakeAgent:
+            def __init__(self):
+                self.files = {}
+                self.cmds = []
+
+            def exists(self, path):
+                return path in self.files
+
+            def read(self, path):
+                return self.files[path]
+
+            def write(self, path, text, mode=0o600):
+                self.files[path] = text
+
+            def sh(self, cmd, check=True, stdin=None):
+                self.cmds.append(cmd)
+                if "x25519" in cmd:
+                    return 0, "PrivateKey: PRIV_KEY_26\nPassword (PublicKey): PUB_KEY_26\nHash32: H\n"
+                if "-test" in cmd:
+                    cfg_path = cmd[-1]
+                    assert cfg_path in self.files, "config must be written before xray run -test"
+                    return 0, "ok"
+                return 0, ""
+
+        rec = recipes.RECIPES["vless"]
+        ag = FakeAgent()
+        p = recipes.Paths("/opt/qp", "/opt/qp/bin", "/etc/qp", "/var/lib/qp", "/etc/qp/secrets")
+        node = {"id": 7, "host": "vpn.example.com", "port": 443, "params": {"type": "tcp", "security": "reality"}}
+        changed = rec.config(ag, node, p, [{"user_id": "11111111-2222-4333-8444-555555555555"}])
+        self.assertTrue(changed)
+        facts = rec.facts(ag, node, p)
+        self.assertEqual(facts["pbk"], "PUB_KEY_26")
+        self.assertEqual(facts["sni"], "www.microsoft.com")
+        cfg = json.loads(ag.files["/etc/qp/xray.json"])
+        client = cfg["inbounds"][0]["settings"]["clients"][0]
+        self.assertEqual(client["flow"], "xtls-rprx-vision")
+        self.assertEqual(client["id"], protocols._vless_uuid(_ctx()))
 
     def test_hysteria2_gecko_roundtrip(self):
         n = _node(
