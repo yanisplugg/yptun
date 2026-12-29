@@ -13,3 +13,19 @@ sudo bash install.sh
 Для локального просмотра откройте с рабочего компьютера туннель `ssh -L 8081:127.0.0.1:8081 user@server`, затем перейдите на `http://127.0.0.1:8081/admin/`. При установке в терминале задайте пароль пользователя `admin`. Позже пароль можно задать командой `sudo docker exec -it yptun-panel-standalone python -m app.cli create-admin admin`.
 
 Для установки нужен доступ к репозиториям Debian/Ubuntu, Docker Hub и PyPI. Образ собирается на самом сервере под его архитектуру. Для переноса сохраните каталог `/etc/yptun-panel-standalone` с ключами и согласованную копию `/var/lib/yptun-panel-standalone` с базой и артефактами (например, пока контейнер остановлен).
+
+## Обновление без git
+
+Обновить панель до последнего стабильного релиза:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yanisplugg/yptun/main/panel/update.sh | sudo bash -s -- release
+```
+
+Обновить до ветки `Beta`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/yanisplugg/yptun/Beta/panel/update.sh | sudo bash -s -- beta
+```
+
+Скрипт `update.sh` сохраняет копию `panel.db`, пересобирает образ, перезапускает контейнер с прежним `panel.env` и портом и автоматически откатывается на предыдущий образ, если новая версия не пройдёт `/api/v1/health`. Проверить доступность обновлений также можно в самой панели в разделе **Серверные части → Обновление панели**.

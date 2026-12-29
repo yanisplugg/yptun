@@ -15,6 +15,10 @@
 <div class="inline"><input name="name" placeholder="имя, например NL-snolc" required aria-label="Имя"><select name="protocol" aria-label="Протокол">{% for k,v in protocols.items() if k not in hidden_protocols %}<option value="{{ k }}">{{ v[0] }}{{ ' — ставится из панели' if forms[k].deploy }}</option>{% endfor %}</select></div>
 <div class="inline"><input name="host" placeholder="адрес сервера" required aria-label="Адрес"><input name="port" type="number" placeholder="порт (по умолчанию свой у протокола)" style="width:260px" aria-label="Порт"></div>
 <p class="hint">Дальше откроется страница узла: настройка протокола, установка службы и подключение агента.</p><button>{{ icon('plus', 16) }}Создать узел</button></form></div>
+<div class="card fade"><h3>Импорт из ссылки (быстрое добавление)</h3><form method="post" action="/admin/nodes/import-link">
+<div class="field"><textarea name="links" rows="4" required placeholder="Вставьте одну или несколько ссылок (по одной в строке):&#10;vless://...&#10;hysteria2://...&#10;trojan://...&#10;vmess://...&#10;ss://...&#10;tuic://..." aria-label="Ссылки подключения"></textarea>
+<span class="hint">Поддерживаются <span class="mono">vless://</span>, <span class="mono">hysteria2://</span>, <span class="mono">trojan://</span>, <span class="mono">vmess://</span>, <span class="mono">ss://</span>, <span class="mono">tuic://</span>, <span class="mono">snolc://</span>, <span class="mono">tt://</span> и другие схемы (как произвольная ссылка).</span></div>
+<button>{{ icon('plus', 16) }}Импортировать узлы</button></form></div>
 <div class="card fade"><h3>Доступ групп к узлам</h3>{% for g in groups %}<form method="post" action="/admin/groups/{{ g.code }}/nodes" style="margin-bottom:16px">
 <div style="margin-bottom:8px"><span class="badge acc plain">{{ g.code }}</span> <span class="dim">{{ g.title }}</span></div>
 <div class="inline">{% for n in nodes %}<label><input type="checkbox" name="node_id" value="{{ n.id }}" {{ 'checked' if g.code in n.groups }}> {{ n.name }}</label>{% else %}<small class="dim">нет узлов</small>{% endfor %}<button class="ghost sm">Применить</button></div></form>{% endfor %}</div>
