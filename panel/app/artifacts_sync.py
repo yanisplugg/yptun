@@ -27,7 +27,7 @@ def panel_version() -> str:
                 v = f.read().strip()
                 if v:
                     return v
-    return os.environ.get("YPTUN_PANEL_VERSION", "4.0.5").strip()
+    return os.environ.get("YPTUN_PANEL_VERSION", "4.0.6").strip()
 
 
 def _gh_headers(token: str = "") -> dict[str, str]:

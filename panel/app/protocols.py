@@ -427,7 +427,8 @@ def vless(node: dict, p: dict, ctx: Ctx) -> str:
     port = int(p.get("public_port") or node["port"])
     net = str(p.get("type") or "tcp").strip().lower()
     security = str(p.get("security") or "reality").strip().lower()
-    q: list[tuple[str, str]] = [("type", net), ("encryption", "none"), ("security", security)]
+    encryption = str(p.get("encryption") or "none").strip() or "none"
+    q: list[tuple[str, str]] = [("type", net), ("encryption", encryption), ("security", security)]
     if p.get("flow"):
         q.append(("flow", str(p["flow"]).strip()))
     if p.get("sni"):
@@ -512,6 +513,8 @@ def trojan(node: dict, p: dict, ctx: Ctx) -> str:
         q.append(("pbk", str(p["pbk"]).strip()))
         if p.get("sid"):
             q.append(("sid", str(p["sid"]).strip()))
+        if p.get("spx"):
+            q.append(("spx", str(p["spx"]).strip()))
     elif security == "tls" and p.get("insecure"):
         q.append(("allowInsecure", "1"))
     if net in ("ws", "httpupgrade"):
@@ -529,6 +532,8 @@ def trojan(node: dict, p: dict, ctx: Ctx) -> str:
 def vmess(node: dict, p: dict, ctx: Ctx) -> str:
     user_id = str(p.get("uuid") or "").strip() or ctx.user_uuid
     port = int(p.get("public_port") or node["port"])
+    net = str(p.get("type") or "tcp").strip().lower()
+    path = str(p.get("service_name") or p.get("path") or "").strip() if net == "grpc" else str(p.get("path") or "").strip()
     doc = {
         "v": "2",
         "ps": f"{ctx.label} {node['name']}".strip(),
@@ -537,15 +542,17 @@ def vmess(node: dict, p: dict, ctx: Ctx) -> str:
         "id": user_id,
         "aid": str(int(p.get("aid") or 0)),
         "scy": str(p.get("scy") or "auto").strip(),
-        "net": str(p.get("type") or "tcp").strip().lower(),
+        "net": net,
         "type": "none",
         "host": str(p.get("host") or "").strip(),
-        "path": str(p.get("path") or "").strip(),
+        "path": path,
         "tls": "tls" if str(p.get("security") or "none").strip().lower() == "tls" else "",
         "sni": str(p.get("sni") or "").strip(),
         "alpn": str(p.get("alpn") or "").strip(),
         "fp": str(p.get("fp") or "").strip(),
     }
+    if p.get("insecure"):
+        doc["allowInsecure"] = "1"
     return "vmess://" + base64.b64encode(json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()).decode()
 
 
@@ -560,7 +567,26 @@ def shadowsocks(node: dict, p: dict, ctx: Ctx) -> str:
     return f"ss://{userinfo}@{host}:{port}{query}#{_frag(ctx, node)}"
 
 
-# --- 18. Произвольная внешняя ссылка (любой сторонний протокол)
+# --- 18. TUIC v5 (внешний сервер): tuic://uuid:password@host:port?...#имя
+def tuic(node: dict, p: dict, ctx: Ctx) -> str:
+    user_id = str(p.get("uuid") or "").strip() or ctx.user_uuid
+    password = str(p.get("password") or "").strip() or ctx.cred("tuic")
+    port = int(p.get("public_port") or node["port"])
+    q: list[tuple[str, str]] = [
+        ("congestion_control", str(p.get("congestion_control") or "bbr").strip().lower()),
+        ("udp_relay_mode", str(p.get("udp_relay_mode") or "native").strip().lower()),
+    ]
+    if p.get("alpn"):
+        q.append(("alpn", str(p["alpn"]).strip()))
+    if p.get("sni"):
+        q.append(("sni", str(p["sni"]).strip()))
+    if p.get("insecure"):
+        q.append(("allow_insecure", "1"))
+    host = f"[{node['host']}]" if ":" in str(node["host"]) and not str(node["host"]).startswith("[") else node["host"]
+    return f"tuic://{quote(user_id, safe='')}:{quote(password, safe='')}@{host}:{port}?{urlencode(q)}#{_frag(ctx, node)}"
+
+
+# --- 19. Произвольная внешняя ссылка (любой сторонний протокол)
 def custom(node: dict, p: dict, ctx: Ctx) -> str:
     _need(p, "share_link")
     link = str(p["share_link"]).strip()
@@ -590,6 +616,7 @@ PROTOCOLS = {
     "trojan": ("Trojan", trojan, []),
     "vmess": ("VMess", vmess, []),
     "shadowsocks": ("Shadowsocks", shadowsocks, []),
+    "tuic": ("TUIC v5", tuic, []),
     "custom": ("Своя ссылка", custom, ["share_link"]),
 }
 
@@ -733,6 +760,7 @@ FORMS = {
                   _f("pbk", "REALITY Public Key (pbk)", "text", "", "Обязательно для REALITY"),
                   _f("sid", "REALITY Short ID (sid)", "text", ""),
                   _f("spx", "REALITY SpiderX (spx)", "text", "/"),
+                  _f("encryption", "Encryption", "text", "none", "По умолчанию none; можно указать VLESS encryption-строку"),
                   _f("alpn", "ALPN", "text", "", "Например h2,http/1.1"),
                   _f("path", "Path (WS / xHTTP / HTTPUpgrade)", "text", ""),
                   _f("host", "Host (WS / xHTTP / HTTPUpgrade)", "text", ""),
@@ -767,6 +795,7 @@ FORMS = {
                    _f("fp", "uTLS Fingerprint", "select:chrome=chrome|firefox=firefox|safari=safari|ios=ios|android=android|random=random|=", "chrome"),
                    _f("pbk", "REALITY Public Key (pbk)", "text", ""),
                    _f("sid", "REALITY Short ID (sid)", "text", ""),
+                   _f("spx", "REALITY SpiderX (spx)", "text", "/"),
                    _f("alpn", "ALPN", "text", ""),
                    _f("path", "Path (WS / HTTPUpgrade)", "text", ""),
                    _f("host", "Host (WS / HTTPUpgrade)", "text", ""),
@@ -783,9 +812,10 @@ FORMS = {
                   _f("aid", "AlterID", "int", 0),
                   _f("sni", "SNI", "text", ""),
                   _f("host", "Host", "text", ""),
-                  _f("path", "Path", "text", ""),
+                  _f("path", "Path / gRPC ServiceName", "text", ""),
                   _f("alpn", "ALPN", "text", ""),
-                  _f("fp", "uTLS Fingerprint", "select:chrome=chrome|firefox=firefox|safari=safari|random=random|=", "chrome")]},
+                  _f("fp", "uTLS Fingerprint", "select:chrome=chrome|firefox=firefox|safari=safari|random=random|=", "chrome"),
+                  _f("insecure", "Пропускать проверку TLS-сертификата", "bool", False)]},
     "shadowsocks": {"deploy": False, "net": "tcp", "port": 8388,
                     "about": "Внешний узел Shadowsocks (SIP002). Серверная часть ставится отдельно.",
                     "fields": [
@@ -793,6 +823,17 @@ FORMS = {
                         _f("method", "Метод шифрования", "select:aes-256-gcm=aes-256-gcm|chacha20-ietf-poly1305=chacha20-ietf-poly1305|2022-blake3-aes-128-gcm=2022-blake3-aes-128-gcm|2022-blake3-aes-256-gcm=2022-blake3-aes-256-gcm|aes-128-gcm=aes-128-gcm", "aes-256-gcm"),
                         _f("password", "Общий пароль (необязательно)", "secret", "", "Пусто — выдаётся персональный пароль пользователя"),
                         _f("plugin", "Plugin (SIP002)", "text", "")]},
+    "tuic": {"deploy": False, "net": "udp", "port": 443,
+             "about": "Внешний узел TUIC v5 (QUIC/UDP, sing-box). Серверная часть ставится отдельно.",
+             "fields": [
+                 _f("public_port", "Порт для клиентов", "int", "", "Пусто — порт узла"),
+                 _f("uuid", "Общий UUID (необязательно)", "secret", "", "Пусто — выдаётся персональный UUID пользователя панели"),
+                 _f("password", "Общий пароль (необязательно)", "secret", "", "Пусто — выдаётся персональный пароль пользователя"),
+                 _f("congestion_control", "Congestion Control", "select:bbr=bbr|cubic=cubic|new_reno=new_reno", "bbr"),
+                 _f("udp_relay_mode", "UDP Relay Mode", "select:native=native|quic=quic", "native"),
+                 _f("sni", "SNI", "text", ""),
+                 _f("alpn", "ALPN", "text", "h3"),
+                 _f("insecure", "Пропускать проверку TLS-сертификата", "bool", False)]},
     "custom": {"deploy": False, "net": None, "port": 443,
                "about": "Произвольная внешняя ссылка любого стороннего протокола (vless://, hysteria2://, tuic://, anytls://, socks5:// и т. д.). Если в ссылке нет #названия, панель подставит имя узла.",
                "fields": [
@@ -955,6 +996,196 @@ def validate_form(protocol: str, raw: dict) -> dict:
             json.loads(out["extra"])
         except ValueError:
             raise ValueError("поле «xHTTP extra (JSON)» — некорректный JSON")
+    if protocol == "hysteria2":
+        lo = int(out.get("min_packet_size") or 0)
+        hi = int(out.get("max_packet_size") or 0)
+        if lo > 0 and hi > 0 and lo > hi:
+            raise ValueError("Hysteria 2: minPacketSize не может быть больше maxPacketSize")
+    if protocol == "amneziawg":
+        mtu = out.get("mtu")
+        if mtu is not None and not 576 <= int(mtu) <= 1500:
+            raise ValueError("AmneziaWG: MTU должен быть от 576 до 1500")
+        jmin = out.get("Jmin")
+        jmax = out.get("Jmax")
+        if jmin is not None and jmax is not None and int(jmin) > int(jmax):
+            raise ValueError("AmneziaWG: Jmin не может быть больше Jmax")
+        hs = [out.get(k) for k in ("H1", "H2", "H3", "H4")]
+        if all(x is not None for x in hs) and len(set(hs)) < 4:
+            raise ValueError("AmneziaWG: значения H1, H2, H3, H4 должны быть разными")
     if protocol == "custom" and "://" not in str(out.get("share_link") or ""):
         raise ValueError("ссылка должна содержать схему (например vless://, hysteria2://, tuic://, anytls://)")
     return out
+
+
+# ---------------------------------------------------------------- импорт из share-ссылки и предпросмотр
+def _b64_decode_any(s: str) -> bytes:
+    s = s.strip()
+    pad = "=" * (-len(s) % 4)
+    try:
+        return base64.urlsafe_b64decode(s + pad)
+    except Exception:
+        return base64.b64decode(s + pad)
+
+
+def parse_share_link(raw_link: str, fallback_name: str = "") -> dict:
+    """Разбирает ссылку клиента в структуру для создания узла панели:
+    {name, protocol, host, port, params}. Поддерживает vless, hysteria2/hy2, trojan,
+    vmess, ss, tuic, amneziawg, snolc, tt, openflux и fallback -> custom."""
+    from urllib.parse import parse_qs, unquote
+
+    link = str(raw_link or "").strip()
+    if not link or "://" not in link:
+        raise ValueError("укажите корректную ссылку подключения (с протоколом://)")
+    u = urlsplit(link)
+    scheme = u.scheme.lower()
+    frag = unquote(u.fragment).strip() if u.fragment else ""
+    q = {k: v[-1] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
+
+    def _name(default: str) -> str:
+        return (frag or fallback_name or default).strip()[:60]
+
+    def _host_port(default_port: int) -> tuple[str, int]:
+        h = (u.hostname or "").strip()
+        if not h:
+            raise ValueError(f"в ссылке {scheme}:// отсутствует адрес сервера")
+        return h, int(u.port or default_port)
+
+    if scheme == "vless":
+        host, port = _host_port(443)
+        params = {
+            "uuid": unquote(u.username or ""),
+            "type": (q.get("type") or "tcp").lower(),
+            "security": (q.get("security") or "none").lower(),
+            "encryption": q.get("encryption") or "none",
+            "flow": q.get("flow") or "",
+            "sni": q.get("sni") or "",
+            "fp": q.get("fp") or "chrome",
+            "alpn": q.get("alpn") or "",
+            "pbk": q.get("pbk") or "",
+            "sid": q.get("sid") or "",
+            "spx": q.get("spx") or "",
+            "path": q.get("path") or "",
+            "host": q.get("host") or "",
+            "xhttp_mode": q.get("mode") or "auto",
+            "service_name": q.get("serviceName") or "",
+            "extra": q.get("extra") or "",
+            "insecure": q.get("allowInsecure") in ("1", "true", "yes"),
+        }
+        return {"name": _name(f"VLESS {host}"), "protocol": "vless", "host": host, "port": port, "params": params}
+
+    if scheme in ("hysteria2", "hy2"):
+        host, port = _host_port(443)
+        params = {
+            "password": unquote(u.username or ""),
+            "sni": q.get("sni") or "",
+            "alpn": q.get("alpn") or "h3",
+            "obfs": (q.get("obfs") or "none").lower(),
+            "obfs_password": q.get("obfs-password") or "",
+            "min_packet_size": int(q["minPacketSize"]) if q.get("minPacketSize", "").isdigit() else 0,
+            "max_packet_size": int(q["maxPacketSize"]) if q.get("maxPacketSize", "").isdigit() else 0,
+            "mport": q.get("mport") or "",
+            "up_mbps": int(q["up"]) if q.get("up", "").isdigit() else 0,
+            "down_mbps": int(q["down"]) if q.get("down", "").isdigit() else 0,
+            "pin_sha256": q.get("pinSHA256") or "",
+            "insecure": q.get("insecure") in ("1", "true", "yes"),
+        }
+        return {"name": _name(f"Hysteria2 {host}"), "protocol": "hysteria2", "host": host, "port": port, "params": params}
+
+    if scheme == "trojan":
+        host, port = _host_port(443)
+        params = {
+            "password": unquote(u.username or ""),
+            "type": (q.get("type") or "tcp").lower(),
+            "security": (q.get("security") or "tls").lower(),
+            "sni": q.get("sni") or "",
+            "fp": q.get("fp") or "chrome",
+            "pbk": q.get("pbk") or "",
+            "sid": q.get("sid") or "",
+            "spx": q.get("spx") or "",
+            "alpn": q.get("alpn") or "",
+            "path": q.get("path") or "",
+            "host": q.get("host") or "",
+            "service_name": q.get("serviceName") or "",
+            "insecure": q.get("allowInsecure") in ("1", "true", "yes"),
+        }
+        return {"name": _name(f"Trojan {host}"), "protocol": "trojan", "host": host, "port": port, "params": params}
+
+    if scheme == "vmess":
+        body = link[len("vmess://"):].split("#", 1)[0].strip()
+        try:
+            doc = json.loads(_b64_decode_any(body).decode("utf-8"))
+        except Exception as e:
+            raise ValueError(f"некорректный base64/JSON в vmess://: {e}") from e
+        host = str(doc.get("add") or "").strip()
+        if not host:
+            raise ValueError("в ссылке vmess:// отсутствует add (адрес сервера)")
+        port = int(doc.get("port") or 443)
+        name = (str(doc.get("ps") or "").strip() or fallback_name or f"VMess {host}")[:60]
+        params = {
+            "uuid": str(doc.get("id") or "").strip(),
+            "type": str(doc.get("net") or "tcp").strip().lower(),
+            "security": "tls" if str(doc.get("tls") or "").strip().lower() == "tls" else "none",
+            "scy": str(doc.get("scy") or "auto").strip(),
+            "aid": int(doc.get("aid") or 0) if str(doc.get("aid") or "0").isdigit() else 0,
+            "sni": str(doc.get("sni") or "").strip(),
+            "host": str(doc.get("host") or "").strip(),
+            "path": str(doc.get("path") or "").strip(),
+            "alpn": str(doc.get("alpn") or "").strip(),
+            "fp": str(doc.get("fp") or "chrome").strip(),
+            "insecure": str(doc.get("allowInsecure") or "").lower() in ("1", "true", "yes"),
+        }
+        return {"name": name, "protocol": "vmess", "host": host, "port": port, "params": params}
+
+    if scheme == "ss":
+        host, port = _host_port(8388)
+        user_part = unquote(u.username or "")
+        pw_part = unquote(u.password or "")
+        if pw_part:
+            method, password = user_part, pw_part
+        else:
+            decoded = _b64_decode_any(user_part).decode("utf-8")
+            if ":" not in decoded:
+                raise ValueError("в ссылке ss:// отсутствует method:password")
+            method, password = decoded.split(":", 1)
+        params = {"method": method.strip(), "password": password, "plugin": q.get("plugin") or ""}
+        return {"name": _name(f"SS {host}"), "protocol": "shadowsocks", "host": host, "port": port, "params": params}
+
+    if scheme == "tuic":
+        host, port = _host_port(443)
+        params = {
+            "uuid": unquote(u.username or ""),
+            "password": unquote(u.password or ""),
+            "congestion_control": (q.get("congestion_control") or "bbr").lower(),
+            "udp_relay_mode": (q.get("udp_relay_mode") or "native").lower(),
+            "alpn": q.get("alpn") or "h3",
+            "sni": q.get("sni") or "",
+            "insecure": q.get("allow_insecure") in ("1", "true", "yes"),
+        }
+        return {"name": _name(f"TUIC {host}"), "protocol": "tuic", "host": host, "port": port, "params": params}
+
+    if scheme == "snolc":
+        host, port = _host_port(8444)
+        return {"name": _name(f"SNOLC {host}"), "protocol": "snolc", "host": host, "port": port, "params": {"public_key": q.get("key") or ""}}
+
+    if scheme == "tt":
+        return {"name": _name("TrustTunnel"), "protocol": "trusttunnel", "host": "manual", "port": 443, "params": {"share_link": link.split("#", 1)[0]}}
+
+    # Любая другая схема (amneziawg://, openflux://, anytls:// и т. д.) -> custom
+    host = (u.hostname or "external").strip()
+    port = int(u.port or 443) if u.port else 443
+    return {"name": _name(f"{scheme.upper()} {host}"), "protocol": "custom", "host": host, "port": port, "params": {"share_link": link}}
+
+
+def preview_link(node: dict, secret: bytes) -> tuple[str | None, str | None]:
+    """Строит тестовую ссылку для узла в панели. Возвращает (link, error)."""
+    try:
+        ctx = Ctx(
+            user_uuid="00000000-0000-4000-8000-000000000001",
+            epoch=1,
+            secret=secret or b"preview-secret",
+            label="Preview",
+            seq=0,
+        )
+        return build(node, ctx), None
+    except Exception as exc:
+        return None, str(exc)

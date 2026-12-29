@@ -59,6 +59,12 @@
 </div>
 {% endif %}
 
+<div class="card fade"><h3>Предпросмотр ссылки</h3>
+{% if preview_link %}<p class="hint" style="margin-bottom:8px">Тестовая ссылка с фиктивным пользователем — проверьте формат перед выдачей в подписки:</p>
+<div class="copyrow"><code style="word-break:break-all;white-space:pre-wrap">{{ preview_link }}</code>
+<button type="button" class="ghost sm" data-copy="{{ preview_link }}" aria-label="Копировать">{{ icon('copy', 14) }}</button></div>
+{% else %}<p class="warn" style="margin:0">Ссылка пока не собирается: {{ preview_error or 'заполните обязательные поля ниже' }}</p>{% endif %}</div>
+
 <div class="card fade"><h3>Настройки протокола</h3>
 <form method="post" action="/admin/nodes/{{ node.id }}/settings">
 <div class="field"><label for="name">Название</label><input id="name" name="name" value="{{ node.name }}" maxlength="60" required><span class="hint">Так протокол называется в панели и в списке приложения</span></div>

@@ -1,13 +1,16 @@
 {% extends "base.html" %}{% from "_icons.html" import icon %}{% block body %}
 <div class="page-head"><div><h1>Серверные части</h1><p class="lead">Файлы, которые агент скачивает на узел при установке</p></div></div>
-<div class="card fade"><h3>Что нужно загрузить</h3>
+<div class="card fade"><h3>Готовность ядер (amd64 / arm64)</h3>
 <p class="dim">Имя файла: <span class="mono">имя-linux-архитектура.gz</span>, например <span class="mono">snolc-server-linux-amd64.gz</span>. Агент проверит контрольную сумму и распакует файл.</p>
-<div class="tablewrap"><table><thead><tr><th>Протокол</th><th>Префикс файла</th><th>Сеть</th></tr></thead>
-{% for proto, art, net in wanted %}<tr><td>{{ proto }}</td><td class="mono">{{ art }}-linux-amd64.gz, {{ art }}-linux-arm64.gz</td><td>{{ net|upper }}</td></tr>{% endfor %}</table></div>
+<div class="tablewrap"><table><thead><tr><th>Протокол</th><th>Префикс файла</th><th>amd64</th><th>arm64</th><th>Сеть</th></tr></thead>
+{% for m in matrix %}<tr><td>{{ m.label }} <small class="mono dim">({{ m.proto }})</small></td><td class="mono">{{ m.artifact }}</td>
+<td>{% if m.amd64 %}<span class="badge ok">готов</span>{% else %}<span class="badge warn">нет</span>{% endif %}</td>
+<td>{% if m.arm64 %}<span class="badge ok">готов</span>{% else %}<span class="badge warn">нет</span>{% endif %}</td>
+<td>{{ (m.net or '—')|upper }}</td></tr>{% endfor %}</table></div>
 <p class="hint" style="margin-top:12px">TrustTunnel: для каскада нужен ещё файл клиента <span class="mono">trusttunnel-endpoint-client-linux-amd64.gz</span> (клиент TrustTunnel, он запускается на сервере входа). Порт TrustTunnel занимает и TCP, и UDP.</p></div>
 <div class="card fade"><h3>Загруженные файлы</h3>
 {% if not items %}<div class="empty">{{ icon('inbox', 28) }}<div>Файлов пока нет</div></div>{% else %}
-<div class="tablewrap"><table><thead><tr><th>Файл</th><th>Размер</th><th>SHA-256</th></tr></thead>{% for x in items %}<tr><td class="mono">{{ x.name }}</td><td class="mono">{{ (x.size / 1048576)|round(2) }} МБ</td><td class="mono dim">{{ x.sha256[:16] }}…</td></tr>{% endfor %}</table></div>{% endif %}</div>
+<div class="tablewrap"><table><thead><tr><th>Файл</th><th>Размер</th><th>SHA-256</th>{% if role == 'admin' %}<th></th>{% endif %}</tr></thead>{% for x in items %}<tr><td class="mono">{{ x.name }}</td><td class="mono">{{ (x.size / 1048576)|round(2) }} МБ</td><td class="mono dim">{{ x.sha256[:16] }}…</td>{% if role == 'admin' %}<td style="text-align:right"><form method="post" action="/admin/artifacts/delete" style="margin:0" onsubmit="return confirm('Удалить файл {{ x.name }}?')"><input type="hidden" name="name" value="{{ x.name }}"><button class="ghost sm bad">{{ icon('trash', 14) }}Удалить</button></form></td>{% endif %}</tr>{% endfor %}</table></div>{% endif %}</div>
 <div class="card fade"><h3>Обновить на узлах</h3>
 <p class="dim">Загрузили новый файл ниже — нажмите «Обновить»: агент скачает его (если контрольная сумма изменилась), заменит файл и перезапустит службу узла. Настройки и ключи остаются. Остановленные и выключенные узлы пропускаются.</p>
 {% if not nodes %}<div class="empty">{{ icon('inbox', 28) }}<div>Узлов с серверной частью пока нет</div></div>{% else %}
