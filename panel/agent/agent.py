@@ -24,7 +24,7 @@ try:
 except ImportError:  # запуск как пакета из тестов
     from .recipes import RECIPES, Paths
 
-VERSION = "39"
+VERSION = "40"
 GENERIC = ("drop", "update_agent", "uninstall_unit")  # команды, которые агент выполняет на любом узле
 BASE = "/opt/qp-node"
 SERVICE_USER = "qpnode"

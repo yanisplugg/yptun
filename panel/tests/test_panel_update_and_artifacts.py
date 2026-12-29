@@ -51,14 +51,31 @@ class TestPanelUpdate(unittest.TestCase):
         self.assertTrue(info["has_update"])
         self.assertEqual(info["ref_label"], "Beta (abcdef1)")
 
+    def test_check_update_release_atom_fallback_and_cache(self):
+        atom = '<feed><entry><id>tag:github.com,2008:Repository/12345/v4.8.1</id></entry></feed>'
+        panel_update._CHECK_CACHE.clear()
+        with mock.patch.object(artifacts_sync, "_fetch_json", side_effect=RuntimeError("403 rate limit")), \
+             mock.patch.object(panel_update, "_fetch_text", return_value=atom), \
+             mock.patch.object(artifacts_sync, "panel_version", return_value="4.0.6"):
+            info = panel_update.check_update("release", force=True)
+            self.assertTrue(info["has_update"])
+            self.assertEqual(info["remote"], "4.8.1")
+            self.assertEqual(info["ref_label"], "v4.8.1")
+        with mock.patch.object(artifacts_sync, "_fetch_json", side_effect=AssertionError("should use cache")):
+            cached = panel_update.check_update("release", force=False)
+            self.assertEqual(cached["remote"], "4.8.1")
+
 
 class TestArtifacts(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.old_env = os.environ.get("PANEL_DATA")
         os.environ["PANEL_DATA"] = self.tmp.name
+        self._dir_patch = mock.patch.object(core, "artifact_dir", return_value=self.tmp.name)
+        self._dir_patch.start()
 
     def tearDown(self):
+        self._dir_patch.stop()
         if self.old_env is None:
             os.environ.pop("PANEL_DATA", None)
         else:
@@ -93,12 +110,27 @@ class TestArtifacts(unittest.TestCase):
         try:
             op = core.Op("test", "admin", "127.0.0.1")
             with mock.patch.object(artifacts_sync, "_resolve_release", return_value=fake_release), \
-                 mock.patch.object(artifacts_sync, "_download_bytes", return_value=bundle_bytes):
+                 mock.patch.object(artifacts_sync, "_download_bytes", return_value=bundle_bytes), \
+                 mock.patch.object(artifacts_sync, "_sync_xray", return_value=[]):
                 tag, saved = artifacts_sync.sync_from_github(db, op, tag="v4.0.6", arch_filter="amd64")
             self.assertEqual(tag, "v4.0.6")
             self.assertEqual(saved, ["snolc-server-linux-amd64.gz"])
         finally:
             db.close()
+
+    def test_sync_xray_extracts_elf(self):
+        import zipfile
+        zbuf = io.BytesIO()
+        with zipfile.ZipFile(zbuf, "w") as zf:
+            zf.writestr("xray", b"\x7fELF" + os.urandom(4096))
+        fake_rel = {"assets": [{"name": "Xray-linux-64.zip", "browser_download_url": "https://example.invalid/xray.zip"}]}
+        saved = []
+        with mock.patch.object(artifacts_sync, "_fetch_json", return_value=fake_rel), \
+             mock.patch.object(artifacts_sync, "_download_bytes", return_value=zbuf.getvalue()):
+            saved = artifacts_sync._sync_xray(arch_filter="amd64")
+        self.assertEqual(saved, ["xray-server-linux-amd64.gz"])
+        self.assertIn("xray-server-linux-amd64.gz", [x["name"] for x in core.list_artifacts()])
+        core.delete_artifact("xray-server-linux-amd64.gz")
 
 
 if __name__ == "__main__":
